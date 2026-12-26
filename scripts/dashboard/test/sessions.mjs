@@ -607,6 +607,11 @@ if (named){
   // it was recorded in (its row says so): Resume opens it in the slot it
   // was recorded in, never the lowest free, and while that slot's
   // session runs the band says which to end in the press's place.
+  // The poll is held for this and the part after it: each plants a word on
+  // the agent's row in the page's own table, and a status read landing in
+  // a wait below made the table anew, so the band was drawn from a row
+  // without it (the slot said 1 where 2 was planted, in WebKit under load).
+  await holdPoll(phone);
   const bound = await phone.evaluate(async (id) => {
     const a = agentById(rmAgent.agent), was = a.resumeSameTree, row = rmConvs.rows.find(r => r.id === id), slotWas = row.slot;
     const settle = () => new Promise(r => setTimeout(r, 200));
@@ -634,7 +639,7 @@ if (named){
     slotStarts[slotKey(proj, a.id, first)] = Date.now() - SLOT_STARTING_MS - 1;
     const later = freeSlot(proj, a.id);
     return { first, next, bound, later, kept: Object.keys(slotStarts).length };
-  });
+  }).finally(() => freePoll(phone));
   ok(just.first >= 1 && just.next !== just.first && just.bound.slot === 0 && just.bound.held === just.first && just.later === just.first && just.kept === 0,
      `a slot a session was just started in here is taken until the poll has its row: the next start names another, and it is free again once that time has passed (${JSON.stringify(just)})`);
 }
@@ -642,6 +647,11 @@ if (named){
 // offers Claude's conversations, only its own, or says it has none yet
 // with the way to all of them.
 await section("Resume lists the agent Start has picked", async () => {
+  // The poll is held, as in the section after this one: a second agent is
+  // planted on the node in the page's own state, and a status read landing
+  // in a wait below put the node's real agents back, so Start drew no
+  // pulldown and the pick of it ended this part (25 sightings under load).
+  await holdPoll(phone);
   const other = await phone.evaluate(async () => {
     const m = () => document.querySelector('.resumemenu');
     const opts = () => [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent);
@@ -663,7 +673,7 @@ await section("Resume lists the agent Start has picked", async () => {
     n.agents = had; placeResumeMenu();
     await new Promise(r => setTimeout(r, 200));
     return { same, ...said, back: backOpts };
-  });
+  }).finally(() => freePoll(phone));
   ok(other.other && other.same.length && other.same.every(o => / · Claude · /.test(o)) && other.opts.every(o => o.includes(` · ${other.other} · `))
      && (other.opts.length || (other.state.includes(`No ${other.other} conversation here yet: one started here is kept to go on with.`) && other.all)) && other.back === other.same.length,
      `phone: Resume lists only the agent Start has picked: another agent shows its own or says it has none yet, never Claude's (${JSON.stringify(other)})`);
