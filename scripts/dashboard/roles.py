@@ -330,6 +330,14 @@ def shown(project):
     return registry.label(project) if registry.FILE is not None else str(project)
 
 
+def areas_said(keys):
+    """Areas by the names the Roles page gives them (Jobs, File access), for
+    a sentence a person reads: a refusal that named them by their stored
+    words (jobs, files) named nothing the page shows."""
+    names = {a[0]: a[1] for a in AREAS}
+    return ", ".join(names.get(k, str(k)) for k in keys)
+
+
 def label(name):
     """How a role is named to a person: its label, or its name."""
     r = all_roles().get(str(name or ""))

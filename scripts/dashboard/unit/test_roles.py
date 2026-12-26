@@ -308,7 +308,7 @@ class R155(unittest.TestCase):
         # ...and a role on a space is given by somebody who holds its areas there.
         r, st = self.users.assign(hal, "ann", ["ops"], {"alpha": ["dev"]})
         self.assertEqual(st, 403, r)
-        self.assertIn("dev holds projects on alpha, which you do not hold there", r["error"])
+        self.assertIn("dev holds Spaces on alpha, which you do not hold there", r["error"])
         r, st = self.users.assign(hal, "ann", ["admin"], None)
         self.assertEqual(st, 403, r)
         r, st = self.users.assign(hal, "adm", [], None)
@@ -336,7 +336,7 @@ class R155(unittest.TestCase):
         # Giving: ops to somebody who does not hold it, and to oneself.
         r, st = self.users.assign(hal, "bea", ["ops"], None)
         self.assertEqual(st, 403, r)
-        self.assertIn("nodes", r["error"])
+        self.assertIn("ops holds Nodes, which you do not hold at that level", r["error"])
         r, st = self.users.assign(hal, "hal", ["hr", "ops"], None)
         self.assertEqual(st, 403, r)
         self.assertEqual(self.users.get("hal")["roles"], ["hr"])
@@ -421,7 +421,7 @@ class WhatAnAccountManagerMayNot(unittest.TestCase):
                          ("remove", {"name": "opp"})):
             with self.subTest(act=act, req=req):
                 r = self.users.verb(act, req, seen, me=self.hal)
-                self.assertIn("opp holds controller, jobs, which you do not hold at that level", r.get("error", ""), r)
+                self.assertIn("opp holds Controller, Jobs, which you do not hold at that level", r.get("error", ""), r)
         self.assertIn("opp holds", self.users._verb_refused("device-signout", {"name": "opp"}, self.hal))
         self.assertTrue(self.users.get("opp"), "still there")
         # An account that holds no more than he does is his to change, and every one is an administrator's.
@@ -440,7 +440,7 @@ class WhatAnAccountManagerMayNot(unittest.TestCase):
 
     def test_a_role_that_holds_more_is_not_changed_removed_or_loosened(self):
         hal = self.hal
-        for name, said in (("admin", "built in"), ("owner", "built in"), ("ops", "ops holds controller, jobs"),
+        for name, said in (("admin", "built in"), ("owner", "built in"), ("ops", "ops holds Controller, Jobs"),
                            ("alpha_owner", "alpha_owner holds")):
             with self.subTest(role=name):
                 self.assertIn(said, self.users.role_refused(hal, name))

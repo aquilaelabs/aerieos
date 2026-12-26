@@ -1906,7 +1906,7 @@ def _verb_refused(act, req, me):
     if not is_admin(me) and act in ("edit", "remove", "device-signout") and target:
         past = sorted({a for r in (target.get("roles") or []) for a in roles.beyond(me, r)})
         if past:
-            return (f"{target.get('name') or field(req, 'name')} holds {', '.join(past)}, which you do not hold at that level: "
+            return (f"{target.get('name') or field(req, 'name')} holds {roles.areas_said(past)}, which you do not hold at that level: "
                     "an administrator changes that account")
     return ""
 
@@ -1927,7 +1927,7 @@ def role_refused(me, name):
         return f"{name} is built in, and an administrator's alone to change"
     past = roles.beyond(me, str(name))
     if past:
-        return f"{name} holds {', '.join(past)}, which you do not hold at that level: an administrator changes it"
+        return f"{roles.label(name)} holds {roles.areas_said(past)}, which you do not hold at that level: an administrator changes it"
     return ""
 
 
@@ -2095,7 +2095,7 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
                 had = {str(x) for x in (u.get("roles") or [])}
                 for r in want:
                     if r not in had and (past := roles.beyond(me, r)):
-                        return {"error": f"{r} holds {', '.join(past)}, which you do not hold at that level: "
+                        return {"error": f"{roles.label(r)} holds {roles.areas_said(past)}, which you do not hold at that level: "
                                          "an administrator gives it"}, 403
             # Everywhere roles only: a role on a project is given on it.
             onp = [r for r in want if r not in roles.BUILTIN and known[r].get("scope") != "global"]
@@ -2129,7 +2129,7 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
                     # role on a space to an account already on it, their own
                     # among them, holding nothing there themselves.
                     if not is_admin(me) and str(r) not in (pr.get(p) or []) and (past := roles.beyond(me, str(r), project=p)):
-                        return {"error": f"{r} holds {', '.join(past)} on {p}, which you do not hold there: "
+                        return {"error": f"{roles.label(r)} holds {roles.areas_said(past)} on {roles.shown(p)}, which you do not hold there: "
                                          "the space's owner or an administrator gives it"}, 403
                     got.append(str(r))
                 if got:

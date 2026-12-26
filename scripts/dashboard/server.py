@@ -13191,7 +13191,7 @@ class Handler(BaseHTTPRequestHandler):
             only = req.get("only") if isinstance(req.get("only"), dict) else {}
             if not users.is_admin(me) and (past := roles.beyond(me, {"scope": want, "perms": perms, "only": only})):
                 return self._json({"error": f"a role is given no area its maker does not hold, and you do not hold "
-                                            f"{', '.join(past)} at that level: an administrator sets those"}, 403)
+                                            f"{roles.areas_said(past)} at that level: an administrator sets those"}, 403)
             # ...nor writes over one that holds more than they do: what the
             # new record holds was asked, never what it takes from a role
             # others hold.
