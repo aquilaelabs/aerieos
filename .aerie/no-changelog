@@ -2,3 +2,4 @@
 24d2811 the floor's move after a release changes nothing a person meets
 ad9234f a note in the design file, nothing a person using AerieOS meets
 6aa1897 a lint fix inside the commit before it (zip strict): nothing a person meets
+a673492 a lint baseline and a test's example values: nothing a person meets
