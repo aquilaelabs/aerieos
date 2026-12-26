@@ -9,6 +9,7 @@
 - A model picked for Any model in a space's Start was not kept: the next look showed the default again and the session ran on it (3cb30b0)
 - A session working in a worktree had its edits in another repository of its space filed under the wrong one: that repository's house rules for the file were not said, and two sessions with one file open were not told (a5c858f)
 - A session given worktrees (every session but a space's owner's first) was told the repositories' own folders were its trees and nothing of its own, so it worked in the owner's. Its briefing now ends with where its own trees are (b61601f)
+- On a node, a coding agent's conversation that belonged to one space could be carried on by another space's session, where nothing of the first is: the refusal for it never fired, because what one session noted was gone with it. A resumed conversation was also given its whole briefing again at every start. What a session notes for the next is kept now (111283d)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
