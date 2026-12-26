@@ -6,6 +6,7 @@
 
 - In a space of several repositories, a session that was not its owner's first (another coding agent, a second session of one, another person's) had every repository but the first as an empty folder: git said every file was deleted, and a commit made there took them all off that branch. Every tree of a session is laid out when it starts now; one left empty by an earlier build fills at its session's next start (73744f3)
 - A session's push could go out with nothing of it read: written with its source as anything but a branch's name, or after the tree's own note of where the remote stood was moved, it passed both the hold for lines that look like secrets and a space's Change CI workflow files set to off. What a push adds is now worked out from what the remote itself says it holds, a push that cannot be read is refused, a line added and removed inside one push is still seen, and an approved push is of the commits that were shown (23d0ea0)
+- A model picked for Any model in a space's Start was not kept: the next look showed the default again and the session ran on it (3cb30b0)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
