@@ -175,8 +175,9 @@ def main():
         # only from this session's own): its notes are where its sessions
         # and the space's others meet it.
         under = repo or project
-        # Keyed by account and agent, named the same way.
-        me = overlap.key(session, os.environ.get("AERIE_AGENT") or "")
+        # Keyed by account and agent, named the same way; and among
+        # another repository's notes by the one this session is on.
+        me = overlap.key(session, os.environ.get("AERIE_AGENT") or "", home=project if under != project else "")
         others = [overlap.said(o) for o in overlap.others_touching(under, me, rel)]
         overlap.note(under, me, rel, symbol)
         ruled, names = house_rules(repo or project, rel, rulehook.fired(project, req.get("session_id")))

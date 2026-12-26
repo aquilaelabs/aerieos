@@ -138,8 +138,10 @@ def verb(kind, req, me, uid, project):
         repo = str(req.get("repo") or "")
         judged = repo if repo and repo != project and _same_space(project, repo) else project
         # Keyed by account and agent: a person's Codex session is told
-        # of their own Claude session's edits, and named for its agent.
-        me_key = overlap.key(uid, agent, slot)
+        # of their own Claude session's edits, and named for its agent;
+        # and among another repository's notes by the one it is on, which
+        # tells it from the same person's session there.
+        me_key = overlap.key(uid, agent, slot, home=project if judged != project else "")
         others = overlap.others_touching(judged, me_key, path)
         overlap.note(judged, me_key, path, str(req.get("symbol") or "")[:120])
         by_uid = {u.get("uid"): n for n, u in store.items() if u.get("uid")}

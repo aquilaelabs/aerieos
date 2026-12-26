@@ -73,7 +73,7 @@ class Note(unittest.TestCase):
     def test_it_is_kept_among_the_notes_of_the_repository_the_file_is_in(self):
         got = self.note(ADA, "app", "README.md", repo="site")
         self.assertEqual((got["under"], got["others"], got["names"]), ("site", [], ["site-readme"]))
-        self.assertEqual(list(overlap.notes("site")), [ADA])
+        self.assertEqual(list(overlap.notes("site")), [f"{ADA}@app"], "by the session that is on app")
         self.assertEqual(overlap.notes("app"), {}, "nothing of it among its own repository's")
 
     def test_the_file_of_that_name_in_its_own_repository_is_another_file(self):
@@ -85,9 +85,17 @@ class Note(unittest.TestCase):
     def test_a_session_of_the_other_repository_and_one_of_the_space_meet_on_it(self):
         self.note(ADA, "app", "src/page.astro", repo="site")
         # One started on site itself, and another session of the space in its own tree of site.
-        self.assertEqual(self.note(BO, "site", "src/page.astro")["others"], ["ada (Claude Code)"])
+        self.assertEqual(self.note(BO, "site", "src/page.astro")["others"], ["ada (Claude Code, on app)"])
         self.assertEqual(self.note(ADA, "app", "src/page.astro", repo="site", agent="codex")["others"],
-                         ["ada (Claude Code)", "bo (Claude Code)"])
+                         ["ada (Claude Code, on app)", "bo (Claude Code)"])
+
+    def test_one_persons_sessions_on_the_two_repositories_are_two_sessions(self):
+        # The same account, agent and slot on app and on site: told apart by
+        # the repository each is on, or neither would hear of the other.
+        self.note(ADA, "app", "src/page.astro", repo="site")
+        self.assertEqual(self.note(ADA, "site", "src/page.astro")["others"], ["ada (Claude Code, on app)"])
+        self.assertEqual(self.note(ADA, "app", "src/page.astro", repo="site")["others"], ["ada (Claude Code)"])
+        self.assertEqual(sorted(overlap.notes("site")), [ADA, f"{ADA}@app"])
 
     def test_a_name_outside_the_space_is_not_taken(self):
         for repo in ("docs", "nowhere", "../etc", "app"):
@@ -96,6 +104,15 @@ class Note(unittest.TestCase):
                 self.assertEqual(got["under"], "app")
         self.assertEqual(overlap.notes("docs"), {})
         self.assertEqual(sorted(overlap.notes("app")[ADA]["files"]), ["../etc-file.md", "app-file.md", "docs-file.md", "nowhere-file.md"])
+
+    def test_the_key_says_the_repository_and_reads_back(self):
+        self.assertEqual(overlap.key(ADA, "claude", 2, home="app"), f"{ADA}#2@app")
+        self.assertEqual(overlap.key(ADA, "codex", 1, home="app"), f"{ADA}/codex@app")
+        self.assertEqual(overlap.key(ADA, "codex", 1), f"{ADA}/codex", "as it was with no other repository")
+        names = {ADA: "ada"}
+        self.assertEqual(overlap.said(f"{ADA}#2@app", names), "ada (Claude Code 2, on app)")
+        self.assertEqual(overlap.said(f"{ADA}/codex@app", names), "ada (Codex CLI, on app)")
+        self.assertEqual(overlap.said(f"{ADA}#2", names), "ada (Claude Code 2)")
 
 
 if __name__ == "__main__":
