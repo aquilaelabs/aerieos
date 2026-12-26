@@ -2405,6 +2405,59 @@ def _tty_env():
     return {str(k): str(v) for k, v in got.items() if ENV_NAME.fullmatch(str(k))} if isinstance(got, dict) else {}
 
 
+# Where the agent leaves a terminal's session token for this helper: a file
+# of its own in a folder only root reads, named by a word of the command
+# (tokf:NAME). As a word itself (tok:) the token was written whole to the
+# machine's log by sudo, with the command, each time a terminal opened.
+TOKEN_DIR = "/run/bb-session/tok"
+TOKEN_FILE = re.compile(r"[0-9a-f]{32}")
+# What bb-tty says where it reads the token from its environment.
+TOKEN_ENV = "AERIE_TTY_TOKEN"
+
+
+def _token(argv, owner=0):
+    """The session token a terminal came with: from the agent's file, read
+    once and removed whatever it held, or as a word from an agent before
+    that. A file that is not root's own, or that anybody else reads, is not
+    one the agent wrote."""
+    for x in argv[1:]:
+        if not (x.startswith("tokf:") and TOKEN_FILE.fullmatch(x[5:])):
+            continue
+        path, got = os.path.join(TOKEN_DIR, x[5:]), ""
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError:
+            continue
+        try:
+            st = os.fstat(fd)
+            if stat.S_ISREG(st.st_mode) and st.st_uid == owner and not st.st_mode & 0o077:
+                got = os.read(fd, 512).decode("ascii", "replace").strip()
+        finally:
+            os.close(fd)
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+        if TOKEN.fullmatch(got):
+            return got
+    return next((x[4:] for x in argv[1:] if x.startswith("tok:") and TOKEN.fullmatch(x[4:])), "")
+
+
+def _tty_words(bbtty, argv, tok, env):
+    """bb-tty's words with the token off them: in its environment where
+    that bb-tty reads it there, a word as it always was for one that does
+    not (a bundle from before). Never both, and never the file's name."""
+    words = [x for x in argv if not x.startswith(("tok:", "tokf:"))]
+    try:
+        with open(bbtty, encoding="utf-8", errors="replace") as f:
+            reads = TOKEN_ENV in f.read(4 << 20)
+    except OSError:
+        reads = False
+    if reads:
+        env[TOKEN_ENV] = tok
+    else:
+        words.append("tok:" + tok)
+    return words
+
+
 def tty(c, argv, ro=False):
     """Start a terminal as the account the controller says it is for."""
     if os.geteuid() != 0:
@@ -2416,7 +2469,7 @@ def tty(c, argv, ro=False):
     # account is its answer to give, as bb-tty strips it before asking.
     if target.startswith("u:"):
         target = target[2:].partition(":")[2]
-    tok = next((x[4:] for x in argv[1:] if x.startswith("tok:") and TOKEN.fullmatch(x[4:])), "")
+    tok = _token(argv)
     if not tok:
         raise Refused("this terminal came without a session token, which only the controller's "
                       "proxy adds, so it was not opened through the dashboard")
@@ -2453,7 +2506,7 @@ def tty(c, argv, ro=False):
         os.setgid(sa.pw_gid)
         os.setuid(sa.pw_uid)
         os.chdir(sa.pw_dir)
-        os.execve(bbtty, [bbtty, *argv], env)
+        os.execve(bbtty, [bbtty, *_tty_words(bbtty, argv, tok, env)], env)
     if not stat.S_ISDIR(hst.st_mode) or hst.st_uid != pw.pw_uid:
         raise Refused(f"{home} belongs to neither this account's user nor the session account")
     # SHELL too: tmux runs every pane's command through it, and an account
@@ -2468,7 +2521,7 @@ def tty(c, argv, ro=False):
     os.setgid(pw.pw_gid)
     os.setuid(pw.pw_uid)
     os.chdir(home)
-    os.execve(bbtty, [bbtty, *argv], env)
+    os.execve(bbtty, [bbtty, *_tty_words(bbtty, argv, tok, env)], env)
 
 
 def main(argv):

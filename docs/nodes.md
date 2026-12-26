@@ -2487,7 +2487,11 @@ local, the node (`reported.session.up` and `/workspace` mounted), or
 refused with the reason (offline, no session half, no mount) rather than
 quietly started on the wrong machine, and `/termws` carries the terminal to
 the node's screen relay on the address it enrolled from, with `tok:` and
-`name:` after the account. The space's card carries the same decision (`session_at`,
+`name:` after the account. On the node the token leaves the command line
+there, which is what `ps` shows and what sudo writes to the journal: the
+agent puts it in a file only root reads and names the file in the word's
+place (`tokf:`), `bb-session tty` reads it once and removes it, and bb-tty
+is handed it in its environment (`term.handed`). The space's card carries the same decision (`session_at`,
 `session_why`), so Start agent is dead with the sentence before
 anything is asked. Two of its refusals are passing and say to wait rather
 than to unbind: the agent not answering (a reboot, an update), and a node
