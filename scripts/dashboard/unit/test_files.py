@@ -291,6 +291,32 @@ class Files(unittest.TestCase):
         with open(os.path.join(self.pool, "media", "new.txt")) as f:
             self.assertEqual(f.read(), "planted")
 
+    def test_a_link_at_the_trash_s_name_is_not_moved_through(self):
+        # Whoever can leave a link at the top of a root (a client of a share,
+        # a container it is bound into) chose where a deleted thing went: a
+        # folder outside the root, moved there by the node's root half.
+        outside = os.path.join(self.tmp.name, "outside")
+        os.symlink(outside, os.path.join(self.pool, ".aerieos-trash"))
+        got, status = self.act("delete", path="media/a.txt")
+        self.assertEqual(status, 200, got)
+        self.assertEqual(sorted(os.listdir(outside)), ["secret"], "nothing was moved out of the root")
+        trash = os.path.join(self.pool, ".aerieos-trash")
+        self.assertFalse(os.path.islink(trash), "the link is gone and a folder of the root's own is there")
+        self.assertTrue(os.path.isdir(trash))
+        self.assertEqual(os.stat(trash).st_mode & 0o777, 0o700)
+        kept = os.path.join(self.pool, got["trash"])
+        with open(kept) as f:
+            self.assertEqual(f.read(), "hello files")
+        with open(kept + ".aerieos-from") as f:
+            self.assertEqual(json.load(f)["from"], "media/a.txt")
+        # A second thing by the same name in the same second gets a name of its own.
+        with open(os.path.join(self.pool, "media", "a.txt"), "w") as f:
+            f.write("again")
+        got2, status = self.act("delete", path="media/a.txt")
+        self.assertEqual(status, 200, got2)
+        self.assertTrue(os.path.isfile(os.path.join(self.pool, got2["trash"])))
+        self.assertTrue(os.path.isfile(kept), "and the first is still there")
+
     def test_root_asks_off_at_the_console_closes_it(self):
         self.root_off = True
         for op, kw in (("list", {"path": "media"}), ("mkdir", {"path": "media", "name": "x"}), ("delete", {"path": "media/a.txt"})):

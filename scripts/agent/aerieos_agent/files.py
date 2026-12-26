@@ -39,6 +39,7 @@ import time
 import urllib.parse
 
 from . import relaytls
+from .base import dir_at
 from .stores import console_said
 
 SKEW_S = 120
@@ -218,21 +219,41 @@ def listing(full):
 
 def _trash(root, full):
     """`full` moved into ROOT/.aerieos-trash under a name of its own, with a
-    note of where it was; the trash's own path."""
-    trash = os.path.join(root, TRASH)
-    if not os.path.isdir(trash):
-        os.mkdir(trash, 0o700)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    base = f"{stamp}-{os.path.basename(full)}"[:240]
-    to, n = os.path.join(trash, base), 1
-    while os.path.lexists(to):
-        n += 1
-        to = os.path.join(trash, f"{base}-{n}")
-    os.rename(full, to)
-    # The note beside it, through no link left at its name.
-    with os.fdopen(os.open(to + ".aerieos-from", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w") as f:
-        json.dump({"from": os.path.relpath(full, root), "at": int(time.time())}, f)
-    return os.path.relpath(to, root)
+    note of where it was; the trash's own path.
+
+    Into the trash by the folder itself, never through what is at its name:
+    every other verb holds its path inside the root, and this one path was
+    followed wherever a link there led, so whoever could leave a link at
+    the top of a root (a client of a share, a container it is bound into)
+    chose a folder outside it for root to move a deleted thing into."""
+    root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        trash_fd = dir_at(root_fd, TRASH, 0o700)
+        try:
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            base = f"{stamp}-{os.path.basename(full)}"[:240]
+            to, n = base, 1
+            while _there(to, trash_fd):
+                n += 1
+                to = f"{base}-{n}"
+            os.rename(full, to, dst_dir_fd=trash_fd)
+            # The note beside it, through no link left at its name.
+            with os.fdopen(os.open(to + ".aerieos-from", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
+                                   dir_fd=trash_fd), "w") as f:
+                json.dump({"from": os.path.relpath(full, root), "at": int(time.time())}, f)
+        finally:
+            os.close(trash_fd)
+    finally:
+        os.close(root_fd)
+    return os.path.join(TRASH, to)
+
+
+def _there(name, dir_fd):
+    try:
+        os.lstat(name, dir_fd=dir_fd)
+        return True
+    except FileNotFoundError:
+        return False
 
 
 def _answer(conn, code, body, ctype="application/json"):
