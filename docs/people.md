@@ -97,6 +97,17 @@ added holds none and may do nothing until it is given one. A space's owner holds
 and moved with it when it changes hands; it is an ordinary role, so cutting
 it back (taking File access off it, say) holds for whoever owns the space.
 
+Nobody gives what they do not hold. **Accounts and roles** Write held
+through a role of one's own, with no administrator's role, makes and
+changes accounts and roles as far as its holder's own areas reach: a role
+it writes or gives holds nothing past them, an area held on named
+machines counting as held on those and not on every one; a role on a
+space is given by somebody who holds its areas there, which is the
+space's owner or an administrator; and an account or a role that holds
+more than the asker (the owner's, an administrator's and the two built-in
+roles among them) is an administrator's to change, remove, sign out or
+set a password for. Each refusal names the areas it is about.
+
 A person may do what their roles give and nothing else: an account on a
 space's list with no role there works on nothing. A session does no
 more than the person behind it: what its own rules (its space's Agents may
