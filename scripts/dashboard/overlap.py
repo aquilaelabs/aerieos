@@ -66,13 +66,16 @@ def trees(project, worktrees):
     """{label: path} for every working tree this project is being worked in.
 
     The project directory is the owner's; the rest are worktrees named for the
-    account id that owns them, which is how they are laid out on disk.
+    account id that owns them, which is how they are laid out on disk. A
+    folder whose name begins with a dot is nobody's tree: one set aside when
+    its worktree was removed (.removed-NAME-TIME) was listed as a tree being
+    worked in, and its files as open in two.
     """
     out = {"": WORKSPACE / project}
     root = Path(worktrees) / project
     try:
         for d in sorted(root.iterdir()):
-            if d.is_dir():
+            if d.is_dir() and not d.name.startswith("."):
                 out[d.name] = d
     except OSError:
         pass
