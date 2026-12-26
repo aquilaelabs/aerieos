@@ -677,11 +677,12 @@ def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="",
     r = _clean({"name": name, "text": text, "paths": paths,
                 "words": words, "by": by, "doc": doc, "check": check,
                 "refuse": refuse, "replaces": replaces, "why": why}, 0)
-    held = pending.gate(project, "rules", by, "add",
-                        {"name": r["name"], "text": text,
-                         "paths": paths, "words": words, "doc": doc, "check": check,
-                         "refuse": r["refuse"], "replaces": r["replaces"], "why": r["why"]},
-                        f"{r['name']}: {r['text']}", number=r["name"])
+    call = {"name": r["name"], "text": text,
+            "paths": paths, "words": words, "doc": doc, "check": check,
+            "refuse": r["refuse"], "replaces": r["replaces"], "why": r["why"]}
+    if (held := _a_persons(project, by, r["replaces"], "add", call, r["name"], r["text"])) is not None:
+        return held
+    held = pending.gate(project, "rules", by, "add", call, f"{r['name']}: {r['text']}", number=r["name"])
     if held is not None:
         return held
     with _lock:
@@ -711,6 +712,27 @@ def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="",
         _log(d, project, by, {"act": "add", "name": r["name"], "text": r["text"][:200]})
         save(d)
     return {"ok": True, "rule": r}
+
+
+def _a_persons(project, by, replaces, verb, call, name, text):
+    """The answer for a session's rule that would take a global rule's
+    place, or None for any other write: held for a person whatever the
+    space's dial says, refused where the dial is deny.
+
+    The global rules are the operator's, which a session is told it cannot
+    change, and with the dial at auto (as it is unless set) one line of a
+    session's own took one out of its space, the commands it refuses with
+    it: `aerie rules add x "..." --replaces NAME`, and a command the rule had
+    refused ran. Like an item asked back off the shelf, it reverses a
+    decision that was not the session's, so a person lands it; and the line
+    they are shown says which rule stops applying, first."""
+    if by != agents.SESSION_WORD or not replaces or pending.replaying():
+        return None
+    if pending.mode(project, "rules") == "deny":
+        return {"error": pending.refusal("rules")}
+    return pending.hold(project, "rules", verb, call,
+                        f"{name}, in place of the global rule {replaces}, which stops applying in this space: {text}",
+                        number=name)
 
 
 # Said the way `aerie toolchains install` says its refusal: a sentence a session
@@ -799,6 +821,20 @@ def edit(project, name, *, text=None, paths=None, words=None, by=agents.SESSION_
     bad = _replaces_bad(project, replaces)
     if bad:
         return {"error": bad}
+    if by == agents.SESSION_WORD and _slug(replaces) and not pending.replaying():
+        # One of a session's own given a global rule's place after it
+        # landed: the same decision as adding it so, and a person's.
+        with _lock:
+            rs = list(_project(load(), project).get("rules") or [])
+        i, bad = _mine(rs, str(name or "").strip().lower(), by)
+        if bad:
+            return {"error": bad}
+        if _slug(rs[i].get("replaces")) != _slug(replaces):
+            call = {k: v for k, v in (("name", rs[i]["name"]), ("text", text), ("paths", paths), ("words", words), ("doc", doc),
+                                      ("check", check), ("refuse", refuse), ("replaces", _slug(replaces)), ("why", why))
+                    if v is not None}
+            return _a_persons(project, by, _slug(replaces), "edit", call, rs[i]["name"],
+                              str(text if text is not None else rs[i].get("text") or ""))
     with _lock:
         d = load()
         p = _project(d, project)

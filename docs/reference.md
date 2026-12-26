@@ -639,7 +639,7 @@ aerie rules           the house rules for this space: the operator's and yours
 aerie rules show NAME one of them in full: what a conditional rule says
 aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD]   leave one of your own
                    [--refuse "CMD, CMD"]: commands it refuses outright when a session runs one
-                   [--replaces RULE]: the global rule it takes the place of in this space
+                   [--replaces RULE]: the global rule it takes the place of in this space, once a person approves that
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
 aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed

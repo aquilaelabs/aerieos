@@ -130,8 +130,10 @@ elif op == "add":
     need(r)
     if r.get("held"):
         end_held(f"held for approval as the rule {r['held']['number']}: it takes "
-                 "effect when the operator approves it on the notebook. `aerie rules "
-                 "pending` lists what is waiting; you are told on a later turn what "
+                 "effect when the operator approves it on the notebook"
+                 + (" (one that takes a global rule's place is a person's to land, whatever this space's dial says)"
+                    if f.get("replaces") else "")
+                 + ". `aerie rules pending` lists what is waiting; you are told on a later turn what "
                  "they decided")
     print(f"added {r['rule']['name']}: yours, marked as a session's on the "
           "Briefing tab, and in front of every session started here")
@@ -163,6 +165,10 @@ elif op == "edit":
         sys.exit(usage)
     r = reg.edit(proj, rest[0], text=text or None, by=SESSION, **flags)
     need(r)
+    if r.get("held"):
+        end_held(f"held for approval: {rest[0]} taking a global rule's place is a person's to land, whatever "
+                 "this space's dial says. Nothing of this edit has changed until they approve it on the "
+                 "notebook; `aerie rules pending` lists what is waiting")
     print(f"reworded {rest[0]}" if text else f"updated {rest[0]}: {', '.join(flags)}")
 elif op == "rm":
     if not rest:
