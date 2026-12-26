@@ -397,7 +397,8 @@ function attRow(a){
       <div class="bsum">${esc(a.why)}</div>
       <div class="bfoot"><span>${a.at ? esc(ago(a.at)) : "after the release"}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">The release</a>` : ""}</span></div></div>`;
+          ${/^https?:\/\//i.test(a.url || "")   // the forge's own answer, a web address or no link
+            ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">The release</a>` : ""}</span></div></div>`;
   }
   // A project whose git access was linked to an account's token, gone with
   // that account's key store: its settings, to give it another.

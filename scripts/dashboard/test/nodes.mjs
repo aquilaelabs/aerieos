@@ -1833,6 +1833,19 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
        && /paused/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent))
        && old.ok,
        `Pause new work asks nothing, says what goes on and what does not, reads paused in the header's pill, and Disable is no button (its old action pauses) (${JSON.stringify({ paused, old })})`);
+    // The design's order for a machine's Advanced actions: availability,
+    // then protection (the lock that is undone beside itself before the one
+    // that is not), upkeep, and removal last. The two locks stood above
+    // Pause, and Lock down above Lock system changes.
+    const order = await page.evaluate(sel => {
+      const kind = v => ({ drain: 'availability', online: 'availability', lock: 'protection', unlock: 'protection', lockdown: 'protection2',
+                           'cache-clear': 'upkeep', 'hold-next': 'upkeep', unenroll: 'removal' })[v] || v;
+      return [...document.querySelectorAll(sel + ' .ndacts .ndact [data-nd]')].map(b => kind(b.dataset.nd));
+    }, ROW);
+    const want = ['availability', 'protection', 'protection2', 'upkeep', 'removal'];
+    const seen = order.filter((k, i) => want.includes(k) && order.indexOf(k) === i);
+    ok(seen.join() === want.filter(k => seen.includes(k)).join() && seen[0] === 'availability' && seen.at(-1) === 'removal',
+       `a machine's Advanced actions stand in the design's order: availability, protection, upkeep, removal (${order.join(', ')})`);
     await spaceSettings(page, 'gamma');   // Also works on is the space's
     const opt = await page.$$eval('#rnNode option', (os, id) => (os.find(o => o.value === id)?.textContent || ''), minted.id);
     ok(/paused: takes no new work/.test(opt), `...and the space settings' node picker lists it, marked paused (${opt})`);

@@ -1063,7 +1063,7 @@ const BUSY_WORDS = {
   revert: "Reverting", "snapshot-rm": "Deleting", eject: "Ejecting", "disk-grow": "Growing", "disk-add": "Adding",
   sync: "Syncing", scrub: "Scrubbing", check: "Checking", verify: "Checking", mover: "Moving", "to-sync": "Moving",
   on: "Mounting", off: "Unmounting", init: "Creating", clone: "Starting", link: "Starting",
-  "update-agent": "Updating", test: "Asking", drain: "Draining", online: "Undraining", "cache-clear": "Clearing",
+  "update-agent": "Updating", test: "Asking", "cache-clear": "Clearing",
   retire: "Removing", discard: "Discarding", uninstall: "Uninstalling", lockdown: "Locking down",
   reboot: "Rebooting", poweroff: "Shutting down", "gpu-apply": "Applying",
   "sync-stop": "Stopping", "sync-resume": "Resuming", "sync-clean": "Cleaning",

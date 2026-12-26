@@ -1403,6 +1403,9 @@ function nodeAdvancedSection(n, stale, inflight){
   // name and what it does at the left, its button at the right.
   const act = (title, say, btn, cls = "") => `<div class="ndact${cls ? " " + cls : ""}"><div class="grow"><div class="name">${esc(title)}</div>
       <div class="sub">${say}</div></div><div class="acts actbar">${btn}</div></div>`;
+  // The actions stand in the design's order (node-actions): availability,
+  // then protection (the lock that is undone beside itself before the one
+  // that is not), then upkeep, and removal last.
   const body = `
     ${formBox({cls: "ndnameform", fields: [formField(`ndName-${esc(n.id)}`, "Name in AerieOS", `<input id="ndName-${esc(n.id)}" data-k="name" value="${esc(c.draft.nameText)}" spellcheck="false" autocomplete="off"
         maxlength="60">`, {help: "its name in the pickers, on the space cards and as a runner label; its name on the network is under Name and time"})],
@@ -1410,17 +1413,17 @@ function nodeAdvancedSection(n, stale, inflight){
         title="a runner already installed keeps its old label until reinstalled">Rename</button>`]})}
     ${nodePathsTable(n, c)}
     <div class="ndacts">
-    ${n.kind !== "agent" || !n.config?.host_only ? "" : act("Lock down",
-        n.config?.lockdown ? "Locking down: it may take nothing but the job that stops its containers and shuts its door, and its credential is revoked when that ends, or within five minutes if it never answers."
-        : "For a box that may have been taken over: stops every container here and its nginx, keeps them from starting at a boot, shuts its SSH door, and revokes its credential. The box's own console stops it without the agent.",
-        `<button type="button" class="danger" data-nd="lockdown" ${n.config?.lockdown ? "disabled" : ""}>${n.config?.lockdown ? "Locking down…" : "Lock down"}</button>`)}
-    ${!n.reported?.sandbox ? "" : act(n.config?.lock ? "Unlock system changes" : "Lock system changes",
-        n.config?.lock ? "Locked: storage, network and root changes are refused from here." : "Refuses storage, network and root changes from here, keeping them to the machine's own console.",
-        `<button type="button" data-nd="${n.config?.lock ? "unlock" : "lock"}">${n.config?.lock ? "Unlock" : "Lock"}</button>`)}
     ${act(n.state === "draining" ? "Take work again" : "Pause new work",
         n.state === "draining" ? "Paused: no new job and no new session starts here. What is running goes on: its jobs, its sessions, its containers and its VMs."
         : "No new job and no new session starts here until it takes work again. What is running goes on: its jobs, its sessions, its containers and its VMs.",
         `<button type="button" data-nd="${n.state === "draining" ? "online" : "drain"}">${n.state === "draining" ? "Take work again" : "Pause new work"}</button>`)}
+    ${!n.reported?.sandbox ? "" : act(n.config?.lock ? "Unlock system changes" : "Lock system changes",
+        n.config?.lock ? "Locked: storage, network and root changes are refused from here." : "Refuses storage, network and root changes from here, keeping them to the machine's own console.",
+        `<button type="button" data-nd="${n.config?.lock ? "unlock" : "lock"}">${n.config?.lock ? "Unlock" : "Lock"}</button>`)}
+    ${n.kind !== "agent" || !n.config?.host_only ? "" : act("Lock down",
+        n.config?.lockdown ? "Locking down: it may take nothing but the job that stops its containers and shuts its door, and its credential is revoked when that ends, or within five minutes if it never answers."
+        : "For a box that may have been taken over: stops every container here and its nginx, keeps them from starting at a boot, shuts its SSH door, and revokes its credential. The box's own console stops it without the agent.",
+        `<button type="button" class="danger" data-nd="lockdown" ${n.config?.lockdown ? "disabled" : ""}>${n.config?.lockdown ? "Locking down…" : "Lock down"}</button>`)}
     ${act("Clear cache", stale ? esc(staleWhy(n)) : "Drops every space's build cache here; the next build fetches again.",
         `<button type="button" data-nd="cache-clear"${stale && !inflight("cache-clear") ? " disabled" : ""}${runAttr(inflight("cache-clear"), "Clearing")}>Clear cache</button>`)}
     ${n.id === state?.own_node && state?.bare_metal ? act("Hold the next start", holdNextSaid(), holdNextButton()) : ""}

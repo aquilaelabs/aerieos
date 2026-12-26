@@ -549,7 +549,7 @@ function fillNodeSelect(sel, wrap, prefer, again, allow){
     const nums = s ? ` · cpu ${s.cpu_pct}% · ${Math.round(s.mem_used_mb / 1024 * 10) / 10}/${
         Math.round(s.mem_mb / 1024)}GB` : n.kind === "agent" ? " · quiet" : "";
     return `<option value="${esc(n.id)}"${n.id === want ? " selected" : ""}>${
-      esc(n.name)}: ${esc(n.state)}${nums}</option>`;
+      esc(n.name)}: ${esc(n.state === "draining" ? "paused" : n.state)}${nums}</option>`;
   }).join(""));
 }
 

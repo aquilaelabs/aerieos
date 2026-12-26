@@ -22,25 +22,34 @@ function wikiMarkdown(src, titles){
   const inline = s => {
     const code = [];
     let t = esc(s).replace(/`([^`]+)`/g, (_, c) => { code.push(c); return `\u0000${code.length - 1}\u0000`; });
+    // A link's own tag is put away, as inline code is, until the emphasis
+    // below has run: run over the markup, it wrote <strong> into an address
+    // (.../__init__.html) or a page's name, and the link led nowhere. A
+    // link's words are still read for emphasis; an address or a page's
+    // name shown as the words is kept as it is written.
+    const tags = [];
+    const away = h => { tags.push(h); return `\u0001${tags.length - 1}\u0001`; };
+    const link = (tag, words, plain) => words ? `${away(tag)}${words}</a>` : away(`${tag}${plain}</a>`);
     t = t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => {
       // GitHub's [[Text|Page]]: the text first, the page after the bar.
       const pageName = (b || a).trim(), text = a.trim();
-      return `<a href="#" class="wklink" data-page="${pageName}">${text}</a>`;
+      return link(`<a href="#" class="wklink" data-page="${pageName}">`, b ? text : "", text);
     });
     t = t.replace(/!?\[([^\]]*)\]\(([^)\s]+)\)/g, (m, text, url) => {
-      if (/^https?:\/\//i.test(url)) return `<a href="${url}" target="_blank" rel="noopener noreferrer">${text || url}</a>`;
+      if (/^https?:\/\//i.test(url)) return link(`<a href="${url}" target="_blank" rel="noopener noreferrer">`, text, url);
       const pageName = url.replace(/\.md$/i, "").replace(/^\.\//, "");
       // A link whose words are its own file name ([how-it-works.md](...))
       // reads as the page's title where the caller knows it: a file
       // name is the source's spelling, not what a reader looks for.
       const doc = pageName.replace(/#.*$/, ""), file = url.replace(/^\.\//, "").replace(/#.*$/, "");
-      const words = titles?.[doc] && (!text || text === file || text === url) ? esc(titles[doc]) : text || pageName;
-      return /^[^:/]+$/.test(pageName) ? `<a href="#" class="wklink" data-page="${pageName}">${words}</a>` : m;
+      const titled = titles?.[doc] && (!text || text === file || text === url) ? esc(titles[doc]) : "";
+      return /^[^:/]+$/.test(pageName) ? link(`<a href="#" class="wklink" data-page="${pageName}">`, titled ? "" : text, titled || pageName) : m;
     });
     t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>")
          .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/(^|\W)_([^_\s][^_]*)_(?=\W|$)/g, "$1<em>$2</em>")
          .replace(/~~([^~]+)~~/g, "<del>$1</del>");
-    return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[Number(i)]}</code>`);
+    return t.replace(/\u0001(\d+)\u0001/g, (_, i) => tags[Number(i)] ?? "")
+            .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[Number(i)]}</code>`);
   };
   const cells = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
   let i = 0;

@@ -425,7 +425,8 @@ function tpSeen(seen, was, offer = true){
       tpForm?.catalog ? "" : " A pack added here offers its agent only where Controller settings, under Vetted catalog, says to offer coding agents from packs added here: nobody vetted this one."}</div>` : ""}
     ${m.touches?.root ? `<div class="hint warn">It needs root on the node to install: only an administrator adds it.</div>` : ""}
     ${(m.terms || []).length ? `<div class="sub">${(link => [m.terms.some(t => !tcTermSaid(t)) ? `Under ${m.terms.filter(t => !tcTermSaid(t)).map(link).join(", ")}.` : "",
-      ...m.terms.filter(tcTermSaid).map(link)].filter(Boolean).join(" "))(t => t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label))}</div>` : ""}
+      ...m.terms.filter(tcTermSaid).map(link)].filter(Boolean).join(" "))(t => /^https?:\/\//i.test(t.url || "")   // a web address and nothing else: this one is the pack's own word, read before anything is approved
+        ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label))}</div>` : ""}
     ${seen.guidance ? `<div class="sub">Comes with guidance a session reads as <code>aerie help tool-${esc(m.name)}</code>.</div>` : ""}
     ${seen.plain && offer ? `<div class="hint warn">Fetched over plain http: what Add keeps is this commit, checked by its hash, but read what it runs here before you add it.</div>` : ""}
   </div>`;

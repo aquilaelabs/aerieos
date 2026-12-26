@@ -1335,8 +1335,12 @@ function agentButton(p){
   // Start agent for every one of them.
   const said = dead ? dead
     : p.session_why ? p.session_why
-    : othersOn(name).length ? `${othersOn(name).join(", ")} also working here, in a checkout of their own: start yours`
-    : !agentSigned(ag, {id: p.session_node || ""}) && !live.has(myAgentSession(ag.id, name))
+    // Asked of the repository its sessions run in (`at`), as the session
+    // and the press are: asked of the row's own name, a space's second
+    // repository never said who else was working there, and said nobody
+    // was signed in while that person's session ran.
+    : othersOn(at).length ? `${othersOn(at).join(", ")} also working here, in a checkout of their own: start yours`
+    : !agentSigned(ag, {id: p.session_node || ""}) && !live.has(myAgentSession(ag.id, at))
       ? `${ag.name}: you are not signed in on ${p.session_at}, this space's node. Press for its sign-in`
     : p.session_at ? `${ag.name}: a session on ${p.session_at}, this space's node`
     : mine ? `${agentOfSession(tmuxBase(sess))?.agent.name || ag.name}: your session is running; open its tab, restart or end it`

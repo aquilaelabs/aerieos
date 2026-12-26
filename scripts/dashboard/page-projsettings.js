@@ -448,7 +448,7 @@ function rnFillNodesMore(){
     const n = node(id), host = n ? !!n.config?.host_only : rnPrefWas.hosts.split(",").includes(id);
     return `<div class="row rnmore" data-id="${esc(id)}">${tblLine(MORE_COLS, [
       `${esc(n?.name || id)}${host ? ` <span class="pill">Hosting only</span>` : ""}`,
-      esc(!n && host ? "not a hosting node now" : `${host ? "its containers" : "its sessions and containers"}${n ? `, ${n.state}${n.live === false ? ", quiet" : ""}` : ""}`),
+      esc(!n && host ? "not a hosting node now" : `${host ? "its containers" : "its sessions and containers"}${n ? `, ${n.state === "draining" ? "paused" : n.state}${n.live === false ? ", quiet" : ""}` : ""}`),
       ro ? "" : rmIcon(`data-morerm="${esc(id)}"`, `take ${n?.name || id} off`)])}</div>`;
   }).join("");
   const offer = others.filter(n => !ids.includes(n.id));
