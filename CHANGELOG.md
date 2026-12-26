@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Lines that named Claude where any coding agent is meant say an agent or a session: aerie brief's line for a brief that waits, and six lines of the phone app (7b66472)
+
 ### Fixed
 
 - In a space of several repositories, a session that was not its owner's first (another coding agent, a second session of one, another person's) had every repository but the first as an empty folder: git said every file was deleted, and a commit made there took them all off that branch. Every tree of a session is laid out when it starts now; one left empty by an earlier build fills at its session's next start (73744f3)
