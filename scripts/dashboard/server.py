@@ -1524,8 +1524,8 @@ def _project_columns(who, facts):
                     # dialog can offer to change one without offering to
                     # invent one for a local repo that never had any.
                     "has_token": (STATE / "gitcreds" / d.name).is_file(),
-                    # A brief waiting for the first Claude session: the
-                    # Claude button opens its dialog rather than a session.
+                    # A brief waiting for the first session: Start agent
+                    # opens its dialog rather than a session.
                     "brief": brief.pending(d.name),
                     "push": projects.may_push(d.name),
                     # The project's own settings: its node, what build and
@@ -4848,7 +4848,7 @@ def live_block():
 
 # ---- a new project's brief -----------------------------------------------------
 # What its maker wants built, kept out of CLAUDE.md and handed to the first
-# session instead, through a dialog on the first Claude press: brief.py.
+# session instead, through a dialog on the first Start agent press: brief.py.
 import brief                                                     # noqa: E402
 
 
@@ -10495,9 +10495,9 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(brief.view(name, users.whose(self._who())))
 
     def _brief(self, req):
-        """POST /api/brief: the first Claude press's Build it and Start
-        without it, and a session's take as it starts: brief.verb, behind the
-        gates here."""
+        """POST /api/brief: the first Start agent press's Build it and
+        Start without it, and a session's take as it starts: brief.verb,
+        behind the gates here."""
         if not (name := self._project_asked(req)):
             return
         who = self._who() or {}

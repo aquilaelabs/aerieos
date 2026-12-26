@@ -321,7 +321,8 @@ lock = None
 take_on = None
 set_prefs = None
 # brief.write: the brief a new project is made with, kept in its tree for the
-# first Claude session rather than written into CLAUDE.md.
+# first session, whichever agent's, rather than written into a file of
+# instructions (CLAUDE.md).
 brief_writer = None
 # What a create that never took leaves elsewhere, put away: its
 # settings, its owner and the owner role (server: prefs.forget,

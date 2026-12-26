@@ -868,9 +868,10 @@ class Words(unittest.TestCase):
     def test_the_sources_say_no_agent_where_any_is_meant(self):
         # The lines a person reads, as their files say them.
         for f, gone in (("git.py", ("ask Claude", "Claude session is working", "Claude session is running", "merge to Claude")), ("ciwatch.py", ("send it to Claude",)),
-                        ("memory.py", ("Claude sees it",)), ("server.py", ("settings say Claude", "carries no Claude Code")),
+                        ("memory.py", ("Claude sees it",)), ("server.py", ("settings say Claude", "carries no Claude Code", "first Claude session", "first Claude press")),
+                        ("projects.py", ("first Claude session",)), (os.path.join("..", "lib", "brief-verbs.py"), ("first Claude session",)),
                         ("page-projsettings.js", ("Claude's default", "how often Claude asks")), ("tab-nodes.js", ("Claude sessions ticked",)),
-                        ("nb-sessions.js", ('|| "Claude"',)), ("nb-analysis.js", ("CLAUDE.md alone", "space's CLAUDE.md")),
+                        ("nb-sessions.js", ('|| "Claude"',)), ("nb-analysis.js", ("CLAUDE.md alone", "space's CLAUDE.md", "first Claude session")),
                         ("brief.py", ("first Claude session",)), ("roadmap.py", ("cat ~/.claude",))):
             with open(os.path.join(DASH, f), encoding="utf-8") as fh:
                 text = fh.read()

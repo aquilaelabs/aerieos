@@ -31,7 +31,7 @@ if not isinstance(d, dict):
     sys.exit(f"{SAY} ERROR: the controller answered something that is not a brief")
 need(d)
 if d.get("pending"):
-    print(f"{proj}'s brief, waiting for its first Claude session:\n")
+    print(f"{proj}'s brief, waiting for its first session:\n")
     print(d.get("text") or "")
     raise SystemExit(0)
 kept = d.get("kept")
