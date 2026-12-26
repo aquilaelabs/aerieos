@@ -23,16 +23,16 @@
 - A session on a space that reads another space could write to it: with an output flag first, its request to add a roadmap item, a bug or a house rule there, to move its version or to write its changelog was taken for a read. A space that is only read is only read now, whatever the words in front (cb23c62)
 - On a node, the agent wrote two small files in folders a job's account controls by following whatever link was left there; it no longer does (bb40a75)
 - A refusal on the Users and Roles pages named a space by an internal key (hello-2 for a space shown as hello) and a role's permissions by internal words; each is named as the page shows it (2a4f5c8)
-- A session's note of a file it edits in another repository of its space was kept under the session's own repository: aerie work listed it there, the file of that name in its own repository read as open in two sessions, and a session started on the other repository was not told (ad499a5)
-- aerie work listed a worktree that had been removed and set aside as one still being worked in, with its files as open in two trees (0ba888b)
-- A session's token was written to its node's journal and auth.log each time a terminal opened there (it was a word of a command that sudo logs), and the node's log on its page showed those lines; the token reaches the terminal off the command line now, and a token in a node's log or a job's is said and not shown (be04c0f)
-- One person's two sessions of a coding agent on a space were named Claude: NAME 1 and Claude: NAME 2 in the tab strip and on the Sessions page, where the space's card calls them Claude and Claude 2 (4d1f661)
-- A notice of a node's waiting security updates, or of the restart they need, pointed at This controller whichever machine it was about, and several lines still sent a person to Advanced for Reboot, which is under Restart and shut down (6dfc14c)
-- aerie roadmap add --from left out an item's done steps and whether it was parked, so one moved between notebooks came back with every step open (751008d)
+- A session's note of a file it edits in another repository of its space was kept under the session's own repository: aerie work listed it there, the file of that name in its own repository read as open in two sessions, and a session started on the other repository was not told (e956d1c)
+- aerie work listed a worktree that had been removed and set aside as one still being worked in, with its files as open in two trees (378661a)
+- A session's token was written to its node's journal and auth.log each time a terminal opened there (it was a word of a command that sudo logs), and the node's log on its page showed those lines; the token reaches the terminal off the command line now, and a token in a node's log or a job's is said and not shown (1fb1e30)
+- One person's two sessions of a coding agent on a space were named Claude: NAME 1 and Claude: NAME 2 in the tab strip and on the Sessions page, where the space's card calls them Claude and Claude 2 (cdfd60d)
+- A notice of a node's waiting security updates, or of the restart they need, pointed at This controller whichever machine it was about, and several lines still sent a person to Advanced for Reboot, which is under Restart and shut down (4e958c8)
+- aerie roadmap add --from left out an item's done steps and whether it was parked, so one moved between notebooks came back with every step open (24f24b8)
 
 ### Upgrading
 
-- A node's journal and auth.log may hold session tokens from terminals opened before this release. One is dead once its account's last session on that space has ended; ending the sessions still running there, or changing the account's password, ends the rest (be04c0f)
+- A node's journal and auth.log may hold session tokens from terminals opened before this release. One is dead once its account's last session on that space has ended; ending the sessions still running there, or changing the account's password, ends the rest (1fb1e30)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
