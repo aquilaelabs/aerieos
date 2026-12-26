@@ -368,6 +368,11 @@ def builtins():
     for i, r in enumerate(BUILTIN):
         r = _clean(dict(r), i)
         r["scope"], r["builtin"], r["by"] = "global", True, agentids.SHIPPED_WORD
+        # It came with the build and was made at no moment here: a rule
+        # with no time kept is given the time it is read at (_clean), and
+        # these are never kept, so every read of them said another second
+        # and two reads of a space's rules never compared equal.
+        r["at"] = 0
         # Every one has a switch: what nobody would turn off is said in the
         # briefing instead (see BUILTIN).
         r["disabled"] = r["name"] in off
