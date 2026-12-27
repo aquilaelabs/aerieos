@@ -43,10 +43,17 @@
 - A link in a pack's terms, a draft or a signed release is a web address or no link (61d2eec)
 - The phone app: a session's terminal opens on Android 8 and 9 where the dashboard has its own certificate (1f3f9d4)
 - The phone app shows each of your sessions on a space, a second one of the same coding agent as Claude 2, and Restart goes on with the conversation that session is in (9cbefb9)
-- The phone app: pressing a notification while a terminal was open closed the terminal and lost the way back (2c39e9d)
+- The phone app: pressing a notification closed the terminal that was open, and lost the way back (4d0383e)
+- The phone app: a notification from a dashboard other than the one in front opened its screen on the wrong one (1f6a9ff)
+- The phone app: with two of your sessions running on a space, only the first was told when it was free. Each has a notification of its own, which names it (b2e779d)
+- The phone app: Approve, Deny and End pressed in a notification could be lost where the dashboard was slow to answer. It says that there is no answer yet, and then how it went (4cbd9eb)
 - The phone app: switching to another dashboard kept the Machines tab and the coding agents of the one before (a9292dd)
 - The phone app: a coding agent that runs on the space's model router is offered the router's models, and Start no longer asks for a model or an effort where there is one answer (7a0d5d4)
 - The phone app: typing the pairing code into the notification could end the app where the node was slow to answer (e752e50)
+- The phone app: a pairing code went to whichever dashboard was in front, and was taken on a locked phone (65b1c67)
+- The phone app: a machine whose agent has gone quiet read as online: it reads not answering, as on the dashboard, and one that answers reads online (327d172)
+- The phone app: on a narrow phone, a machine's buttons were cut off its row (8e0d9db)
+- The phone app: the notification that a dashboard no longer accepts your sign-in opened Home: it opens More, where you sign in again (32415dd)
 
 ### Upgrading
 
