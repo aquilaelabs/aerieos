@@ -6,8 +6,7 @@ as root on a sandbox node (every other root there is an administrator's to
 allow) and as a job on any node, whatever Jobs their roles held. A
 schedule that runs as root or as one of the system's own jobs is an
 administrator's, and anybody else's runs on a node they hold Jobs Write
-on."""
-import inspect
+on. A space's own is for whoever may change that space's containers."""
 import json
 import os
 import shutil
@@ -53,8 +52,8 @@ class NotTheirs(unittest.TestCase):
 
     def test_root_and_the_systems_own_are_an_administrators(self):
         for who in (self.sam, self.ria):
-            self.assertIn("is an administrator's to save or run", self.said(who, **{"as": "root"}))
-            self.assertIn("is an administrator's to save or run", self.said(who, system={"apply": "storage-array"}))
+            self.assertIn("is an administrator's to save, run or remove", self.said(who, **{"as": "root"}))
+            self.assertIn("is an administrator's to save, run or remove", self.said(who, system={"apply": "storage-array"}))
         self.assertEqual(self.said(self.boss, **{"as": "root"}), "")
         self.assertEqual(self.said(self.boss, system={"apply": "storage-array"}), "")
 
@@ -66,17 +65,52 @@ class NotTheirs(unittest.TestCase):
         # One with no node yet is saved, and cannot be run until it has one.
         self.assertEqual(self.said(self.sam, node=""), "")
 
-    def test_a_spaces_own_schedule_is_its_spaces_to_judge(self):
-        self.assertEqual(server.schedule_not_theirs(self.sam, {"space": "alpha", "node": "n_2", "as": "job"}), "")
+    def test_a_spaces_own_schedule_is_for_who_may_change_its_containers(self):
+        roles.set_role("boats", "projects", {"projects": "read", "containers": "write"})
+        with users._lock:
+            d = users.load()
+            d["users"]["dee"] = {"uid": "u_4", "role": "user", "projects": ["alpha"], "roles": ["cron"], "project_roles": {"alpha": ["boats"]}}
+            users._save(d)
+        its = {"project": "alpha", "space": {"does": "rebuild"}, "as": "job"}
+        self.assertTrue(server.schedule_not_theirs(self.sam, its), "Schedules Write and nothing on the space")
+        self.assertEqual(server.schedule_not_theirs(users.get("dee"), its), "")
+        self.assertTrue(server.schedule_not_theirs(users.get("dee"), {**its, "project": "beta"}), "another space's")
+        self.assertEqual(server.schedule_not_theirs(self.boss, its), "")
 
-    def test_the_route_asks_before_a_save_and_a_run_of_the_record_as_it_would_stand(self):
-        body = inspect.getsource(server.Handler._schedules)
-        self.assertIn('if act in ("save", "run"):', body)
-        self.assertIn("schedule_not_theirs(self._who() or {}, after)", body)
-        self.assertLess(body.index("schedule_not_theirs("), body.index("schedules.save(req, by)"))
-        self.assertLess(body.index("schedule_not_theirs("), body.index("schedules.fire("))
-        # What a save changes is read into the record it is judged as.
-        self.assertIn('for k in ("as", "node", "system") if k in req', body)
+    def ask(self, who, act, was, **req):
+        """One press of the Schedules page by `who` on a record that stands
+        as `was`: what was answered, and what was done."""
+        done = []
+        h = mock.Mock(spec=server.Handler)
+        h._refused.return_value = False
+        h._who.return_value = who
+        h._principal.return_value = "person"
+        h._json.side_effect = lambda body, code=200: (code, body)
+        h._result.side_effect = lambda r: (200, r)
+        with mock.patch.object(server.schedules, "get", lambda i: dict(was) if was else None), \
+                mock.patch.object(server.schedules, "save", lambda r, by: done.append("save") or {"schedule": {"id": "s_1"}}), \
+                mock.patch.object(server.schedules, "remove", lambda i: done.append("remove") or {"ok": True}), \
+                mock.patch.object(server.schedules, "fire", lambda *a, **k: done.append("fire") or {"ok": True}), \
+                mock.patch.object(server.db, "audit"):
+            code, body = server.Handler._schedules(h, {"action": act, "id": "s_1", **req})
+        return code, body, done
+
+    def test_the_route_holds_each_verb_to_it(self):
+        root = {"id": "s_1", "as": "root", "node": "n_1"}
+        space = {"id": "s_1", "project": "alpha", "space": {"does": "rebuild"}}
+        for was in (root, space, {"id": "s_1", "node": "n_1", "system": {"apply": "storage-array"}}):
+            for act in ("save", "run", "remove"):
+                with self.subTest(was=was, act=act):
+                    code, body, done = self.ask(self.ria, act, was)
+                    self.assertEqual((code, done), (403, []), body)
+                    self.assertEqual(self.ask(self.boss, act, was)[0], 200)
+        # A root one is not made a job by whoever may not run it, nor a job a root one.
+        self.assertEqual(self.ask(self.ria, "save", root, **{"as": "job"})[::2], (403, []))
+        self.assertEqual(self.ask(self.ria, "save", {"id": "s_1", "as": "job", "node": "n_1"}, **{"as": "root"})[::2], (403, []))
+        self.assertEqual(self.ask(self.ria, "save", None, **{"as": "root", "node": "n_1"})[::2], (403, []))
+        # Their own, on a node they hold, is theirs to save, run and remove.
+        for act, did in (("save", "save"), ("run", "fire"), ("remove", "remove")):
+            self.assertEqual(self.ask(self.ria, act, {"id": "s_1", "as": "job", "node": "n_1"})[::2], (200, [did]))
 
 
 if __name__ == "__main__":
