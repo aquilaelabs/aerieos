@@ -97,12 +97,12 @@ object PhonePair {
     }
 
     /** The notification the six digits are typed into, over Android's pairing
-     *  dialog, carrying where to pair: the node, this phone's address and the
-     *  pairing port found. */
-    fun ask(context: Context, node: String, ip: String, port: Int) {
+     *  dialog, carrying where to pair: the dashboard the node is one of, the
+     *  node, this phone's address and the pairing port found. */
+    fun ask(context: Context, p: Pairing, node: String, ip: String, port: Int) {
         val reply = RemoteInput.Builder(KEY_CODE).setLabel("Pairing code").build()
         val i = Intent(context, PairReceiver::class.java).apply {
-            putExtra("node", node); putExtra("ip", ip); putExtra("port", port)
+            putExtra("pairing", p.id); putExtra("node", node); putExtra("ip", ip); putExtra("port", port)
         }
         // Mutable: a reply box writes its text into the intent.
         val pi = PendingIntent.getBroadcast(context, ID_PAIR, i,
@@ -114,8 +114,9 @@ object PhonePair {
             .setContentText("Type the six digits Android shows, here, without leaving that screen")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOnlyAlertOnce(true)
+            // From an unlocked phone, as every other answer is (Watch.lockedSaid).
             .addAction(NotificationCompat.Action.Builder(0, "Pairing code", pi)
-                .addRemoteInput(reply).build())
+                .addRemoteInput(reply).setAuthenticationRequired(true).build())
             .setTimeoutAfter(5 * 60_000)
             .build())
     }
@@ -148,7 +149,14 @@ class PairReceiver : BroadcastReceiver() {
         val node = intent.getStringExtra("node") ?: return
         val ip = intent.getStringExtra("ip") ?: return
         val port = intent.getIntExtra("port", 0)
-        val api = Store(context).api() ?: return
+        // The dashboard the note was made for, whichever is in front by now:
+        // the node is one of its own, and no other knows it.
+        val store = Store(context)
+        val p = store.pairing(intent.getStringExtra("pairing") ?: "") ?: return
+        // The note is put up again: a reply it was sent leaves it waiting on
+        // an answer, with its box shut.
+        if (Watch.lockedSaid(context, p)) { PhonePair.ask(context, p, node, ip, port); return }
+        val api = store.api(p)
         if (code.length != 6) { PhonePair.said(context, "The pairing code is six digits"); return }
         PhonePair.said(context, "Pairing with AerieOS…")
         // The pair and the connect are commands the node runs, up to a minute
