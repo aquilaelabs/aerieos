@@ -28,6 +28,7 @@
 - A message sent to ntfy, a webhook or a chat had no words for a failing disk, a node short of room and eight other kinds of row (467f9a1)
 - A rebuild that nobody answered told its session that Approve on the bell would still start it: the request is over after fifteen minutes, and it says so (1fbd19c)
 - aerie tests run ended a run where everything passed with an error and an exit of 1 (4b9601c)
+- aerie map state counted a parameter's default as an assignment to the page variable of the same name (0c060f9)
 - A terminal's Links list held only the newest links: it now holds those on the lines you have scrolled back to (e12ad1c)
 - Closing a VM's screen asked to end a session and said that anything running in it is terminated. It only ever closed the picture: a screen, a VM's console and a log now close on the press, and a shell in a container or a pod says that what you started in it ends and the container or the pod goes on (2321cec)
 - Editing a wiki page while somebody else saved it could write over theirs with nothing said, and the choice of Use mine or Keep theirs went away by itself after a few seconds. The choice stays until you make it, and only Use mine writes over a newer page (02413b7)
