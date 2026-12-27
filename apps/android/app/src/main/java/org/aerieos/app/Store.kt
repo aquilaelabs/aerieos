@@ -180,11 +180,11 @@ class Store(context: Context) {
         var lastInvites: String
             get() = plain.getString(k("invites"), "") ?: ""
             set(v) { plain.edit().putString(k("invites"), v).apply() }
-        // Which projects' sessions were busy (working, or testing under a
-        // project that waits for its tests) at the last look, so a note is
-        // posted when a session goes from busy to waiting on you and not on
-        // every poll; lastTesting is which had a test run going, so the note
-        // can say the tests finished.
+        // Which sessions were busy (working, or testing under a project that
+        // waits for its tests) at the last look, each by its key (Turn), so
+        // a note is posted when a session goes from busy to waiting on you
+        // and not on every poll; lastTesting is which had a test run going,
+        // so the note can say the tests finished.
         var lastWorking: Set<String>
             get() = plain.getStringSet(k("working"), emptySet()) ?: emptySet()
             set(v) { plain.edit().putStringSet(k("working"), v).apply() }

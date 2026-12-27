@@ -85,7 +85,8 @@ behind or out of window or whose coding agents are behind, and whatever
 else the bell lists for a node (short of room, a release that cannot be
 signed), arrive as notes
 that open the right screen. The note that a session is waiting on you
-names the space and the agent first and follows the space's *During a test run*
+is one for each session, names the space and the session first (**Claude 2**
+for a second one) and follows the space's *During a test run*
 setting: where a new ask interrupts a run, it comes as soon as the session
 is waiting, tests running or not, and says so; where a new ask waits for
 the run, the note waits too, and comes when the tests finish. `aerie test`

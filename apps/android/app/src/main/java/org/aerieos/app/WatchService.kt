@@ -167,40 +167,43 @@ object Watch {
         // new ask waits for the run (wait), the note waits for the run too,
         // and comes when the tests finish. The run itself is what `aerie test`
         // reports to the dashboard (the project's `testing`).
-        // Any agent's session of the account's own, the first running
-        // per project as the page reads it; which agent is named on the note.
+        // Every session of the account's own, any agent's in any slot and on
+        // any node, each with a note of its own that names it, as the bell
+        // has a row for each session that asks.
         val prefix = st.str("tmux_prefix")
-        val names = st.arr("sessions").associateBy { it.str("name") }
-        val agentOf = mutableMapOf<String, String>()
-        val own = st.arr("projects").mapNotNull { p ->
-            Agents.runningOn(prefix, p.str("name"), names.keys, table ?: Agents.LIVE).firstOrNull()?.let { (a, name) ->
-                agentOf[p.str("name")] = Agents.slotName(a, Agents.slotOf(name))
-                Triple(p, names.getValue(name).obj("claude"), p.optJSONObject("testing"))
+        val rows = st.arr("sessions").groupBy { it.str("name") }
+        val own = st.arr("projects").flatMap { space ->
+            val project = space.str("name")
+            val mine = Agents.runningOn(prefix, project, rows.keys, table ?: Agents.LIVE)
+                .flatMap { (a, name) -> rows.getValue(name).map { a to it } }
+            mine.map { (a, row) ->
+                val name = row.str("name")
+                // Two of one name are one agent's on two nodes: told apart by where.
+                val where = if (rows.getValue(name).size > 1) " on ${row.str("node").ifBlank { "the controller" }}" else ""
+                Turn(key = "$name@${row.str("node_id")}", project = project, label = space.str("label").ifBlank { project },
+                     who = Agents.slotName(a, Agents.slotOf(name)) + where,
+                     working = row.obj("claude").str("state") == "working", task = row.obj("claude").str("task"),
+                     testing = space.optJSONObject("testing") != null,
+                     waits = space.obj("prefs").str("test_change") != "restart", alone = mine.size == 1)
             }
         }
-        val busy = own.filter { (p, claude, testing) ->
-            claude.str("state") == "working" || (testing != null && p.obj("prefs").str("test_change") != "restart")
-        }.map { it.first.str("name") }.toSet()
-        for ((p, claude, testing) in own) {
-            val project = p.str("name")
-            val note = base + ID_TURN_BASE + (project.hashCode() and 0xfff)
-            if (project in busy) { nm.cancel(note); continue }
-            if (project !in mem.lastWorking || !store.turns) continue
-            val task = claude.str("task").ifBlank { "it finished what it was on" }
-            val text = if (testing != null) "tests are running, and a new ask cuts into them: $task"
-                       else if (p.obj("prefs").str("test_change") != "restart" && wasTesting(mem, project)) "its tests finished: $task"
-                       else task
-            nm.notify(note, NotificationCompat.Builder(context, App.CH_NOTE)
+        val last = mem.lastWorking
+        val ran = mem.lastTesting
+        for (t in own) {
+            if (t.busy(last)) { nm.cancel(turnNote(base, t.key)); continue }
+            if (t.key !in last || !store.turns) continue
+            val text = t.said(t.key in ran)
+            nm.notify(turnNote(base, t.key), NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
-                .setContentTitle(from + "${p.str("label").ifBlank { project }}: ${agentOf[project] ?: "Your agent"} is waiting on you")
+                .setContentTitle(from + "${t.label}: ${t.who} is waiting on you")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(openApp(context, "project/$project"))
+                .setContentIntent(openApp(context, "project/${t.project}"))
                 .setAutoCancel(true)
                 .build())
         }
-        mem.lastWorking = busy
-        mem.lastTesting = own.filter { it.third != null }.map { it.first.str("name") }.toSet()
+        mem.lastWorking = own.filter { it.busy(last) }.map { it.key }.toSet()
+        mem.lastTesting = own.filter { it.tests(last) }.map { it.key }.toSet()
         // Nodes that need attention: an agent behind or out of window, or
         // toolchains behind what is out, Claude Code among them.
         val att = st.arr("attention")
@@ -223,10 +226,6 @@ object Watch {
             mem.lastAttention = attKey
         }
     }
-
-    /** Whether a project's tests were running at the last look: what the
-     *  note says when a session under "wait" comes free. */
-    private fun wasTesting(mem: Store.Memory, project: String) = project in mem.lastTesting
 
     /** The password changed, or the account went: asking on would be a
      *  refused request every minute for good, and the person would never
@@ -272,6 +271,10 @@ object Watch {
      *  numbers go on for as long as the controller keeps its record and the
      *  next kind of note starts four thousand on. */
     fun askNote(base: Int, id: Int) = base + ID_ASK_BASE + Math.floorMod(id, ID_TURN_BASE - ID_ASK_BASE)
+
+    /** A session's note that it came free, by its key (Turn): inside the room
+     *  between the asks' notes and the ongoing ones. */
+    fun turnNote(base: Int, key: String) = base + ID_TURN_BASE + Math.floorMod(key.hashCode(), ID_ONGOING_BASE - ID_TURN_BASE)
 
     /** Nothing is answered from a locked phone. From Android 12 the system
      *  asks for the unlock before a press on a note's action reaches its
@@ -476,6 +479,40 @@ object Watch {
         "phone", "" -> "adb "
         else -> ""
     } + a.strs("cmd").joinToString(" ")
+}
+
+/** One running session of the account's own, as the watch weighs it: what it
+ *  is remembered by (`key`: its name and its node), the project and how that
+ *  is said, which session it is (`who`: Claude 2), whether it is on a turn and
+ *  what its last one was. `testing` is a test run going on the project, and
+ *  `waits` whether a new ask there waits for one (During a test run); `alone`
+ *  is the account's only session there. */
+data class Turn(val key: String, val project: String, val label: String, val who: String, val working: Boolean, val task: String,
+                val testing: Boolean, val waits: Boolean, val alone: Boolean) {
+    /** Its turn handed back, and kept by the test run until that ends. The
+     *  run is the project's and names no session: one session there is the one
+     *  it is for, and of several, it keeps the ones that were busy at the
+     *  last look (`last`), never one that was waiting before it began. */
+    private fun kept(last: Set<String>) = testing && waits && !working && (alone || key in last)
+
+    fun busy(last: Set<String>) = working || kept(last)
+
+    /** Whether the run going is taken as this session's, for its note after. */
+    fun tests(last: Set<String>) = testing && (alone || kept(last))
+
+    /** What its note says under its name: `ran` is that it was kept by a run,
+     *  or had one going, at the last look. Whose run it was is said only
+     *  where there is one session it could be. */
+    fun said(ran: Boolean): String {
+        val what = task.ifBlank { "it finished what it was on" }
+        return when {
+            testing && alone -> "tests are running, and a new ask cuts into them: $what"
+            testing -> "tests are running on the space: $what"
+            waits && ran && alone -> "its tests finished: $what"
+            waits && ran -> "the space's tests finished: $what"
+            else -> what
+        }
+    }
 }
 
 // How long a receiver may hold its broadcast open for a request. Android
