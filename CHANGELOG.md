@@ -73,6 +73,7 @@
 - The phone app: on a narrow phone, a machine's buttons were cut off its row (8e0d9db)
 - The phone app: the notification that a dashboard no longer accepts your sign-in opened Home: it opens More, where you sign in again (32415dd)
 - The first run's restore and move pages were sent without the rule that holds a page to its own scripts, which the first page and the sign-in carry (0a62dc4)
+- A page's tabs could be cut under a scroll arrow though they fit, after the window had been a phone's width (abb50c2)
 
 ### Upgrading
 
