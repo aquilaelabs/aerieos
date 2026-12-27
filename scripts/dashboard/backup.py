@@ -66,8 +66,10 @@ def configure(*, state, bundle_fn, restore_fn, manifest_fn, password_fn, dirs_fn
 # it is these, which is what every one was made with.
 KDF = {"name": "scrypt", "n": 2 ** 15, "r": 8, "p": 1}
 # The most a manifest may ask of the machine restoring it: a copy is opened
-# by whoever is handed it, and the manifest is not sealed.
-KDF_MOST = {"n": 2 ** 20, "r": 16, "p": 4}
+# by whoever is handed it, before anybody has signed in on a first run, and
+# the manifest is not sealed. 128 * n * r bytes: 256 MB, eight times this
+# build's own.
+KDF_MOST = {"n": 2 ** 18, "r": 8, "p": 4}
 
 
 def kdf_of(m):

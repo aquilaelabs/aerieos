@@ -104,7 +104,7 @@ class WhatABuildReads(unittest.TestCase):
         self.assertEqual(backup.kdf_of({}), (dict(backup.KDF), ""), "a copy from before it was said is this")
         self.assertEqual(backup.kdf_of({"kdf": {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1}})[0]["n"], 2 ** 14, "a copy's own parameters are used")
         for bad in ({"name": "argon2id"}, {"name": "scrypt", "n": 2 ** 30, "r": 8, "p": 1}, {"name": "scrypt", "n": 1000, "r": 8, "p": 1},
-                    {"name": "scrypt", "n": 2 ** 15, "r": 8, "p": True}, "scrypt"):
+                    {"name": "scrypt", "n": 2 ** 15, "r": 8, "p": True}, {"name": "scrypt", "n": 2 ** 19, "r": 8, "p": 1}, {"name": "scrypt", "n": 2 ** 18, "r": 16, "p": 1}, "scrypt"):
             got, why = backup.kdf_of({"kdf": bad})
             self.assertIsNone(got, bad)
             self.assertTrue(why)
