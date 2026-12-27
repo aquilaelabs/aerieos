@@ -558,19 +558,23 @@ def image_put(nid, q, stream, length):
     if length <= 0 or length > 64 * 1024 ** 3:
         return {"error": "an image is between 1 byte and 64 GB"}, 413
     dest = _image_file(sp.get("project", ""), sp.get("instance") or devapp.MAIN)
-    tmp = dest.with_name(f".{dest.name}.{os.getpid()}")
+    # Its own name for each upload: a node that sends again while its first
+    # upload still hangs wrote into the same file as it.
+    tmp = dest.with_name(f".{dest.name}.{os.getpid()}-{threading.get_ident()}")
     got = 0
-    with open(tmp, "wb") as f:
-        while got < length:
-            chunk = stream.read(min(1 << 20, length - got))
-            if not chunk:
-                break
-            f.write(chunk)
-            got += len(chunk)
-    if got != length:
+    try:
+        with open(tmp, "wb") as f:
+            while got < length:
+                chunk = stream.read(min(1 << 20, length - got))
+                if not chunk:
+                    break
+                f.write(chunk)
+                got += len(chunk)
+        if got != length:
+            return {"error": "the image ended early"}, 400
+        os.replace(tmp, dest)
+    finally:
         tmp.unlink(missing_ok=True)
-        return {"error": "the image ended early"}, 400
-    os.replace(tmp, dest)
     return {"ok": True, "bytes": got}, 200
 
 

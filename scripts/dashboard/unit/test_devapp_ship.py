@@ -146,6 +146,25 @@ class Ship(unittest.TestCase):
         self.assertIsNone(no)
         self.assertEqual(p.read_bytes(), body)
         self.assertTrue(str(p).startswith(str(paths.of("images"))))
+        # Sent again while the first upload still hangs: each writes a file of
+        # its own, and one that ends early leaves nothing of itself.
+        started, go = threading.Event(), threading.Event()
+
+        class Slow(io.BytesIO):
+            def read(self, n=-1):
+                started.set()
+                go.wait(10)
+                return super().read(n)
+        cut = []
+        t = threading.Thread(target=lambda: cut.append(devactions.image_put("n1", {"job": ["j_1"]}, Slow(b"cut"), 40)))
+        t.start()
+        started.wait(10)
+        self.assertEqual(devactions.image_put("n1", {"job": ["j_1"]}, io.BytesIO(b"sent again"), 10)[1], 200)
+        go.set()
+        t.join(10)
+        self.assertEqual(cut[0][1], 400)
+        self.assertEqual(p.read_bytes(), b"sent again")
+        self.assertEqual([f.name for f in p.parent.iterdir() if f.name.startswith(".")], [])
         # Handed over and not yet marked running: the fetch is the run half's
         # first step and can reach here before the agent's first log post,
         # so an assigned job is served too.
