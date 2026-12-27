@@ -259,9 +259,18 @@ fun AerieApp(activity: MainActivity) {
     // can the page reads; an administrator until Home has said.
     var mayTools by rememberSaveable { mutableStateOf(false) }
     var waiting by rememberSaveable { mutableStateOf(0) }
+    // Another pairing put in front, the store's current one. What the one
+    // before said of its account is not this one's: an administrator there
+    // may be a user here, so nothing is taken as said until this dashboard
+    // has answered, but for what its sign-in just did (`admin`).
+    fun front(admin: Boolean = false) {
+        val id = store.pairing?.id ?: ""
+        if (id == current) return
+        isAdmin = admin; mayTools = admin; waiting = 0; current = id
+    }
     AerieTheme {
         if (!signedIn) {
-            LoginScreen(store) { admin -> isAdmin = admin; mayTools = admin; signedIn = true; current = store.pairing?.id ?: ""
+            LoginScreen(store) { admin -> front(admin); signedIn = true
                                  Watch.startIfWanted(context); Live.startIfWanted(context) }
             return@AerieTheme
         }
@@ -280,7 +289,7 @@ fun AerieApp(activity: MainActivity) {
                     // forgotten by tickAll, and the rest go on.
                     if (store.watch) Watch.tickAll(context, store)
                     if (!store.signedIn) { signedIn = false; return@repeatOnLifecycle }
-                    if (store.pairing?.id != current) current = store.pairing?.id ?: ""
+                    if (store.pairing?.id != current) front()
                     kotlinx.coroutines.delay(store.pollSeconds * 1000L)
                 }
             }
@@ -327,15 +336,15 @@ fun AerieApp(activity: MainActivity) {
         }) { pad ->
             NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
                 composable("home") { HomeScreen(store, onAdmin = { isAdmin = it }, onWaiting = { waiting = it }, openProject = { nav.navigate("project/$it") },
-                                                 onSwitch = { store.current = it; current = it }, onTools = { mayTools = it }) }
+                                                 onSwitch = { store.current = it; front() }, onTools = { mayTools = it }) }
                 composable("project/{name}") { e -> ProjectScreen(store, e.arguments?.getString("name") ?: "") }
                 composable("approvals") { ApprovalsScreen(store) }
                 composable("nodes") { NodesScreen(store) }
                 composable("more") { MoreScreen(store, isAdmin, nav,
                     onSignOut = { store.signOut(); if (!store.signedIn) { Watch.stop(context); Live.stop(context); signedIn = false }
-                                  else { current = store.pairing?.id ?: ""; Live.startIfWanted(context) } },
-                    onSwitch = { store.current = it; current = it }) }
-                composable("add") { LoginScreen(store, adding = true) { _ -> current = store.pairing?.id ?: ""
+                                  else { front(); Live.startIfWanted(context) } },
+                    onSwitch = { store.current = it; front() }) }
+                composable("add") { LoginScreen(store, adding = true) { admin -> front(admin)
                                                                          Live.startIfWanted(context); nav.popBackStack() } }
                 composable("users") { UsersScreen(store) }
                 composable("tools") { ToolsScreen(store, mayTools) }
