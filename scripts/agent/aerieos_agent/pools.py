@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import time
 
-from .base import log, read_json, run_out, write_json
+from .base import env_or, log, log_once, read_json, run_out, write_json
 from .disks import disks_now, moved
 from . import names
 from .names import ETC
@@ -84,6 +84,12 @@ def pools_now():
         row = {"name": f[0], "size_mb": int(f[1]) // 1048576 if f[1].isdigit() else 0,
                "alloc_mb": int(f[2]) // 1048576 if f[2].isdigit() else 0, "free_mb": int(f[3]) // 1048576 if f[3].isdigit() else 0,
                "health": f[4][:16].lower(), "mount": "", "vdevs": [], "scrub": "", "errors": "", "encrypted": False, "locked": False}
+        # What it holds and can still take, as its datasets see it: zpool
+        # list's size counts a raidz's parity and a mirror's copies, so a
+        # raidz1 of three 15 GB disks read as 44.5 GB where 28.7 GB is there to use.
+        space = _out([shutil.which("zfs") or "zfs", "get", "-Hp", "-o", "value", "used,available", f[0]]).split("\n")
+        if len(space) > 1 and space[0].strip().isdigit() and space[1].strip().isdigit():
+            row["used_mb"], row["avail_mb"] = int(space[0]) // 1048576, int(space[1]) // 1048576
         props = _out([shutil.which("zfs") or "zfs", "get", "-H", "-o", "value", "mountpoint,encryption,keystatus", f[0]]).split("\n")
         mp = (props[0] if props else "").strip()
         row["mount"] = mp[:120] if mp.startswith("/") else ""
@@ -203,11 +209,13 @@ def controller_account():
     return pw.pw_uid, pw.pw_gid
 
 
-def give_backup_dir(top, acct):
+def give_backup_dir(top, acct, owned=True):
     """`top`'s backup folder made (.SLUG/backup, under the slug the pool has
     it by, today's on one that has none: names.found), the account's alone
     (0700), with the folder above it root's and walkable; a link where
-    either should be is left alone."""
+    either should be is left alone. `owned` False for another machine's
+    SMB share, where a file's owner is the mount's and cannot be given:
+    the folder is made and the mount's group lets the account in."""
     base = names.found(top, ".{slug}")
     back = os.path.join(base, "backup")
     try:
@@ -215,13 +223,15 @@ def give_backup_dir(top, acct):
             return
         os.makedirs(base, mode=0o711, exist_ok=True)
         os.makedirs(back, mode=0o700, exist_ok=True)
+        if not owned:
+            return
         st = os.lstat(back)
         if (st.st_uid, st.st_gid) != acct:
             os.chown(back, *acct, follow_symlinks=False)
         if st.st_mode & 0o777 != 0o700:
             os.chmod(back, 0o700)
     except OSError as e:
-        log(f"the backup folder on {top} could not be given to the controller's account: {e}")
+        log_once(f"backup-dir:{top}", f"the backup folder on {top} could not be given to the controller's account: {e}")
 
 
 def pool_guid(zpool, name):
@@ -398,6 +408,15 @@ class PoolsMixin:
             if not os.path.ismount(top):
                 continue
             give_backup_dir(top, acct)
+        # ...and on each other disk or share mounted to write: the one
+        # place a copy is off this machine, where the controller was
+        # refused, the mount being root's.
+        from .extmounts import ROOT as other_root
+        root = env_or("AERIE_OTHER_ROOT", other_root)
+        for m in self.state.get("ext_mounts") or []:
+            top = f"{root}/{m.get('name')}"
+            if m.get("on") and not m.get("ro") and os.path.ismount(top):
+                give_backup_dir(top, acct, owned=m.get("kind") != "smb")
 
     def pools_pass(self):
         """Once a minute: a pool imported from another machine that is not

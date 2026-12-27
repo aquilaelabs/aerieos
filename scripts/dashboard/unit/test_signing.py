@@ -50,7 +50,7 @@ class Signing(unittest.TestCase):
         self.b64 = base64.b64encode(self.keystore).decode()
 
     def test_a_key_is_kept_once_keytool_reads_it(self):
-        r, st = signing.put("app", "sideload", self.b64, "s3cret-pass", by="sean")
+        r, st = signing.put("app", "sideload", self.b64, "s3cret-pass", by="robin")
         self.assertEqual(st, 200, r)
         self.assertEqual(r["key"]["alias"], "upload")
         self.assertRegex(r["key"]["sha256"], r"^([0-9A-F]{2}:){31}[0-9A-F]{2}$")
@@ -89,7 +89,7 @@ class Signing(unittest.TestCase):
         self.assertEqual(signing.remove("app", "play")[1], 404)
 
     def test_a_generated_key_and_an_app_mapped_to_it(self):
-        r, st = signing.generate("app", "sideload", "watch", by="sean")
+        r, st = signing.generate("app", "sideload", "watch", by="robin")
         self.assertEqual(st, 200, r)
         self.assertTrue(r["key"]["generated"])
         self.assertEqual(signing.generate("app", "sideload", "watch")[1], 409)
@@ -160,7 +160,7 @@ class Signing(unittest.TestCase):
         (name, data), _ = signing.backup("app", "sideload", "watch")
         signing.set_backup_password("other", "", "another-password")
         b64 = base64.b64encode(data).decode()
-        r, st = signing.import_backup("other", "", b64, filename=name, by="sean")
+        r, st = signing.import_backup("other", "", b64, filename=name, by="robin")
         self.assertEqual(st, 200, r)
         got = signing.listing("other")[0]["keys"]["watch"]["sideload"]
         self.assertEqual(got["sha256"], sha)
@@ -230,7 +230,7 @@ class NodeState(unittest.TestCase):
         signing.set_backup_password("app", "", "a-backup-password")
         for k in ("node_of", "node_get", "node_tools", "node_refuses", "job_add"):
             self.addCleanup(setattr, signing, k, getattr(signing, k))
-        self.n = {"id": "n_1", "name": "bb-sandbox", "state": "online", "kind": "agent", "live": True}
+        self.n = {"id": "n_1", "name": "node-1", "state": "online", "kind": "agent", "live": True}
         self.have = {"jdk", "android-tools"}
         self.queued = []
         signing.node_of = lambda p: "n_1"
@@ -246,15 +246,15 @@ class NodeState(unittest.TestCase):
 
     def test_each_state_is_said(self):
         self.have = {"android-tools"}
-        self.assertEqual(self.said(), "app's node bb-sandbox has no jdk: install it on its Toolchains")
+        self.assertEqual(self.said(), "app's node node-1 has no jdk: install it on its Toolchains")
         self.assertIn("no jdk", signing.listing("app")[0]["node_why"])
-        self.assertEqual(signing.listing("app")[0]["node"], "bb-sandbox")
+        self.assertEqual(signing.listing("app")[0]["node"], "node-1")
         self.n["live"] = False
-        self.assertIn("app's node bb-sandbox is not answering", self.said())
+        self.assertIn("app's node node-1 is not answering", self.said())
         self.n["live"], self.n["state"] = True, "draining"
-        self.assertIn("is draining", self.said())
+        self.assertIn("is paused", self.said())
         self.n["state"] = "online"
-        signing.node_refuses = lambda nid: "bb-sandbox runs agent 0.6.1 and this controller ships 0.6.2"
+        signing.node_refuses = lambda nid: "node-1 runs agent 0.6.1 and this controller ships 0.6.2"
         self.assertIn("runs agent 0.6.1", self.said())
         signing.node_of = lambda p: ""
         self.assertIn("app has no node to sign on", self.said())
@@ -264,7 +264,7 @@ class NodeState(unittest.TestCase):
         self.have = {"jdk", "android-tools"}
         self.assertEqual(signing.signer("app")[1], "")
         self.assertEqual(signing.signer("app", build_tools=True)[1],
-                         "app's node bb-sandbox has no Android SDK Build-Tools (apksigner): install them on its Toolchains")
+                         "app's node node-1 has no Android SDK Build-Tools (apksigner): install them on its Toolchains")
         # A node that has not said what its store holds is let try.
         self.have = set()
         self.assertEqual(signing.signer("app", build_tools=True)[1], "")
@@ -278,7 +278,7 @@ class NodeState(unittest.TestCase):
         signing.node_get = lambda nid: self.n
         r, st = signing.generate("app", "sideload")
         self.assertEqual(st, 409, r)
-        self.assertEqual(r["error"], "app's node bb-sandbox has no jdk: install it on its Toolchains")
+        self.assertEqual(r["error"], "app's node node-1 has no jdk: install it on its Toolchains")
 
 
 if __name__ == "__main__":
@@ -303,7 +303,7 @@ class Start(unittest.TestCase):
         signing.job_add = lambda pr, pl, t, spec, project="": (self.queued.append((pl, t, spec, project)) or {"ok": True, "job": "j_1"})
 
     def test_it_queues_the_job_with_no_secret_in_it(self):
-        r, st = signing.start("user:sean", "app", "dist/app-release.apk", "sideload")
+        r, st = signing.start("user:robin", "app", "dist/app-release.apk", "sideload")
         self.assertEqual(st, 200, r)
         pl, t, spec, project = self.queued[0]
         self.assertEqual((pl, t, project), ({"node": "n_1"}, "sign", "app"))
@@ -378,7 +378,7 @@ class Rotate(unittest.TestCase):
         signing.set_map("app", "com.example.phone", "default")
 
     def test_the_proof_is_kept_the_old_key_retired_and_the_apps_moved(self):
-        r, st = signing.rotate("app", "default", "watch2", by="sean")
+        r, st = signing.rotate("app", "default", "watch2", by="robin")
         self.assertEqual(st, 200, r)
         self.assertGreater(len(signing.lineage("app", "watch2")), 0)
         self.assertEqual(r["keys"]["default"]["sideload"]["retired_for"], "watch2")

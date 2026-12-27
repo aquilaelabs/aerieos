@@ -91,6 +91,18 @@ class Browse(unittest.TestCase):
         self.assertEqual((hid["hidden"], shown["hidden"], shown["total"] - hid["total"]), (429, 0, 429))
         self.assertEqual(hid["facts"]["other_platform"], 429)
 
+    def test_a_list_of_several_kinds_comes_kind_by_kind_with_how_many_of_each(self):
+        # Under its kinds' headings, as the front page's shelves are: the
+        # kinds in the shelves' order, the sort asked for inside each, and a
+        # kind never split by another across pages.
+        b = self.look(topic="media", limit=60)
+        self.assertEqual(b["groups"], {"pack": b["counts"]["kind"]["pack"], "app": 300})
+        kinds = [r["kind"] for p in range(0, b["total"], 60) for r in self.look(topic="media", limit=60, offset=p)["rows"]]
+        self.assertEqual(kinds, sorted(kinds, key=KINDS.index), "each kind whole, in the shelves' order")
+        newest = [r["added_at"] for r in self.look(topic="media", sort="added", limit=60)["rows"] if r["kind"] == "pack"]
+        self.assertEqual(newest, sorted(newest, reverse=True), "the sort holds inside a kind")
+        self.assertEqual(self.look(kind="app")["groups"], {"app": 300}, "one kind is one heading")
+
     def test_a_search_puts_the_name_first(self):
         b = self.look(q="p00043")
         self.assertEqual(b["rows"][0]["name"], "p00043")

@@ -50,11 +50,14 @@ _version = lambda: ""           # noqa: E731
 _state_version = lambda: 0      # noqa: E731
 _write_json = None
 _host = lambda: ""              # noqa: E731
+_bare_metal = lambda: False     # noqa: E731 (whether this controller runs on a machine of its own)
 
 
-def configure(*, state, bundle_fn, restore_fn, manifest_fn, password_fn, dirs_fn, version_fn, state_version_fn, write_json_fn, host_fn=None):
+def configure(*, state, bundle_fn, restore_fn, manifest_fn, password_fn, dirs_fn, version_fn, state_version_fn, write_json_fn, host_fn=None,
+              bare_metal_fn=None):
     globals().update(STATE=Path(state), _bundle=bundle_fn, _restore=restore_fn, _manifest=manifest_fn, _password=password_fn,
-                     _dirs=dirs_fn, _version=version_fn, _state_version=state_version_fn, _write_json=write_json_fn, _host=host_fn or _host)
+                     _dirs=dirs_fn, _version=version_fn, _state_version=state_version_fn, _write_json=write_json_fn, _host=host_fn or _host,
+                     _bare_metal=bare_metal_fn or _bare_metal)
 
 
 # How a backup's key is made from its password, said in the copy's manifest
@@ -198,6 +201,9 @@ def make(principal, why="asked"):
         return {"kind": "backup", "version": _version(), "state_version": int(_state_version() or 0), "made_at": made_at,
                 "salt": base64.b64encode(salt).decode(), "kdf": dict(KDF), "host": _host(), "counts": counts, "why": why,
                 "by": str(principal)[:80],
+                # As a move's bundle says it: restored onto another machine of
+                # its own, the machine this copy came from is that one's no more.
+                "bare_metal": bool(_bare_metal()),
                 "carries_key": bool(counts.get("install_key"))}
     # Packed once, as it is sealed, into the first folder that takes it
     # (never whole in memory), and copied from there to the rest.
@@ -214,7 +220,12 @@ def make(principal, why="asked"):
                 _bundle(tmp, move_header(), manifest_of, key_from(pw, salt), carry_key=True)
             else:
                 shutil.copyfile(first, tmp)
-            os.chmod(tmp, 0o600)
+            # Kept to its account where the folder holds a mode at all: on
+            # another machine's share a file's mode is the mount's, and the
+            # refusal stopped the one copy that was off this machine. The
+            # copy is sealed with the backup password either way.
+            with contextlib.suppress(OSError):
+                os.chmod(tmp, 0o600)
             os.replace(tmp, d / name)
             first = first or d / name
             size = (d / name).stat().st_size

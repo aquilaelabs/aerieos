@@ -1,7 +1,7 @@
 """A carried coding agent is proven by a walk of its own folder as it
 stands: a result for another copy, an edited manifest or a walk that
-missed a step proves nothing; one named as unproven is kept only where
-dev features are on; and a release is refused while one is neither."""
+missed a step proves nothing; one named as unproven is not offered; and a
+release is refused while one is neither."""
 import datetime
 import json
 import os
@@ -14,7 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import proofs  # noqa: E402
-import server  # noqa: E402
 import version  # noqa: E402
 
 
@@ -70,10 +69,10 @@ class Carried(Tree):
         self.assertIn("walk it again", proofs.refused(result("harrier", d, rev=1), "harrier", d))
         self.assertEqual(proofs.refused(result("harrier", d), "harrier", d), "")
 
-    def test_one_named_as_unproven_is_dev_only_with_its_reason(self):
+    def test_one_named_as_unproven_is_held_with_its_reason(self):
         self.say(linnet="no account to walk it with yet")
-        self.assertEqual(self.standing()["linnet"], ("dev-only", "no account to walk it with yet"))
-        self.assertEqual(proofs.dev_only(self.kept), frozenset({"linnet"}))
+        self.assertEqual(self.standing()["linnet"], ("held", "no account to walk it with yet"))
+        self.assertEqual(proofs.held_back(self.kept), frozenset({"linnet"}))
         # ...and once it is walked, it is proven whatever the list says.
         self.keep("linnet")
         self.assertEqual(self.standing()["linnet"][0], "proven")
@@ -139,21 +138,6 @@ class EachRelease(Tree):
         # A folder the list does not walk for each release is not held to the day.
         (self.kept / "carried.json").write_text(json.dumps({"folders": ["packs/agents"], "unproven": {}}))
         self.assertEqual(states(day(1))["harrier"][0], "proven")
-
-
-class Start(unittest.TestCase):
-    def kept_at_start(self, dev):
-        kept = []
-        with mock.patch.object(server.agents, "bundled_ids", lambda: ("harrier", "linnet")), \
-                mock.patch.object(server.proofs, "dev_only", lambda: frozenset({"linnet"})), \
-                mock.patch.object(server.settings, "get", lambda k: dev if k == "offer_unvetted" else None), \
-                mock.patch.object(server.toolpacks, "keep_bundled", lambda folder: kept.append(Path(folder).name) or {"ok": True, "kept": False}):
-            server._keep_bundled_agents()
-        return kept
-
-    def test_an_unproven_carried_agent_is_kept_only_with_dev_features_on(self):
-        self.assertEqual(self.kept_at_start(False), ["harrier"])
-        self.assertEqual(self.kept_at_start(True), ["harrier", "linnet"])
 
 
 class Services(unittest.TestCase):
@@ -224,7 +208,7 @@ class Recipes(Tree):
         self.assertIn("is not proven", got["kite"][1])
         self.assertIn("not taken from a pin", got["tern"][1])
         (self.kept / "carried.json").write_text(json.dumps({"folders": [], "recipes": "packs/official", "unproven": {"tern": "it needs a machine nobody has"}}))
-        self.assertEqual(self.standing()["tern"], ("dev-only", "it needs a machine nobody has"))
+        self.assertEqual(self.standing()["tern"], ("held", "it needs a machine nobody has"))
         self.assertEqual([n for n, state, _w in proofs.carried_all(self.tmp, self.kept) if state == "unproven"], ["kite"])
 
     def test_the_digest_is_of_the_words_not_the_layout(self):
@@ -244,7 +228,8 @@ class Library(unittest.TestCase):
 class ThisTree(unittest.TestCase):
     def test_the_tree_s_own_list_names_its_folders_and_reasons(self):
         said = proofs.said()
-        self.assertEqual(said.get("folders"), ["packs/agents", "packs/services"])
+        # No coding agent comes with AerieOS: its services alone are carried.
+        self.assertEqual(said.get("folders"), ["packs/services"])
         self.assertTrue(all(len(why) > 20 for why in said["unproven"].values()), said)
 
     def test_a_list_that_names_one_folder_is_read_as_that(self):

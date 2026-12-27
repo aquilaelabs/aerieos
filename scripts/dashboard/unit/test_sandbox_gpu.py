@@ -334,7 +334,7 @@ esac""")
         self.assertNotIn("ubuntu-drivers", ran)
 
     def test_an_update_asks_apt_for_the_metapackages_not_every_package(self):
-        # bb-sandbox, 8 Oct: --only-upgrade over every NVIDIA package held
+        # A node, 8 Oct: --only-upgrade over every NVIDIA package held
         # the running kernel's module at the old version and apt refused.
         with open(self.state, "w") as f:
             f.write("595.91.07 nvidia-driver-595-open\n")

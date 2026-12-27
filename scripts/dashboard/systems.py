@@ -7,12 +7,11 @@ nodes/families/, shared by the distributions that take the same packages,
 package verbs and docker repository. Vetting is per entry, like the git
 hosts' and hypervisors' (forges.py, vmtemplate.py): a walk on Rocky vets
 Rocky and not AlmaLinux until Alma is walked. An entry without a vetted
-line is offered only behind Offer dev features, tagged dev.
+line is not offered.
 """
 import re
 from pathlib import Path
 
-import forges
 import labrecord
 
 FAMILIES_DIR = Path(__file__).resolve().parent.parent.parent / "nodes" / "families"
@@ -31,9 +30,9 @@ WALK_NO_VM_HOST = WALK.replace("VM host installed and removed; ", "")
 # as the provisioner changed under them.
 SYSTEMS = [
     {"id": "ubuntu", "name": "Ubuntu 24.04 or later", "family": "deb", "ids": ["ubuntu"],
-     "vetted": "bb-sandbox and the dev pair's bb-dev-sandbox (Ubuntu 24.04 and 26.04), in daily use"},
+     "vetted": "two nodes on Ubuntu 24.04 and 26.04, in daily use"},
     {"id": "rocky", "name": "Rocky Linux 9", "family": "rhel", "ids": ["rocky"],
-     "walked": "a machine of its own on the dev pair: enroll, toolchains, storage, a synced space, a container, "
+     "walked": "a machine of its own on a test install: enroll, toolchains, storage, a synced space, a container, "
                "nginx, a Gitea runner, a shell and an agent's session"},
     {"id": "debian", "name": "Debian 12 or later", "family": "deb", "ids": ["debian", "raspbian"], "walked": WALK},
     {"id": "almalinux", "name": "AlmaLinux 9", "family": "rhel", "ids": ["almalinux"], "walked": WALK},
@@ -61,14 +60,13 @@ def get(sid):
 
 
 def allowed(sid):
-    """Whether this system may be picked here: vetted, or dev features on."""
+    """Whether this system may be picked here: a vetted one."""
     s = get(sid)
-    return bool(s) and (bool(s["vetted"]) or bool(forges.unvetted_ok and forges.unvetted_ok()))
+    return bool(s) and bool(s["vetted"])
 
 
 def offered():
-    """The pulldown's entries: every vetted one, and the rest when Offer dev
-    features is on, each saying whether it is vetted."""
+    """The pulldown's entries: every vetted one."""
     return [{"id": s["id"], "name": s["name"], "family": s["family"], "vetted": bool(s["vetted"]),
              **({"why": s["why"]} if s.get("why") and not s["vetted"] else {})}
             for s in SYSTEMS if allowed(s["id"])]

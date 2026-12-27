@@ -1,8 +1,7 @@
 # Machines: the controller, nodes and storage
 
 The Machines group on the rail: **Nodes**, every machine work runs on,
-**Clusters**, the Kubernetes clusters spaces deploy to
-([kubernetes.md](kubernetes.md)), **Storage**, what a node's disks hold,
+**Storage**, what a node's disks hold,
 **Installed**, what the Library put on a node, **CI runner**
 ([building.md](building.md)), and **Files**, what is on a node's disks. Beside it, the **Controller** group holds what the
 controller owns: **This controller** on a bare-metal install, **Settings**
@@ -68,16 +67,14 @@ the pickers, the space cards and the label a runner installed from then on regis
 with; a runner already installed keeps the label it registered with until
 it is reinstalled), the path
 mapping and the rarely pressed verbs: **Lock down** (a hosting-only node's: every container
-there stopped, its door shut and its credential revoked, docs/nodes.md), **Drain** (finish what is running,
-accept nothing new: what makes a node safe to reboot), **Clear cache**,
-**Revoke**, **Disable** (the operator, 11 Oct: kept and configured, its agent
-dialing in, but off every picker, refused to a space's set and handed no
-work or session until **Enable**), and **Un-enroll**, which on a node
+there stopped, its door shut and its credential revoked, docs/nodes.md), **Pause new work** (no new job and no new session starts there until
+**Take work again**; what is running goes on: its jobs, its sessions, its
+containers and its VMs), **Clear cache**,
+**Revoke**, and **Un-enroll**, which on a node
 provisioned as a sandbox that is dialing in uninstalls AerieOS from the
 machine and then removes the node here (retire: off every list, its record kept as
 history, and an id is never reused), and on any other removes the node here
-only, saying AerieOS's pieces stay on the machine. Neither Disable nor
-Un-enroll goes through while a session or a container is running on
+only, saying AerieOS's pieces stay on the machine. Un-enroll does not go through while a session or a container is running on
 the node: the refusal counts them and says where to end them (the Sessions
 page, Down on the Containers page). Un-enroll opens a dialog, since what goes is
 in rings (the operator, 11 Oct), with a box saying what un-enrolling takes
@@ -173,8 +170,9 @@ controller sends), enrolls, and leaves it running under systemd. From then
 on the node **dials out**: no port is opened on it, the controller holds no
 key that logs in anywhere, and the credential the node keeps
 (`/etc/aerieos/node.json`, 0600) opens its own record and nothing else.
-**Revoke**, under Advanced, ends it; the agent says so in its journal and the node goes
-quiet, keeping its history. The one-day life belongs to the *enrollment*
+**Un-enroll**, under Advanced, ends it: it takes AerieOS off a machine AerieOS set
+up (its agent, accounts, mounts, runners and files) and removes the node
+here. The one-day life belongs to the *enrollment*
 token only: the credential the node keeps afterwards does not expire, so an
 enrolled node needs nothing renewed.
 
@@ -289,50 +287,10 @@ refused at Save. **Lock system changes**,
 under the node's Advanced section, keeps all of that at the machine's own
 console: while it is on, Apply storage, Apply network and a root command
 are refused here with the reason, the desired configuration stays on the
-record beside what the node reports, and the runner and a funnel, which
-are AerieOS's own footprint: are unaffected. For a node whose fstab and
+record beside what the node reports, and the runner, which is AerieOS's
+own footprint, is unaffected. For a node whose fstab and
 address are managed by hand, or by something else. Nothing here is
 offered to a node that did not enroll as a sandbox.
-
-## Clusters
-
-The Kubernetes clusters a space may deploy to, beside the nodes under
-Machines: infrastructure the install keeps, read on Clusters Read and
-tested, renamed and forgotten on Clusters Write, each asked of the cluster
-itself where a role holds the area on some clusters alone (as Nodes is of
-each node); adding one is Clusters Write on every cluster. **Add cluster** takes
-a kubeconfig, pasted or read from its file, and keeps its current context:
-the API server, its certificate authority, and a token or a client
-certificate, sealed under the install key, never shown again and never
-handed to a session. One that signs in through a cloud CLI (an `exec`
-plugin or an `auth-provider`: EKS, GKE, AKS, kubelogin) is refused, saying
-how to make a token-based one; a path where data belongs is refused,
-`kubectl config view --raw --flatten --minify` writing the files in. A
-cluster is added only once its API answers. Each is a section that opens on
-its facts as its API last said (the version, nodes ready of all, the CPU
-and memory its nodes hold and, where it runs metrics-server as k3s does,
-how much of each is in use), its namespaces with the space that owns each,
-and Test, Rename and Forget; Forget changes nothing on the cluster. Each is
-a connection too, on Controller settings' Connected services. The Doctor
-asks each cluster again when it runs and warns of one that does not answer
-or whose client certificate ends within two weeks.
-
-**k3s on a node.** The Library's **k3s** card installs a one-node cluster on
-the node picked, as a System container (the rancher/k3s image its entry
-names by digest, privileged as k3s in a container is, its state in a volume
-Update keeps). Where the node runs AerieOS's nginx, k3s's own Traefik and
-load balancer are left off so nginx stays the front door on 80 and 443;
-elsewhere the cluster answers there itself. Once it is up, the Clusters
-page offers **Add k3s on NODE** (Clusters Write on every cluster, and
-Configure on that node): the controller's way in is a bootstrap token
-AerieOS made and wrote as a manifest k3s applies as it starts, kept sealed
-here, and the cluster's certificate authority is read from the container.
-Removing k3s takes the cluster and what was deployed to it, and forgets it
-on the Clusters page.
-
-**What a space does with one.** A space's environments on these clusters,
-what it deploys there and how, the notebook's Kubernetes view and `aerie
-k8s` are [kubernetes.md](kubernetes.md)'s.
 
 ## Storage
 
@@ -382,8 +340,8 @@ own machine's.
 
 **On the bell**: a disk SMART calls failing, a disk at 55 °C or
 over, a pool not online and an array slot whose disk is gone are each a
-row on the bell (kind disk, which Where the bell reaches you can send by
-email or a push), read off the census on every poll so a row leaves the
+row on the bell (kind disk, which Where the bell reaches you can send as
+a push), read off the census on every poll so a row leaves the
 moment it stops being true, and keyed on what is wrong so a dismissal
 holds until that changes. Each links to the Storage page, where Replace
 and the rest are.
@@ -673,10 +631,10 @@ AerieOS has none of this: its updates are whole images.
 this controller is reached, in every edition: the address the
 page is at and its port, what it is served over, and which nodes dial in,
 each with where it dials in from, when it was last seen and how it reaches
-the controller (this network, the public hostname, WireGuard). Under them,
+the controller (this network, or the public hostname). Under them,
 two groups moved here out of Controller settings: **Connection** (http, or
 https with the install's own certificate or a Let's Encrypt one for the
-hostname; the certificate's fingerprint a phone or the companion pins, and
+hostname; the certificate's fingerprint a phone pins, and
 its download) and **Reach from outside** (the home tunnel the controller
 runs itself, with its setup steps). On a bare-metal install the machine's
 own ports, addresses and bridge are the Network section of its row on the Nodes page.
@@ -712,8 +670,8 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   machine as a node the section is on **This controller**, with the update
   window and the older versions, and not here.
 - The container edition has no **Updates**: its image and its container
-  are its Docker manager's. Restarting or shutting down a machine is its row
-  on the Nodes page, under Advanced.
+  are its Docker manager's. Restarting or shutting down a machine is on its
+  page on the Nodes page, under Restart and shut down.
 - **Backup** and **Backup copies**: the backup password, under which
   a sealed copy of the configuration is written after every change onto the
   machine's pools and under the state (the five newest kept), Back up now,
@@ -730,7 +688,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   toolchains' and coding agents' newest versions and the vetted catalog's
   index). nginx, the model router, the scanners and k3s are not among them:
   each runs the images this AerieOS names by digest. Off leaves only Check for updates. A node's own check of what it holds is
-  its **Version check** on its row's Advanced section, weekly unless set.
+  its **Version check** at the foot of the Library page for that node, weekly unless set.
 - **Idle sessions**: the idle rule, which ends any agent's session after N minutes
   with nothing typed or written, here and on every node, where the node
   itself enforces it so the rule holds while this container is down.
@@ -746,8 +704,8 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   whose compose file sets none, every node's unless its own page sets its
   own ([nodes.md](nodes.md#room-a-node-keeps-for-itself)).
 - **Connected services**: every credential the install holds for an outside
-  service (a space's own git token, a model router's provider keys, the
-  tunnel's and the mail server's), whose it is, who added it and when, when
+  service (a space's own git token, a model router's provider keys and the
+  tunnel's), whose it is, who added it and when, when
   it was last used and when it expires where its service says, each opening
   where it is added and changed. *Forget*, an administrator's, takes one away
   at once, for a leak or a person gone. A person's own connections (their
@@ -759,10 +717,6 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   ([tool-packs.md](tool-packs.md)).
 - **Apps**: which of the apps a person installs this controller offers as
   Library cards ([reference.md](reference.md#the-apps-a-person-installs)).
-- **Mail**: the SMTP server AerieOS sends through (its port, security,
-  sign-in and the From address, the password sealed under the install key),
-  for a person who asked on their Profile for the bell by email
-  (`reach.py`); nothing is sent until a server is set.
 - **Maintenance**: the owner's alone. While *Maintenance mode* is on, only
   the owner signs in and is answered, from the page, the phone app or a
   session of theirs. Everybody else is told AerieOS is down for
@@ -923,13 +877,15 @@ and **Clear** deletes the kept generations, the archived CI runs and every
 finished job's log without touching the ones being written. The AerieOS bug
 reports section lists every report made about AerieOS, each with its own
 delete, and under them **Download diagnostics**, the controller's
-diagnostics as one file (what `aerie diag` prints, with the reports left in the
-list, redacted and on the audit trail), so a report can be taken out before
-the diagnostics go to somebody. **Clear reports** deletes every one after a
+diagnostics as one file (what `aerie diag read` prints, with the reports left in the
+list, the last lines of the controller's own logs and each node's agent
+log, redacted and on the audit trail), so a report can be taken out before
+the diagnostics go to somebody. Whoever is given the file reads it with
+`aerie diag read FILE`, which prints it and asks nothing of any controller:
+no session reads a controller's diagnostics any other way. **Clear reports** deletes every one after a
 confirmation that says how many; the numbers carry on, so a bug that names
 report #3 never meets a second one. Whoever reads Controller settings reads
-the reports there; a session reads them only where its space is granted
-the diagnostics, and never deletes one.
+the reports there; no session reads or deletes one.
 
 One deliberate omission from *this session*: the **CI logs stay where they are**, under `config/ci-logs/<repo>/`, one
 file per run: a CI run is not a container session, it belongs to a workflow
@@ -954,10 +910,8 @@ fact. The checkbox in the bar narrows the list to what is running or waiting.
 session can see what became of the work it asked for, and `aerie jobs ID
 [--all]` prints one job's log. Both ask the controller as the caller, so
 they are narrowed the way the page is: a session sees its own space's jobs
-and its reads', and the nodes' own jobs (a toolchain install, a system
-change) only where the space's settings grant it the diagnostics, which is
-also what `aerie diag` needs; a node's machine logs (`aerie logs --node NAME`) are
-a grant of their own. The log is the only copy:
+and its reads', and never the nodes' own jobs (a toolchain install, a system
+change) or a node's machine logs, which a person reads on the page. The log is the only copy:
 a node buffers it and posts it here, and keeps nothing. `/api/v1/healthz` answers without a credential with
 the queue's counts, and `/metrics` answers with one in Prometheus text.
 
@@ -983,6 +937,11 @@ are a person's alone: the page is its own area of a role (Schedules), which
 administrators hold and no other role is given unless somebody says so, and
 a session's token is refused at it whatever it asks; aerie has no verb for
 schedules, and a schedule's runs are not among the jobs a session reads.
+Held through a role of one's own, with no administrator's role, the area
+reaches what its holder may run as a job and no further: a schedule is saved
+and run on a node they hold Jobs Write on, as the jobs account. One that runs
+as root, or one of the machine's own (a snapshot's, the array's), is an
+administrator's to save or run, and the refusal says which it was.
 
 The static analysis scan is not a schedule here since 0.9.0: it is the
 Scanners page's own ([scanners.md](scanners.md)), which deploys AerieOS's

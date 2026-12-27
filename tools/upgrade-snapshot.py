@@ -65,11 +65,6 @@ PEOPLE = {
     "cy": {"password": "cy-pass-0.5", "role": "user", "full_name": "Cy Example"},
 }
 PROJECTS = ("alpha", "beta", "gamma")
-PACK = {"name": "wordy", "label": "Wordy", "about": "Counts words.",
-        "platforms": ["linux/amd64", "linux/arm64"],
-        "install": {"steps": [["sh", "-c", 'mkdir -p "$1/bin"', "x", "{dir}"]]},
-        "verbs": {"count": {"about": "Words in a file.", "usage": "FILE",
-                            "run": ["{dir}/bin/wordy", "{args}"]}}}
 
 
 # The install key of the snapshot's world: a fixture's, like its passwords.
@@ -98,14 +93,14 @@ LIVED = {
 NOT_IN_SNAPSHOT = {
     **dict.fromkeys(("vms.json",), "a node that hosts VMs"),
     **dict.fromkeys(("clusters.json", "environments.json", "k3s.json"), "a Kubernetes cluster"),
-    **dict.fromkeys(("discord.json",), "a Discord server"),
     **dict.fromkeys(("poolkeys.json", "extmounts.json"), "the machine's own disks, on an installed system"),
     **dict.fromkeys(("firstboot.json", "firstboot-people.json"), "a stick's first boot"),
     **dict.fromkeys(("move.json", "backup.json", "held.json"), "a move or a backup under way, which no bundle carries"),
+    **dict.fromkeys(("reshare.json",), "a restore onto its own machine, until that machine's first hello serves its shares again"),
     **dict.fromkeys(("devapps.json", "docker-lan.json", "docker-owners.json", "app.json", "sideapps.json", "old-apps.json",
                      "nginx.json", "nginx-hostnames.json", "scanners.json"), "Docker, and containers made on it"),
     **dict.fromkeys(("forge-releases.json", "release-files.json", "release-signing.json"), "a git host's releases"),
-    **dict.fromkeys(("design-log.json",), "the design's saves, logged from this build on; read forgivingly, a missing or unreadable one is an empty log"),
+    **dict.fromkeys(("toolpacks.json",), "a pack added from a repository, which the snapshot's controller has no network to reach; the snapshots kept from earlier states hold one"),
     # Owed: each could be made through the API on a scratch controller and
     # is not yet. The list only shrinks.
     **dict.fromkeys(("archived-projects.json", "pinned-projects.json", "project-groups.json", "locked-projects.json",
@@ -139,7 +134,7 @@ def totp(secret, at=None):
 # suite's values()): settings, each space's settings off their defaults, and
 # the node as it enrolled.
 VALUES = {
-    "settings": {"apps_vscode": False, "apps_companion": False},
+    "settings": {"apps_android": False},
     "prefs": {"alpha": {"color": "teal", "build": "make"},
               "beta": {"gate": {"roadmap": "ask"}},
               "gamma": {"snapshot_days": 30, "capture_days": 3}},
@@ -326,12 +321,11 @@ def fill(c):
         c.call("/api/prefs", {"project": p, **{k: v for k, v in want.items() if k != "color"}})
         if want.get("color"):
             c.call("/api/project-color", {"name": p, "color": want["color"]})
-    # A tool pack made here, from a pasted bbtool.json.
-    staged = c.call("/api/toolpacks", {"action": "preview", "text": json.dumps(PACK)})
-    c.call("/api/toolpacks", {"action": "add", "staged": staged.get("staged") or staged.get("id")})
+    # No tool pack: one is added from a repository, never pasted, and the
+    # snapshot is made with no network to reach one.
     # A device signed in on the device door.
     dev = c.call("/api/v1/device/signin", {"username": "bea", "password": PEOPLE["bea"]["password"],
-                                           "name": "BEA-LAPTOP", "kind": "pc"})
+                                           "name": "BEA-TABLET", "kind": "phone"})
     if not dev.get("token"):
         raise SystemExit(f"the device did not sign in: {dev}")
 

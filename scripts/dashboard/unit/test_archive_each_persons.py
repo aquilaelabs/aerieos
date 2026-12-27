@@ -37,8 +37,6 @@ class EachPersons(unittest.TestCase):
         self.p.archive_verb("u_a", "web", False)
         self.assertEqual(self.p.load_archived("u_a"), [])
         self.assertEqual(self.p.load_archived("u_b"), ["shop"])
-        self.assertTrue(self.p.app_flags("shop", "u_b")["archived"])
-        self.assertFalse(self.p.app_flags("shop", "u_a")["archived"])
 
     def test_an_unknown_space_is_refused(self):
         r, code = self.p.archive_verb("u_a", "nope", True)

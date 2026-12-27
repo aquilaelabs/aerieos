@@ -82,6 +82,17 @@ class Gpu(unittest.TestCase):
         prefs.set_prefs("alpha", agents_off="")
         self.assertEqual((prefs.get("alpha") or {}).get("agents_off", []), [])
 
+    def test_with_no_agent_installed_start_names_none_and_a_save_is_taken(self):
+        # No coding agent comes with AerieOS: an install used without one
+        # saves a space's settings as it is, and Start names no agent.
+        from unittest import mock  # noqa: PLC0415
+        with mock.patch.object(prefs.agents, "rows", lambda: ()):
+            self.assertEqual(prefs._agent_default({}), "")
+            self.assertEqual(prefs._agent_default({"agent_default": "claude"}), "", "one named that is not installed is not Start's")
+            for r in (prefs.set_prefs("alpha", agents_off=[], agent_default=""), prefs.set_prefs("alpha", gpu="off", agent_default="")):
+                self.assertNotIn("error", r or {}, r)
+            self.assertIn("error", prefs.set_prefs("alpha", agent_default="kite"), "one that is not installed is not named")
+
     def test_start_opens_claude_unless_the_project_names_another_it_allows(self):
         # The default agent is Claude's and is never written.
         self.assertEqual(prefs.get("alpha")["agent_default"], "claude")
@@ -106,6 +117,22 @@ class Gpu(unittest.TestCase):
         self.assertEqual((got["codex_model"], got["codex_effort"], got["copilot_model"]), ("gpt-5.5", "high", ""))
         self.assertEqual(prefs.for_user("u_0000aaaa", "alpha")["codex_model"], "gpt-5.5")
         self.assertEqual(prefs.for_user("u_0000bbbb", "alpha")["codex_model"], "")
+
+    def test_any_models_pick_is_saved_read_and_cleared_as_the_others_are(self):
+        # Its model is a name as the router lists it, on no list here: it
+        # was read and held to its shape, and the save passed it over.
+        got = prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": "qwen3-coder:30b", "codex_model": "gpt-5.5"})
+        self.assertEqual((got["open_model"], got["codex_model"]), ("qwen3-coder:30b", "gpt-5.5"))
+        self.assertEqual(prefs.for_user("u_0000aaaa", "alpha")["open_model"], "qwen3-coder:30b")
+        with open(prefs.FILE) as f:
+            self.assertIn('"open_model": "qwen3-coder:30b"', f.read())
+        self.assertEqual(prefs.for_user("u_0000bbbb", "alpha")["open_model"], "", "one person's, not another's")
+        # A save of something else leaves it, a name that is no model's shape unsets it, and "" clears it.
+        self.assertEqual(prefs.set_for_user("u_0000aaaa", "alpha", {"reply": "minimal"})["open_model"], "qwen3-coder:30b")
+        self.assertEqual(prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": "a model; rm -rf /"})["open_model"], "")
+        prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": "llama3.3:70b"})
+        self.assertEqual(prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": ""})["open_model"], "")
+        self.assertEqual(prefs.for_user("u_0000aaaa", "alpha")["open_model"], "")
 
     def test_a_setting_that_was_removed_is_not_taken_back(self):
         # The daily snapshot switch and a space's own terminal colors went

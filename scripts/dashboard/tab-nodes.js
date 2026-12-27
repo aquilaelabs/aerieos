@@ -27,13 +27,17 @@ let ndHistory = {};              // the own machine's reporting per node: {span,
 let nodesStale = false;
 // The pages that draw the list: a node picker each, or the rows themselves.
 // A page that wears a group's header draws it there too (nodeHeadShown).
-const NODE_READERS = ["nodes", "toolchains", "agents", "library", "entry", "installed", "thing", "emulator", "docker", "projects", "settings", "debug"];
+const NODE_READERS = ["nodes", "toolchains", "agents", "library", "entry", "installed", "thing", "emulator", "docker", "projects", "settings"];
 let nodesErr = "";
 let nodesAgent = null;           // the agent this controller ships: {digest, version}
 let nodesMove = null;            // after a move landed here: {arrived, not_here: [{id, name, line}]}
 let nodesDefault = "";           // the node work nobody bound to one lands on
 let nodesSystems = [];           // what Enroll node's System pulldown offers
 let nodesPick = "";              // which node the tab is showing, "" until the first draw
+// A node the tab was opened on (openNodesTab), until the read made after the
+// ask lands: a list read before the node enrolled does not hold it yet, and
+// the pick is not given to the first node for that.
+let nodesAsked = "";
 // The configuration plane's editor state, per node (docs/nodes.md §12): the
 // fold's open flag and the DRAFT the operator is typing. Kept here and not in
 // the DOM because the tab repaints on every heartbeat: a field that lived
@@ -50,15 +54,15 @@ const nodesUpdating = {};
 let nodesReveal = null;
 function openNodesTab(nid, what){
   if (nid){
-    nodesPick = nid;
+    nodesPick = nid; nodesAsked = nid;
     if (what && what !== "agent") sectOpen["nodes:" + what] = true;
     nodesReveal = what === "agent" ? '[data-nd="update-agent"], .ndagent'
                 : what ? `[data-sect="nodes:${what}"]` : null;
     readMoved("nodes");
   }
   openTab({kind: "nodes", arg: "__nodes", label: "Nodes"});
-  loadNodes();
-  if (nid) drawPanes();
+  const read = loadNodes();
+  if (nid){ drawPanes(); Promise.resolve(read).then(() => { if (nodesAsked === nid){ nodesAsked = ""; drawPanes(); } }, () => {}); }
 }
 
 // One read at a time (reading), so an answer asked for before a later one (a
@@ -128,10 +132,7 @@ const GIT_FLOOR = [2, 38];
 // sandbox node. The reason is on the line, in the state's own words.
 function nodeGpu(n){
   const card = n.reported?.gpu_card;
-  // An AMD card or APU: the kernel's own amdgpu drives it,
-  // and a container is given it from its settings; no display switch here.
-  const amd = n.reported?.gpu_amd ? `<div class="actbar ndgpu"><span class="state note">gpu: ${esc(n.reported.gpu_amd)} · amdgpu, the kernel's own; a container is given it from its settings on the Containers page</span></div>` : "";
-  if (!card) return amd;
+  if (!card) return "";
   const st = n.reported?.gpu_display || "";
   const up = /^up/.test(st), reboot = /^reboot/.test(st);
   // The display runs on NVIDIA's driver and does not install it: the
@@ -142,7 +143,7 @@ function nodeGpu(n){
   const nodriver = !!gd && !gd.installed;
   const word = up ? "display up: an emulator here renders on the card"
     : nodriver ? "no NVIDIA driver on it yet: an emulator here renders in software"
-    : reboot ? "driver installed; Reboot under Advanced lets it take the card"
+    : reboot ? "driver installed; Reboot under Restart and shut down lets it take the card"
     : /^down/.test(st) ? st
     : "no display for it: an emulator here renders in software";
   const cls = up ? "ok" : reboot && !nodriver ? "note" : "warn";
@@ -150,7 +151,7 @@ function nodeGpu(n){
     <span class="state ${cls}">gpu: ${esc(card)} · ${esc(word)}</span>
     ${nodriver ? `<button type="button" data-ndtc="${esc(n.id)}"
       title="the driver is installed from the Library">Install the driver</button>` : ""}
-  </div>${amd}`;
+  </div>`;
 }
 // The sound this node has, in a line: the card ALSA sees, or a
 // virtual one, and the sound server an emulator's audio would go through.
@@ -210,7 +211,7 @@ function nodeGpuSection(n){
   const [status, cls] = nodriver ? ["no driver", "warn"]
     : [[emuOn ? "emulator" : "", compOn ? "compute" : ""].filter(Boolean).join(" and ") || "not used", emuOn || compOn ? "ok" : ""];
   const emuLine = /^up/.test(st) ? `<div class="sub">An emulator started here renders on the card.</div>`
-    : /^reboot/.test(st) ? `<div class="sub warn">It starts when the machine restarts: Reboot under Advanced.</div>`
+    : /^reboot/.test(st) ? `<div class="sub warn">It starts when the machine restarts: Reboot under Restart and shut down.</div>`
     : /^down/.test(st) ? `<div class="sub bad">${esc(st.replace(/^down:\s*/, ""))}.</div>`
     : `<div class="sub dim">An emulator here renders in software.</div>`;
   const body = `
@@ -265,7 +266,7 @@ function nodeTools(n){
 // (whether it takes new work) and whether its agent is answering, said
 // together, since two pills read online and live as one word twice. Set to
 // take work and answering is online; set to take work and gone quiet is not
-// answering, in --bad; draining or disabled as set, not answering after it
+// answering, in --bad; paused (stored as draining) as set, not answering after it
 // only when that is true too.
 function nodeState(n){
   if (n.state === "pending") return {word: "waiting for enrollment", cls: "note", means: ""};
@@ -273,7 +274,7 @@ function nodeState(n){
   if (n.state === "online") return quiet
     ? {word: "not answering", cls: "bad", means: "its agent has stopped checking in, so nothing from here reaches the machine"}
     : {word: "online", cls: "ok", means: `takes new work${n.kind === "agent" ? ", and its agent is checking in" : ""}`};
-  return {word: `${n.state}${quiet ? " · not answering" : ""}`, cls: {draining: "warn", disabled: "warn"}[n.state] || "", means: ""};
+  return {word: `${n.state === "draining" ? "paused" : n.state}${quiet ? " · not answering" : ""}`, cls: {draining: "warn"}[n.state] || "", means: ""};
 }
 function nodeStatePill(n){
   const s = nodeState(n);
@@ -597,7 +598,7 @@ function nodeUsbSection(n){
   const ctlCols = [{label: "Controller"}, {label: "Driver", w: "minmax(0,.7fr)"},
     ...(ctls.some(p => p.group) ? [{label: "IOMMU group", w: "minmax(0,.6fr)"}] : []), {label: "Carries", w: "minmax(0,1.6fr)"}];
   const ctlRows = ctls.map(p => {
-    const on = (hw.usb || []).filter(u => u.ctl === p.addr).map(u => u.name || `${u.vendor.slice(2)}:${u.product.slice(2)}`);
+    const on = (hw.usb || []).filter(u => u.ctl === p.addr).map(u => u.name || `${String(u.vendor || "").slice(2)}:${String(u.product || "").slice(2)}`);
     const mates = (hw.pci || []).filter(q => q.addr !== p.addr && p.group && q.group === p.group && q.host);
     const holder = vmsHere.find(v => (v.hw?.devices || []).some(d => d.type === "pci" && d.addr === p.addr));
     const cant = !hw.iommu ? ""
@@ -609,7 +610,7 @@ function nodeUsbSection(n){
         esc(on.length ? on.join(", ") : "nothing")])}${cant ? `<div class="sub dim">${cant}</div>` : ""}</div>`;
   });
   const ctlSaid = !hw.iommu ? "The IOMMU is off here, so none can go to a VM: the Features section turns it on."
-    : "Each is given whole to a stopped VM under Hardware… on the VMs page, with everything on it.";
+    : "Each is given whole to a stopped VM under Settings… on the VMs page, with everything on it.";
   const body = `<div class="field"><div class="sub">A device given to a VM is attached now if it runs, and from its next start if not${
       helpIcon("It is kept in the VM's definition and found again by its serial after a replug or a reboot, by its port when two are alike. A device the host boots from, serves storage on or has in a pool stays the host's.")}</div></div>
     ${why ? `<div class="sub dim">${why}</div>` : ""}
@@ -772,7 +773,9 @@ function nodeFeaturesSection(n){
     // ...for a few minutes at most: past that the machine has been changed
     // since by something else, and the row says what it reports.
     && Date.now() / 1000 - (la.ended || 0) < 300 ? la.feature : "";
-  const why = !n.reported ? ""
+  // Before its first report nothing is known of it: no feature is offered
+  // as not installed with a live Install on the strength of no answer.
+  const why = !n.reported ? "This node has not said what it has yet: its features are offered once it reports."
     : !n.reported.administers ? "This node's agent is not root on a managed machine, so its features are set on the machine itself."
     : !n.live ? ND_UNREACHED : "";
   const row = (fid, title, has, about, cant, more = "") => {
@@ -813,12 +816,11 @@ function nodeFeaturesSection(n){
       "", fe ? `<div class="sub dim">nut: ${(fe.ups || {}).nut ? "here" : "not here"}</div>` : "")];
   const rows = [...ownRows, row("vmhost", "VM host", !!vm.installed,
       `Runs virtual machines here with KVM through libvirt${vm.libvirt ? ` (libvirt ${esc(vm.libvirt)})` : ""}, as the jobs account and never a session.`,
-      fe && !vm.kvm && !vm.installed ? "No /dev/kvm here, so a VM would run in software. On a VM, its host passes virtualization through: CPU mode host-passthrough and nested KVM on." : "",
-      // Where its VMs may go: the internet, the controller and
-      // their own project's network, and the LAN only when ticked, inside
-      // the row it is about.
-      (vm.installed ? `<label class="ndcap ndvmlan"><input type="checkbox" data-ndvmlan${n.config?.vm_lan ? " checked" : ""}${why ? " disabled" : ""}>
-        its VMs may reach this machine's LAN too</label>` : "")
+      fe && vm.waits === "pool" && !vm.installed ? `VM host waits for this machine's system pool, where its VMs are kept: finish first setup (a pool made or adopted on the ${pageLink("storage", "Storage page")}), then install it.`
+      : fe && !vm.kvm && !vm.installed ? "No /dev/kvm here, so a VM would run in software. On a VM, its host passes virtualization through: CPU mode host-passthrough and nested KVM on." : "",
+      // Its settings (what its VMs may reach) are VM host's own, on the
+      // VMs page for this node: this row installs and removes it.
+      (vm.installed ? `<div class="sub">Its settings are on the ${pageLink("vms", "VMs page", `#/containers/vms/${encodeURIComponent(n.id)}`)}.</div>` : "")
       // A shared folder needs virtiofsd, which an install from before it did
       // not bring; installing again adds what is missing and keeps the rest.
       + (vm.installed && vm.virtiofs === false ? `<div class="sub">A VM's shared folder needs virtiofsd and VM host's wrapper for it, which are not all here yet.
@@ -842,7 +844,7 @@ function nodeFeaturesSection(n){
   const gv = fe?.gpuvm || {};
   if (n.reported?.gpu_card || gv.installed)
     rows.push(row("gpuvm", "NVIDIA card to a VM", !!gv.installed,
-      `Gives the card${n.reported?.gpu_card ? ` (${esc(n.reported.gpu_card)})` : ""} to vfio-pci from boot, so one VM takes it under Hardware… on the VMs page; this machine and its containers do without it meanwhile.${
+      `Gives the card${n.reported?.gpu_card ? ` (${esc(n.reported.gpu_card)})` : ""} to vfio-pci from boot, so one VM takes it under Settings… on the VMs page; this machine and its containers do without it meanwhile.${
         gv.installed ? (gv.bound ? " Held by vfio-pci now." : " Not yet: restart the machine.") : " This machine's now."}`,
       ""));
   // The features installed elsewhere on the page: each said as
@@ -1058,8 +1060,8 @@ function nodeSessionsSection(n){
   // the sessions, with what, how far each sees, how the node reaches the
   // controller, and its SSH door, the machine's own way in.
   const t = n.config?.tunnel;
-  const reach = n.kind !== "agent" ? "" : !t ? "over the LAN" : t.kind === "wireguard" ? `over WireGuard, as ${t.addr || "its tunnel address"}`
-    : `through ${t.host || "the public hostname"}, the controller's tunnel`;
+  const reach = n.kind !== "agent" ? "" : !t ? "over the LAN" : t.kind === "public" ? `through ${t.host || "the public hostname"}, the controller's tunnel`
+    : `through its tunnel, as ${t.addr || "its tunnel address"}`;
   const d = n.kind === "agent" ? (n.reported?.door || n.config?.door) : null;
   const door = !d?.kind ? "none" : `${d.kind}${d.host ? ` at ${d.host}` : ""}, ${!n.reported?.door ? "not reported yet" : !d.installed ? "not installed" : d.active ? "open" : "shut"}`;
   const ready = !host && se && typeof se === "object" && se.up;
@@ -1077,8 +1079,9 @@ function nodeSessionsSection(n){
     .map(([p, k]) => p ? `${k} on ${projLabel(p)}` : `${k} elsewhere`).join(", ");
   const facts = factGrid([
     ["Sessions", host ? "none: it hosts containers only" : ready ? `run as ${se.user || "?"}` : ""],
-    ["Coding agents", ready ? (agents.map(a => `${a.product} ${a.version}`).join(", ")
-      || "none installed yet: a session cannot start until one is") : "", agents.length ? null : {cls: "bad"}],
+    // None installed is a node used without one (a NAS), not a fault: the
+    // row is left out rather than red.
+    ["Coding agents", ready ? agents.map(a => `${a.product} ${a.version}`).join(", ") : ""],
     ["You are signed in to", agents.length ? (signed.map(a => a.name).join(", ") || "none of them") : "",
      {cls: `ndagents${signed.length ? "" : " warn"}`}],
     ["Each session", ready && iso ? (iso.sessions ? "sees only its own space" : "can read other spaces") : ""],
@@ -1105,7 +1108,9 @@ function nodeSessionsSection(n){
   }
   // It refused this controller's bundle, said in its own
   // words: its terminals and jobs run the aerie it had before.
-  if (!host && n.bundle_held) notes.push([`Refused this controller's bundle: ${n.bundle_held}. Its terminals and jobs run the one it had.`, "warn"]);
+  if (!host && n.bundle_held) notes.push([n.bundle_bare
+    ? `Refused this controller's bundle: ${n.bundle_held}. It has none from before, so no toolchain or coding agent installs here and no session starts: its console can allow a build nobody signed (sudo aerieos-agent unsigned on).`
+    : `Refused this controller's bundle: ${n.bundle_held}. Its terminals and jobs run the one it had.`, "warn"]);
   const body = `<div class="field">${facts}${notes.map(([x, c]) => `<div class="sub ${c}">${esc(x)}</div>`).join("")}</div>
     ${nodeSessSettings(n)}
     <div class="ndactions">
@@ -1157,7 +1162,7 @@ const ND_ROOM = [["room_floor_gb", "Disk kept free (GB)", "a build or a test doe
 const nodeRoomHas = (n, k) => n.config?.[k] == null ? "" : String(n.config[k]);
 function nodeRoomGroup(n){
   const c = nodeDraft(n).draft;
-  const inst = k => state?.settings?.[k]?.value ?? {room_floor_gb: 10, room_mem_pct: 92, container_mem_gb: 0}[k];
+  const inst = k => state?.settings?.settings?.[k]?.value ?? {room_floor_gb: 10, room_mem_pct: 92, container_mem_gb: 0}[k];
   return {head: "Room", says: "Blank is this install's, set in Controller settings.", fields: ND_ROOM.map(([k, label, help, lo, hi]) => {
     const id = `ndRoom-${n.id}-${k}`, v = c[`room.${k}`] ?? nodeRoomHas(n, k);
     return formField(id, `${label}: blank for ${inst(k)}`, `<input id="${esc(id)}" data-room="${esc(k)}" type="number" min="${lo}" max="${hi}" step="1" inputmode="numeric" placeholder="${esc(String(inst(k)))}" value="${esc(v)}">`, {help});
@@ -1330,6 +1335,53 @@ function nodeTurnsRow(n){
 // not a setting, so it lives under Advanced with the actions that are rarely
 // pressed, and says why it is there. Still read by devapp.host_map for
 // every node addressed, so it is not gone.
+// ---- restart and shut down ------------------------------------------
+// A machine's restart and its shut down are a section of their own, not
+// among Advanced's rarely pressed actions: an orderly stop each (no new
+// work from the press, what runs waited for with Go now beside the wait,
+// the sessions ended, the VMs shut down, then the machine), and Force shut
+// down, the one press here in the danger color, for a machine that is
+// stuck. The page's own Power section is the UPS's.
+function nodeOnOffSection(n, inflight){
+  // Its power job, or what that job left: done a few seconds before the
+  // machine goes, and the machine is on its way until it is down or back
+  // (n.going, nodes.power_gone).
+  const power = (n.jobs || []).find(j => j.type === "system" && ["reboot", "poweroff"].includes(j.apply))
+    || (n.going ? {apply: n.going.what, state: "gone"} : null);
+  const others = (n.jobs || []).filter(j => j !== power);
+  const running = others.filter(j => j.state !== "queued").length;
+  const verb = power?.apply === "reboot" ? "restart" : "shut down";
+  const act = (title, say, btn) => `<div class="ndact"><div class="grow"><div class="name">${esc(title)}</div>
+      <div class="sub">${say}</div></div><div class="acts actbar">${btn}</div></div>`;
+  const dead = !n.live ? " disabled" : "";
+  // An install or a change being applied on the machine holds both: a
+  // restart in the middle of apt, or of a storage or network apply, leaves
+  // it half done, so one pressed now waits for it, and says so.
+  const applying = (n.jobs || []).find(j => j.type === "system" && !["reboot", "poweroff"].includes(j.apply) && j.apply);
+  const installing = inflight("toolchain") ? "a toolchain install or removal"
+    : inflight("image") ? "a system image install"
+    : applying ? `a change to this node (${applying.apply})` : "";
+  const held = installing && !power ? `<span class="warn">${esc(installing[0].toUpperCase() + installing.slice(1))} is running here: one pressed now waits for it to end.</span> ` : "";
+  // On its way: what it waits for, and the press that stops waiting.
+  const going = !power ? "" : power.state === "queued"
+    ? `<div class="field"><div class="notice ndgoing"><span class="grow">${esc(n.name)} takes no new work and will ${verb} once what it is running has ended${
+        running ? `: ${running} job${running === 1 ? "" : "s"}` : ""}.</span>
+        <span class="actbar"><button type="button" data-nd="power-now">Go now</button></span></div></div>`
+    : power.state === "gone"
+    ? `<div class="field"><div class="notice">${esc(n.name)} is ${power.apply === "reboot" ? "restarting: it takes work again when it is back" : "shutting down"}.</div></div>`
+    : `<div class="field"><div class="notice">${esc(n.name)} is ending its sessions and shutting its VMs down, then it will ${verb}.</div></div>`;
+  const body = `${going}<div class="ndacts">
+    ${!n.live ? `<div class="field"><div class="notice bad">These need the machine answering, and it is not: power it from its console or its hypervisor.</div></div>` : ""}
+    ${act("Reboot", held + "Takes no new work, waits for the jobs running here, ends every session, shuts its VMs down, then restarts. Its containers stop with the machine, and the ones set to restart come back with it. It takes work again by itself.",
+        `<button type="button" class="caution" data-nd="reboot"${dead || power ? " disabled" : ""}${runAttr(inflight("reboot"), "Rebooting")}>Reboot</button>`)}
+    ${act("Shut down", "The same orderly stop, and the machine stays off until somebody switches it on.",
+        `<button type="button" class="caution" data-nd="poweroff"${dead || power ? " disabled" : ""}${runAttr(inflight("poweroff"), "Shutting down")}>Shut down</button>`)}
+    ${act("Force shut down", "For a machine that is stuck: powers it off at once. Running jobs are cut, sessions are not ended, and VMs and containers are not shut down cleanly.",
+        `<button type="button" class="danger" data-nd="poweroff-force"${dead}>Force shut down</button>`)}
+    </div>`;
+  return docSection("nodes", "onoff", ndTitle("onoff"), power ? (power.apply === "reboot" ? "restarting" : "shutting down") : "", body, {cls: power ? "warn" : ""});
+}
+
 function nodeAdvancedSection(n, stale, inflight){
   // An install or a change being applied on the machine holds Reboot and
   // Shut down: a restart in the middle of apt, or of a storage or network
@@ -1351,6 +1403,9 @@ function nodeAdvancedSection(n, stale, inflight){
   // name and what it does at the left, its button at the right.
   const act = (title, say, btn, cls = "") => `<div class="ndact${cls ? " " + cls : ""}"><div class="grow"><div class="name">${esc(title)}</div>
       <div class="sub">${say}</div></div><div class="acts actbar">${btn}</div></div>`;
+  // The actions stand in the design's order (node-actions): availability,
+  // then protection (the lock that is undone beside itself before the one
+  // that is not), then upkeep, and removal last.
   const body = `
     ${formBox({cls: "ndnameform", fields: [formField(`ndName-${esc(n.id)}`, "Name in AerieOS", `<input id="ndName-${esc(n.id)}" data-k="name" value="${esc(c.draft.nameText)}" spellcheck="false" autocomplete="off"
         maxlength="60">`, {help: "its name in the pickers, on the space cards and as a runner label; its name on the network is under Name and time"})],
@@ -1358,42 +1413,29 @@ function nodeAdvancedSection(n, stale, inflight){
         title="a runner already installed keeps its old label until reinstalled">Rename</button>`]})}
     ${nodePathsTable(n, c)}
     <div class="ndacts">
+    ${act(n.state === "draining" ? "Take work again" : "Pause new work",
+        n.state === "draining" ? "Paused: no new job and no new session starts here. What is running goes on: its jobs, its sessions, its containers and its VMs."
+        : "No new job and no new session starts here until it takes work again. What is running goes on: its jobs, its sessions, its containers and its VMs.",
+        `<button type="button" data-nd="${n.state === "draining" ? "online" : "drain"}">${n.state === "draining" ? "Take work again" : "Pause new work"}</button>`)}
+    ${!n.reported?.sandbox ? "" : act(n.config?.lock ? "Unlock system changes" : "Lock system changes",
+        n.config?.lock ? "Locked: storage, network and root changes are refused from here." : "Refuses storage, network and root changes from here, keeping them to the machine's own console.",
+        `<button type="button" data-nd="${n.config?.lock ? "unlock" : "lock"}">${n.config?.lock ? "Unlock" : "Lock"}</button>`)}
     ${n.kind !== "agent" || !n.config?.host_only ? "" : act("Lock down",
         n.config?.lockdown ? "Locking down: it may take nothing but the job that stops its containers and shuts its door, and its credential is revoked when that ends, or within five minutes if it never answers."
         : "For a box that may have been taken over: stops every container here and its nginx, keeps them from starting at a boot, shuts its SSH door, and revokes its credential. The box's own console stops it without the agent.",
         `<button type="button" class="danger" data-nd="lockdown" ${n.config?.lockdown ? "disabled" : ""}>${n.config?.lockdown ? "Locking down…" : "Lock down"}</button>`)}
-    ${!n.reported?.sandbox ? "" : act(n.config?.lock ? "Unlock system changes" : "Lock system changes",
-        n.config?.lock ? "Locked: storage, network and root changes are refused from here." : "Refuses storage, network and root changes from here, keeping them to the machine's own console.",
-        `<button type="button" data-nd="${n.config?.lock ? "unlock" : "lock"}">${n.config?.lock ? "Unlock" : "Lock"}</button>`)}
-    ${act(n.state === "draining" ? "Undrain" : "Drain",
-        n.state === "draining" ? "Draining: it finishes what is running and takes nothing new. Undrain takes new work again." : "Finishes what is running and takes nothing new, so the machine can reboot.",
-        `<button type="button" data-nd="${n.state === "draining" ? "online" : "drain"}">${n.state === "draining" ? "Undrain" : "Drain"}</button>`)}
-    ${n.kind !== "agent" || !n.reported?.stores?.toolchains ? "" : act("Version check",
-        "How often the Library asks what is newer for what this node holds; Check for updates on the Library asks at once.",
-        `<select data-ndcheck aria-label="version check">${optionList([["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off"]], n.config?.check_versions || "weekly")}</select>`)}
     ${act("Clear cache", stale ? esc(staleWhy(n)) : "Drops every space's build cache here; the next build fetches again.",
         `<button type="button" data-nd="cache-clear"${stale && !inflight("cache-clear") ? " disabled" : ""}${runAttr(inflight("cache-clear"), "Clearing")}>Clear cache</button>`)}
-    ${act(n.state === "disabled" ? "Enable" : "Disable",
-        n.state === "disabled" ? "Disabled: off every picker and handed no work or session. Enable offers it again."
-        : inUse ? `<span class="warn">It is in use: ${esc(inUse)} first.</span>`
-        : "Keeps it enrolled and configured, but off every picker and handed no work or session until Enable.",
-        `<button type="button" data-nd="${n.state === "disabled" ? "enable" : "disable"}"${n.state !== "disabled" && inUse ? " disabled" : ""}>${n.state === "disabled" ? "Enable" : "Disable"}</button>`)}
+    ${n.id === state?.own_node && state?.bare_metal ? act("Hold the next start", holdNextSaid(), holdNextButton()) : ""}
     ${act("Un-enroll", n.live && n.reported?.sandbox && inUse
         ? `<span class="warn">It is in use: ${esc(inUse)} first.</span>`
         : n.live && n.reported?.sandbox
         ? "Takes AerieOS off the machine (its agent, accounts, mounts, runners and files; Docker and the shares stay) and removes the node here."
         : `Removes the node here; AerieOS's pieces stay on the machine, since ${n.live ? "AerieOS did not provision it" : "it is not answering"}.`,
         `<button type="button" class="danger" data-nd="unenroll"${!inflight("uninstall") && n.live && n.reported?.sandbox && inUse ? " disabled" : ""}${runAttr(inflight("uninstall"), "Un-enrolling")}>Un-enroll</button>`)}
-    ${n.kind !== "agent" ? "" : act("Reboot or shut down",
-        !n.live ? `<span class="bad">They need the machine answering, and it is not: power the machine from its console or its hypervisor.</span>`
-        : installing ? `<span class="warn">${esc(installing[0].toUpperCase() + installing.slice(1))} is running here: one pressed now waits for it to end.</span>`
-        : "Reboot ends every session there and the machine comes back on its own; Shut down does not come back until somebody switches it on.",
-        (n.id === state?.own_node ? holdNextBox() : "") + ["reboot", "poweroff"].map(w =>
-          `<button type="button" class="caution" data-nd="${w}"${!n.live && !inflight(w) ? " disabled" : ""}${runAttr(inflight(w), w === "reboot" ? "Rebooting" : "Shutting down")}>${
-            w === "reboot" ? "Reboot" : "Shut down"}</button>`).join(""))}
     </div>`;
   return docSection("nodes", "advanced", ndTitle("advanced"),
-                    n.state === "draining" ? "draining" : n.config?.lock ? "locked" : "",
+                    n.state === "draining" ? "paused" : n.config?.lock ? "locked" : "",
                     body, {cls: n.state === "draining" ? "warn" : ""});
 }
 // A node whose agent is not the one this controller ships, and not a newer
@@ -1443,9 +1485,9 @@ function staleWhy(n){
       n.update_way ? `; ${n.update_way}` : ""}`;
   // Draining or disabled, it is handed nothing, its own update included:
   // the row says so where it would have said to press Update agent.
-  if (n.state === "draining" || n.state === "disabled")
+  if (n.state === "draining")
     return `${n.name} runs ${mine === ship ? `an older build of agent ${mine}` : `agent ${mine} and this controller ${windowGap(n) ? "needs" : "ships"} ${ship}`
-      }: no update is sent while it is ${n.state}`;
+      }: no update is sent while it is paused`;
   return windowGap(n)
     ? `${n.name} runs agent ${mine} and this controller needs ${ship}: press Update agent before using this node`
     : mine === ship
@@ -1969,7 +2011,7 @@ function nodeCharts(n){
 // is a change to both; given null, each draws the placeholder's.
 // A node's sections, in their order, by the titles they are drawn under.
 const ND_SECTS = [["health", "Health"], ["report", "Reporting"], ["machine", "Name and time"], ["power", "Power"], ["projects", "Spaces"], ["sessions", "Sessions"], ["gpu", "GPU"], ["usb", "USB"],
-                  ["features", "Features"], ["storage", "Storage"], ["network", "Network"], ["advanced", "Advanced"]];
+                  ["features", "Features"], ["storage", "Storage"], ["network", "Network"], ["onoff", "Restart and shut down"], ["advanced", "Advanced"]];
 function ndTitle(k){ return (ND_SECTS.find(s => s[0] === k) || [k, k])[1]; }
 // Why New VM and Enroll node are dead, when this install switched
 // enrolling off: under the bar, since a reason in a tooltip is nothing
@@ -2133,7 +2175,6 @@ function ndRowHtml(n, lead = ""){
     const picks = c => [`jobs run as ${esc(c.user || "bb")}`,
       c.host_only ? "hosting only" : "runs sessions",
       c.tunnel?.kind === "public" ? `reaches the controller at https://${esc(c.tunnel.host || "?")}`
-        : c.tunnel?.kind === "wireguard" ? `reaches the controller through WireGuard as ${esc(c.tunnel.addr || "?")}`
         : "reaches the controller on this network",
       c.door?.kind ? `SSH door: ${esc(c.door.kind)}${c.door.host ? ` at ${esc(c.door.host)}` : ""}` : "",
       c.nginx ? "nginx once enrolled" : ""].filter(Boolean).join(" · ");
@@ -2154,7 +2195,7 @@ function ndRowHtml(n, lead = ""){
               : `Updating to agent ${esc(nodesAgent?.version || "")}. This row refreshes when the node reports back.`)
             : stale ? `${windowGap(n) ? "out of window" : "behind"}: ${esc(staleWhy(n))}`
             : ""}</span>
-          ${stale && (n.update_held || n.state === "draining" || n.state === "disabled") && !updating ? `<button type="button" disabled>Update agent</button>`
+          ${stale && (n.update_held || n.state === "draining") && !updating ? `<button type="button" disabled>Update agent</button>`
             : stale ? `<button type="button" data-nd="update-agent"${runAttr(updating, "Updating the agent")}
             title="${updating ? "Update queued: this row refreshes when the node reports back"
               : `Update the agent to ${esc(nodesAgent.version)} once its running jobs finish`}">Update agent</button>` : ""}
@@ -2220,6 +2261,7 @@ function ndRowHtml(n, lead = ""){
         ${n.kind === "agent" && !pending ? nodeUsbSection(n) : ""}
         ${n.kind === "agent" && !pending ? nodeFeaturesSection(n) : ""}
         ${plane ? nodeConfSections(n) : ""}
+        ${n.kind === "agent" && !pending ? nodeOnOffSection(n, inflight) : ""}
         ${n.kind === "agent" && !pending ? nodeAdvancedSection(n, stale, inflight) : ""}
       </div>
     </div>`;
@@ -2271,8 +2313,9 @@ function renderNodesInto(i){
   // #16), takes no toolchains (#26), and every section on this tab is about
   // something it does not have. So it is registry plumbing, not a row.
   const live = nodesList.filter(n => n.state !== "retired" && n.kind !== "local");
-  if (!live.some(n => n.id === nodesPick)) nodesPick = live[0]?.id || "";
-  const n = live.find(x => x.id === nodesPick);
+  const asked = !!nodesAsked && nodesAsked === nodesPick;
+  if (!live.some(n => n.id === nodesPick) && !asked) nodesPick = live[0]?.id || "";
+  const n = live.find(x => x.id === nodesPick) || (asked ? live[0] : undefined);
   // Picked as every node-scoped page picks one (nodePick).
   d.setBar(ndBar(live));
   const rows = n ? ndRowHtml(n, state?.bare_metal && n.config?.own ? machineNodeSections(n) : "") : "";
@@ -2288,8 +2331,9 @@ function renderNodesInto(i){
   // take the name being typed with it, because this list is not where it is.
   // Patched into what is there: a setting being typed, a fold turned
   // and what a press wrote into the row stay where they were.
-  patch(d.list, ndOffLine() + ndNotHereHtml() + rows + none
-    + (!nodesList.length ? `<div class="empty">The node list could not be read.</div>` : ""));
+  // (A read that failed returned above, with its own line and Read again:
+  // an empty list here is a list that was read, and `none` says what it is.)
+  patch(d.list, ndOffLine() + ndNotHereHtml() + rows + none);
   d.el.querySelectorAll("[data-ndcopyline]").forEach(b => b.onclick = async () => {
     await copyText(b.parentElement.querySelector("code").textContent, "the line is on the clipboard");
   });
@@ -2353,6 +2397,14 @@ function renderRunnerInto(i){
     // In the node's panel, as it lands: its rows are bands there, not a card.
     d.setBar("");
     drawHTML(d.list, skTpl(`<div class="ndrow runnerpanel"><div class="ndruns"><div class="field ndrunhead"><b>Runners</b><span class="sp"></span><span class="actbar ndrunadd"><button type="button" class="primary" disabled>Add runner</button></span></div>${skRows(1)}</div></div>`));
+    return;
+  }
+  // The nodes' read failed: said, with Try again, as the Nodes page says
+  // it. An empty list after a failed read is not "No node yet".
+  if (nodesErr){
+    d.setBar("");
+    drawHTML(d.list, readFailed(nodesErr));
+    wireReadAgain(d.list, () => loadNodes());
     return;
   }
   const ns = liveAgents();
@@ -2430,9 +2482,9 @@ function ndDialogs(){
   // does not want 760px, and a shell line that wraps lies about what runs.
   const boxWidth = wide => modal.querySelector(".box").classList.toggle("wide", wide);
   // The questions, and one script as the answer: the provisioner
-  // with the answers, the token and (behind WireGuard) the tunnel inside,
+  // with the answers and the token inside,
   // built on the press and kept nowhere but the file the browser saves.
-  // "Just a token" is the old way: the commands to paste, a Mac's included.
+  // "Just a token" is the old way: the commands to paste.
   // `again` is a node already here: the form opens on its answers,
   // its name fixed, its secrets left out (the node keeps them), and the
   // script it makes carries that node's id and runs on its machine alone.
@@ -2440,9 +2492,6 @@ function ndDialogs(){
     // A node that has a machine: a pending one never ran its script,
     // so its new one is a first enrollment, worded and checked as one.
     const enrolled = !!again && again.state !== "pending";
-    // WireGuard reach and the Tailscale door have no walk on record:
-    // offered with Offer dev features on, marked so.
-    const dev = !!state?.settings?.settings?.offer_unvetted?.value;
     document.getElementById("ndTitle").textContent = again ? `Enroll ${again.name} again` : "Enroll a node";
     boxWidth(false);
     // One form: the machine and what runs on it; its SSH door; what
@@ -2454,8 +2503,8 @@ function ndDialogs(){
         formField("ndEnUser", "Jobs run as", `<input id="ndEnUser" maxlength="32" autocomplete="off" spellcheck="false" value="bb">`,
           {help: "the account the provisioner makes and every job runs as. bb unless that name is taken on the machine"}),
         formField("ndEnSystem", "System", `<select id="ndEnSystem">${optionList((nodesSystems.length ? nodesSystems : [{id: "ubuntu", name: "Ubuntu 24.04 or later", vetted: true}])
-            .map(s => [s.id, s.vetted ? s.name : devOpt(s.name)]))}</select><div class="hint" id="ndEnSysWhy" hidden></div>`,
-          {wide: true, help: "what the machine runs. The script is built for it and refuses another machine by name. A system tagged dev is untested, and is offered only with Offer dev features on"}),
+            .map(s => [s.id, s.name]))}</select>`,
+          {wide: true, help: "what the machine runs. The script is built for it and refuses another machine by name."}),
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="ndEnSess" checked> Sessions run on it</label></div>`,
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="ndEnHost"> Hosting only: it runs containers sent to it, and nothing of it comes back</label>
           <div class="hint" id="ndEnHostHint" hidden>No space's code, no sessions and no aerie go to it; its agent may ask the controller for its own jobs and nothing else. For a public box such as a cloud VPS.</div></div>`,
@@ -2464,15 +2513,14 @@ function ndDialogs(){
       {head: "SSH door", fields: [
         formField("ndEnDoor", "Door", `<select id="ndEnDoor">
             <option value="">none</option>
-            <option value="cloudflared">cloudflared: port 22 at a hostname</option>${dev ? `
-            <option value="tailscale">${devOpt("Tailscale: ssh on the tailnet")}</option>` : ""}
-          </select>`, {wide: true, help: "a way in for ssh, switched on and off from the node's row. cloudflared publishes the machine's port 22 at a hostname of its own, with a tunnel token from Zero Trust" + (dev ? "; Tailscale joins the machine to your tailnet with an auth key and answers ssh there, with no public name" : "")}),
+            <option value="cloudflared">cloudflared: port 22 at a hostname</option>
+          </select>`, {wide: true, help: "a way in for ssh, switched on and off from the node's row. cloudflared publishes the machine's port 22 at a hostname of its own, with a tunnel token from Zero Trust"}),
         formField("ndEnDoorHost", "The door's hostname", `<input id="ndEnDoorHost" autocomplete="off" spellcheck="false" placeholder="ssh-vps.example.com">`,
           {hidden: true, attrs: `id="ndEnDoorHostRow"`, help: "a public hostname of its own on the tunnel (not the controller's), set in Zero Trust to go to ssh://localhost:22"}),
         formField("ndEnDoorSecret", "The door's secret", `<input id="ndEnDoorSecret" type="password" autocomplete="off" spellcheck="false">`,
-          {hidden: true, attrs: `id="ndEnDoorSecretRow"`, help: (dev ? "cloudflared's tunnel token, or a Tailscale auth key." : "cloudflared's tunnel token.") + " It rides in the script until the script has run, then leaves it; the node keeps it"}),
+          {hidden: true, attrs: `id="ndEnDoorSecretRow"`, help: "cloudflared's tunnel token. It rides in the script until the script has run, then leaves it; the node keeps it"}),
         `<div class="fcell fwide" id="ndEnDoorCloseRow" hidden><label class="ndcap"><input type="checkbox" id="ndEnDoorClose"> Close port 22 to the internet once the door is up</label>
-          <div class="hint" id="ndEnDoorHint" hidden>Who gets to the door is the tunnel's own say (Cloudflare Access${dev ? ", or the tailnet's ACLs" : ""}); the machine's keys decide after that. Leave port 22 open until you have come in through the door once.</div></div>`]},
+          <div class="hint" id="ndEnDoorHint" hidden>Who gets to the door is the tunnel's own say (Cloudflare Access); the machine's keys decide after that. Leave port 22 open until you have come in through the door once.</div></div>`]},
       {head: "Once it enrolls", fields: [
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="ndEnVm"> VM host: run virtual machines on it</label>
           <div class="hint" id="ndEnVmHint" hidden>KVM through libvirt, installed once it has enrolled. It needs /dev/kvm: on a VM, its host passes virtualization through (CPU mode host-passthrough). Its Features section on this page installs and removes it later too.</div></div>`,
@@ -2480,18 +2528,14 @@ function ndDialogs(){
           <div class="hint" id="ndEnNginxHint" hidden>AerieOS's own reverse proxy, deployed the moment the node enrolls, with the routes and certificate the nginx page holds for it (set them there first or after).</div></div>`]},
       {head: "Reaches the controller", fields: [
         formField("ndEnReach", "Through", `<select id="ndEnReach">
-            <option value="lan">on this network</option>${dev ? `
-            <option value="wireguard">${devOpt("WireGuard")}</option>` : ""}
+            <option value="lan">on this network</option>
             <option value="public">a public hostname (a tunnel from home)</option>
-          </select>`, {wide: true, help: "how the machine dials in. " + (dev ? "Through WireGuard, the config your router made for it goes inside the script, and only the controller is routed through the tunnel. " : "") + "Through a public hostname, a tunnel at home (Cloudflare Tunnel, Tailscale Funnel, ngrok, frp) publishes the controller at a name and the machine dials that: nothing on your router changes and it never learns your address"}),
+          </select>`, {wide: true, help: "how the machine dials in. Through a public hostname, a tunnel at home (Cloudflare Tunnel, Tailscale Funnel, ngrok, frp) publishes the controller at a name and the machine dials that: nothing on your router changes and it never learns your address"}),
         formField("ndEnCtl", "Controller's address", `<input id="ndEnCtl" autocomplete="off" spellcheck="false" value="${esc(location.origin)}">`,
-          {wide: true, help: "the URL the machine dials. " + (dev ? "Behind WireGuard, the controller's address on your network, which the tunnel routes to. " : "") + "Through a public hostname, the name the tunnel publishes, as https://bb.example.com"}),
-        `<div class="fcell fwide" id="ndEnCfHint" hidden><div class="hint">Hosting only, and no sessions: the controller cannot reach back through the tunnel. The machine verifies the hostname's public certificate and never sees your home address.</div></div>`,
-        formField("ndEnWgText", "WireGuard config", `<input type="file" id="ndEnWg" accept=".conf,text/plain" aria-label="choose the WireGuard config file">
-          <textarea id="ndEnWgText" rows="7" spellcheck="false" autocomplete="off" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.6.0.5/32&#10;&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = home.example.net:51820"></textarea>`,
-          {wide: true, hidden: true, attrs: `id="ndEnWgRow"`, help: "the .conf your router made for this machine: choose the file, or paste what is in it. Only the controller's address is routed through it on the machine"})]}]})}</div>
+          {wide: true, help: "the URL the machine dials. Through a public hostname, the name the tunnel publishes, as https://bb.example.com"}),
+        `<div class="fcell fwide" id="ndEnCfHint" hidden><div class="hint">Hosting only, and no sessions: the controller cannot reach back through the tunnel. The machine verifies the hostname's public certificate and never sees your home address.</div></div>`]}]})}</div>
       <div class="field"><div class="hint">${enrolled
-        ? "A new script for this node: run it again on the same machine, as root, to set it up afresh or change what it reaches the controller through. It carries no secret (the node keeps its WireGuard config and its door's); a secret pasted here replaces the node's. It refuses to run on another machine, and so does the controller."
+        ? "A new script for this node: run it again on the same machine, as root, to set it up afresh or change what it reaches the controller through. It carries no secret (the node keeps its door's); a secret pasted here replaces the node's. It refuses to run on another machine, and so does the controller."
         : "The script carries a token good once, for a day, and runs as root on a Linux machine."}</div></div>
       ${dlgFoot(`<button type="button" id="ndEnCancel">Cancel</button>`,
         `<button type="button" id="ndEnTok">Just a token</button><button type="button" class="primary" id="ndEnGo">Make the script</button>`)}`);
@@ -2500,9 +2544,9 @@ function ndDialogs(){
       const c = again.config || {};
       was = {"#ndEnName": again.name, "#ndEnUser": c.user || "bb", "#ndEnSystem": c.system,
              "#ndEnSess": !c.host_only, "#ndEnHost": !!c.host_only, "#ndEnNginx": !!c.nginx,
-             "#ndEnReach": c.tunnel?.kind === "public" ? "public" : c.tunnel?.kind === "wireguard" ? "wireguard" : "lan",
+             "#ndEnReach": c.tunnel?.kind === "public" ? "public" : "lan",
              "#ndEnCtl": c.tunnel?.kind === "public" && c.tunnel.host ? `https://${c.tunnel.host}` : location.origin,
-             "#ndEnDoor": c.door?.kind || "", "#ndEnDoorHost": c.door?.host || "", ...was};
+             "#ndEnDoor": c.door?.kind === "cloudflared" ? "cloudflared" : "", "#ndEnDoorHost": c.door?.host || "", ...was};
     }
     for (const [k, v] of Object.entries(was)) if ($b(k) && v !== undefined)
       $b(k)[typeof v === "boolean" ? "checked" : "value"] = v;
@@ -2511,15 +2555,6 @@ function ndDialogs(){
     // Hosting only takes sessions with it: the box is to run containers.
     // Through a public hostname it is so by construction: the
     // switch is ticked and held, and the address field asks for the name.
-    // A system marked dev says so under the pulldown, with why it is not
-    // walked where it cannot be here.
-    const sysWhy = (slide = true) => {
-      const s = nodesSystems.find(x => x.id === $b("#ndEnSystem")?.value);
-      const dev = s && !s.vetted;
-      drawHTML($b("#ndEnSysWhy"), dev ? `${devMark().trim()} ${esc(s.why || "not walked on a real machine yet: it may need a hand")}` : "");
-      showBlock($b("#ndEnSysWhy"), dev, slide);
-    };
-    if ($b("#ndEnSystem")){ $b("#ndEnSystem").addEventListener("change", () => sysWhy()); sysWhy(false); }
     const host = $b("#ndEnHost"), sess = $b("#ndEnSess");
     const showHost = (slide = true) => {
       const cf = reach.value === "public";
@@ -2543,8 +2578,7 @@ function ndDialogs(){
     };
     door.onchange = () => showDoor();
     showDoor(false);
-    const showWg = (slide = true) => {
-      showBlock($b("#ndEnWgRow"), reach.value === "wireguard", slide);
+    const showReach = (slide = true) => {
       const ctl = $b("#ndEnCtl");
       if (reach.value === "public" && /^https?:\/\/(\d+\.|localhost|\[)/.test(ctl.value)) ctl.value = "https://";
       else if (reach.value !== "public" && ctl.value === "https://") ctl.value = location.origin;
@@ -2554,22 +2588,9 @@ function ndDialogs(){
       if (reach.value === "public" && own && ctl.value === "https://") ctl.value = `https://${own}`;
       showHost(slide);
     };
-    // Make the script wakes once a WireGuard way in has its config:
-    // chosen or pasted.
-    const goReady = () => { const g = $b("#ndEnGo");
-      if (g && !g.dataset.busy) g.disabled = reach.value === "wireguard" && !$b("#ndEnWgText").value.trim() && !enrolled; };
-    reach.onchange = () => { showWg(); goReady(); };
+    reach.onchange = () => showReach();
     host.onchange = () => showHost();
-    $b("#ndEnWgText").addEventListener("input", goReady);
-    showWg(false);
-    goReady();
-    // A file chosen lands in the box, which is what is sent: one place to
-    // read it, change it, or paste it instead.
-    $b("#ndEnWg").onchange = async e => {
-      const f = e.target.files?.[0];
-      if (f) $b("#ndEnWgText").value = await f.text();
-      goReady();
-    };
+    showReach(false);
     // No focus, like every other dialog here: on a phone it would raise the
     // keyboard over the box it just opened.
     $b("#ndEnCancel").onclick = shut;
@@ -2584,15 +2605,10 @@ function ndDialogs(){
     const keep = () => ({"#ndEnName": $b("#ndEnName").value, "#ndEnUser": $b("#ndEnUser").value, "#ndEnSystem": $b("#ndEnSystem")?.value,
       "#ndEnSess": $b("#ndEnSess").checked, "#ndEnHost": $b("#ndEnHost").checked, "#ndEnFw": $b("#ndEnFw").checked, "#ndEnVm": $b("#ndEnVm").checked, "#ndEnNginx": ngx.checked,
       "#ndEnDoor": door.value, "#ndEnDoorHost": $b("#ndEnDoorHost").value, "#ndEnDoorClose": $b("#ndEnDoorClose").checked,
-      "#ndEnReach": reach.value, "#ndEnCtl": $b("#ndEnCtl").value,
-      "#ndEnWgText": $b("#ndEnWgText").value});
+      "#ndEnReach": reach.value, "#ndEnCtl": $b("#ndEnCtl").value});
     const go = $b("#ndEnGo");
     go.onclick = () => pressing(go, async () => {
       const kept = keep();
-      const conf = $b("#ndEnWgText").value;
-      if (reach.value === "wireguard" && !conf.trim() && !enrolled){
-        notify("choose the WireGuard config your router made for this machine, or paste it in", true); return;
-      }
       busy(go, "Making");
       const r = await nodeAct({action: "enroll", script: true, ...answers(), ...(again ? {node: again.id} : {}),
         sessions: $b("#ndEnSess").checked && !$b("#ndEnHost").checked, reach: reach.value,
@@ -2601,8 +2617,7 @@ function ndDialogs(){
         features: $b("#ndEnVm").checked ? ["vmhost"] : [],
         door: door.value, door_host: $b("#ndEnDoorHost").value.trim(),
         door_secret: $b("#ndEnDoorSecret").value.trim(), door_close22: $b("#ndEnDoorClose").checked,
-        controller: $b("#ndEnCtl").value.trim(),
-        wg_conf: reach.value === "wireguard" ? conf : ""});
+        controller: $b("#ndEnCtl").value.trim()});
       if (r.error){ mintForm(kept, again); return; }
       mintScript(r);
       readMoved("nodes"); drawPanes();              // the pending row joins the picker
@@ -2637,14 +2652,12 @@ function ndDialogs(){
     const url = URL.createObjectURL(new Blob([r.script], {type: "text/x-shellscript"}));
     drawHTML(body, `<div class="field ndtoken">
         <div class="hint">Copy it to the machine and run it once, as root; the row goes live when it is done${
-          helpIcon(`It ${r.reach === "wireguard" ? `brings the tunnel up as ${r.tunnel_addr}, checks the controller answers through it, `
-            : r.reach === "public" ? "checks the controller answers at its hostname, " : ""}provisions the machine and enrolls it.`)}</div>
+          helpIcon(`It ${r.reach === "public" ? "checks the controller answers at its hostname, " : ""}provisions the machine and enrolls it.`)}</div>
         <pre class="ndcmd">sudo bash ${esc(r.filename)}</pre>
-        <div class="hint">It holds a token good once, until ${esc(fmtTime(r.expires * 1000))}${
-          r.reach === "wireguard" ? helpIcon("It also holds the machine's WireGuard private key until it has run: once the node has enrolled it takes the WireGuard config out of itself and keeps the rest, to change and run again.") : ""}</div>
+        <div class="hint">It holds a token good once, until ${esc(fmtTime(r.expires * 1000))}</div>
       </div>${r.home ? `
       <div class="field ndtoken">
-        <label class="lbl">${r.reach === "public" ? "At home, on the tunnel" : "On your router"}</label>
+        <label class="lbl">At home, on the tunnel</label>
         <pre class="ndcmd" id="ndHome">${esc(r.home)}</pre>
       </div>` : ""}
       ${dlgFoot(`<button type="button" id="ndTokDone">Done</button>`, `<button type="button" class="primary" id="ndScriptGet">Download ${esc(r.filename)}</button>`)}`);
@@ -2661,10 +2674,6 @@ function ndDialogs(){
         <pre class="ndcmd">curl -fsSL${m.pins.curl ? ` ${esc(m.pins.curl)}` : ""} -H 'Authorization: Bearer ${esc(m.token)}' '${esc(m.url)}/api/v1/agent/download?what=provisioner' -o provision-linux.sh
 sudo bash provision-linux.sh --controller ${esc(m.url)} --token ${esc(m.token)}${
           m.user && m.user !== "bb" ? ` --user ${esc(m.user)}` : ""}${m.pins.provisioner ? ` ${esc(m.pins.provisioner)}` : ""}</pre>
-${state?.settings?.settings?.offer_unvetted?.value ? `
-        <div class="hint">On a Mac, as yourself <span class="pill">dev</span>:</div>
-        <pre class="ndcmd">curl -fsSL${m.pins.curl ? ` ${esc(m.pins.curl)}` : ""} -H 'Authorization: Bearer ${esc(m.token)}' '${esc(m.url)}/api/v1/agent/download?what=provisioner-macos' -o provision-macos.sh
-bash provision-macos.sh --controller ${esc(m.url)} --token ${esc(m.token)}${m.pins.provisioner ? ` ${esc(m.pins.provisioner)}` : ""}</pre>` : ""}
         <div class="hint">Or the agent alone, where python3 exists:</div>
         <pre class="ndcmd">curl -fsSL${m.pins.curl ? ` ${esc(m.pins.curl)}` : ""} -H 'Authorization: Bearer ${esc(m.token)}' ${esc(m.url)}/api/v1/agent/download -o /usr/local/sbin/aerieos-agent
 chmod 755 /usr/local/sbin/aerieos-agent
@@ -2707,7 +2716,7 @@ aerieos-agent enroll --controller ${esc(m.url)} --token ${esc(m.token)}${
         ${formBox({groups: [
           {fields: [
             formField("vm_hv", "Runs on", `<select id="vm_hv" data-vk="hv">${kinds.map(k =>
-              `<option value="${esc(k.id)}"${k.id === kind.id ? " selected" : ""}>${k.dev ? devOpt(esc(k.label)) : esc(k.label)}</option>`).join("")}</select>`),
+              `<option value="${esc(k.id)}"${k.id === kind.id ? " selected" : ""}>${esc(k.label)}</option>`).join("")}</select>`),
             f("name", "Name", "the machine's name, and the folder its disk goes in")]},
           {grid: "three", fields: [
             f("cores", "Cores", "", ' type="number" min="1" max="64"', {short: true}),
@@ -2812,7 +2821,8 @@ function ndPowerSaid(id){
 // word: Lock down revokes the node's credential and shuts its door for good,
 // so its yes is the row's own words in red, where "Lock" alone reads as the
 // lock that is taken off again.
-const ND_ASK_AS = {lockdown: {verb: "Lock down", danger: true}};
+const ND_ASK_AS = {lockdown: {verb: "Lock down", danger: true}, "poweroff-force": {verb: "Force shut down", danger: true},
+                   poweroff: {verb: "Shut down"}};
 // What a node's verb (data-nd) asks before it is sent: the question's words
 // for that node and that button, or "" where this press costs nothing. A
 // verb that is not here asks nothing (a press asks only where its yes
@@ -2835,8 +2845,10 @@ const ND_ASK = {
     + "If the box itself may be taken over, also power it off from its provider's console: that stop does not need the agent.",
   // Both name the sessions they end; a shutdown says as well that the
   // machine does not come back by itself.
-  reboot: id => `Reboot ${nodeNameOf(id)}?\n\n${ndPowerSaid(id)}Whatever is running there stops; the agent dials in again when the machine is back up.`,
-  poweroff: id => `Shut down ${nodeNameOf(id)}?\n\n${ndPowerSaid(id)}It does not come back on its own: switch it on from its console or its hypervisor.`,
+  reboot: id => `Reboot ${nodeNameOf(id)}?\n\nIt takes no new work and waits for the jobs running there. ${ndPowerSaid(id)}Its VMs are shut down, its containers stop with it, and it takes work again when it is back up.`,
+  poweroff: id => `Shut down ${nodeNameOf(id)}?\n\nIt takes no new work and waits for the jobs running there. ${ndPowerSaid(id)}Its VMs are shut down and its containers stop with it. It does not come back on its own: switch it on from its console or its hypervisor.`,
+  "poweroff-force": id => `Force ${nodeNameOf(id)} to shut down now?\n\nNothing is waited for and nothing is stopped first: the jobs running there are cut, `
+    + "its sessions are not ended, and its VMs and containers are not shut down cleanly. It does not come back on its own.",
   "gpu-display": id => `Set up the GPU display on ${nodeNameOf(id)}?\n\n`
     + "This installs the NVIDIA driver and a headless X server on the card, which "
     + "takes minutes, and the driver takes the card only after a reboot: the row "
@@ -2866,11 +2878,11 @@ const ND_ASK = {
 };
 // The word a verb's button wears on this page where it is not the shared
 // table's (BUSY_WORDS, page-motion.js).
-const ND_BUSY = {disable: "Disabling", enable: "Enabling", "reenroll-now": "Making", "sess-save": "Saving"};
+const ND_BUSY = {drain: "Pausing", online: "Resuming", "reenroll-now": "Making", "sess-save": "Saving", "poweroff-force": "Forcing", "power-now": "Going"};
 
 // The verbs this page sends as a system job on the node, which queue behind
 // one already at work there (nodes.system_job_for).
-const ND_SYSTEM_VERBS = new Set(["feature", "reboot", "poweroff", "door", "lockdown"]);
+const ND_SYSTEM_VERBS = new Set(["feature", "reboot", "poweroff", "door", "lockdown"]);   // a forced shut down waits behind nothing
 // A system job's apply, as a sentence names it.
 const ND_APPLY_WORD = {storage: "a storage apply", network: "a network apply", runner: "a runner's install or removal",
   machine: "a change of its name and time", gpu: "the GPU display's setup", "gpu-off": "the GPU display's removal",
@@ -2898,17 +2910,6 @@ function ndQueuedSay(n, ahead, what){
 }
 
 function wireNodesTab(root){
-  // A node's own version check's cadence, saved on its pick: the
-  // pick shows as made, and a refusal puts the saved one back and says why
-  // (drawNow), where a redraw saying what it said before would leave it.
-  root.querySelectorAll("[data-ndcheck]").forEach(s => s.onchange = async () => {
-    const id = s.closest("[data-node]")?.dataset.node || "", now = s.value;
-    const was = [...s.options].find(o => o.defaultSelected)?.value ?? now;
-    const j = await drawNow(() => () => { s.value = was; },
-                            () => postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}}));
-    if (!j.error) notify(`its versions are checked ${now === "off" ? "only when asked" : now}`);
-    await loadNodes();
-  });
   // The own machine's hold-next checkbox beside Reboot.
   wireHoldNext(root);
   wireSignin(root);
@@ -3097,12 +3098,6 @@ function wireNodesTab(root){
       if (!j.error && j.waits) notify(`queued: ${j.waits}`);
       else if (!j.error && ahead) ndQueuedSay(nodeOf(id), ahead, named);
     }));
-    // Ticked on the click; a refusal takes the tick back and says why once.
-    box.querySelectorAll("[data-ndvmlan]").forEach(c => c.onchange = async () => {
-      const on = c.checked;
-      await drawNow(() => () => { c.checked = !on; }, () => postJSON("/api/v1/nodes", {action: "vm-lan", id, on}));
-      await loadNodes();
-    });
     wireNodeConf(box, id);
     wireNodePaths(box, id);
     // ...and the name under Advanced: without it a heartbeat's repaint

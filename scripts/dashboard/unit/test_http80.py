@@ -25,7 +25,7 @@ class Answer(unittest.TestCase):
 
     def test_it_sends_the_browser_to_the_dashboard_on_the_name_it_used(self):
         self.assertEqual(self.loc(b"GET /a?b=1 HTTP/1.1\r\nHost: tower.lan\r\n\r\n"), "http://tower.lan:7680/a?b=1")
-        self.assertEqual(self.loc(b"GET / HTTP/1.1\r\nHost: 192.168.1.15:80\r\n\r\n"), "http://192.168.1.15:7680/")
+        self.assertEqual(self.loc(b"GET / HTTP/1.1\r\nHost: 192.168.1.10:80\r\n\r\n"), "http://192.168.1.10:7680/")
         self.assertEqual(self.loc(b"GET / HTTP/1.1\r\nHost: [fe80::1]:80\r\n\r\n", scheme="https"), "https://[fe80::1]:7680/")
 
     def test_what_it_reads_goes_nowhere_but_that_line(self):

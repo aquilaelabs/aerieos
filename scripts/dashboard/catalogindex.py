@@ -55,30 +55,8 @@ MISS_S = 300
 # past either, what it lists beyond is said, never dropped unsaid.
 MAX_BYTES = 16 << 20
 ENTRIES_MOST = 20000
-# A test catalog's key, for proving a catalog branch before the maintainers
-# sign it for everyone: () -> [the key's 32 bytes], or [] for none. The
-# server gives it, and gives a key only on a build from a branch with dev
-# features on (server.catalog_test_keys): a release's build has no way to
-# name one, whatever its settings say. An index taken under it is marked
-# (`test`) and said wherever the catalog's state is said.
-test_keys = None
 _lock = threading.RLock()
 _cache = {"at": 0.0, "index": None, "error": ""}
-
-
-def _drop_test():
-    """An index taken under a test key is let go of once this build holds
-    that key no longer (the setting cleared, dev features off): held under
-    _lock."""
-    if _cache["index"] and _cache["index"].get("test") and not _test_keys():
-        _cache.update(at=0.0, index=None)
-
-
-def _test_keys():
-    try:
-        return [k for k in (test_keys() if test_keys else []) if isinstance(k, bytes) and len(k) == 32]
-    except Exception:                                                  # noqa: BLE001 (no key is the answer to anything wrong with one)
-        return []
 
 
 def configure(**deps):
@@ -197,12 +175,6 @@ def doctor_lines(url=None, now=None):
                     "detail": "the Library offers what the last index that held listed, or nothing where none was kept; "
                               "Check under Controller settings asks again"})
     idx = known(url)
-    # One read under a test key is nobody's review: said for the install,
-    # so no page has to be opened to learn the Library is offering it.
-    if idx and idx.get("test"):
-        out.append({"level": "warn", "text": "the catalog in use is a test catalog, signed with this install's test key and not the maintainers'",
-                    "detail": "what the Library offers from it was reviewed by nobody; clearing Test catalog key under Controller settings, "
-                              "Vetted catalog, reads the maintainers' again"})
     if not _fresh_keys() or not idx or not int(idx.get("fetched_at") or 0):
         return out
     until = int(idx.get("fresh_until") or ((made(idx) or 0) + FRESH_GRACE_S))
@@ -495,9 +467,8 @@ def _kept(base=None):
             d = json.load(f)
         if base and isinstance(d, dict) and _base(d.get("url", base)) != base:
             return None
-        # One taken under a test key is kept only while that key is still
-        # this build's to hold: a release's build never reads one.
-        if isinstance(d, dict) and d.get("test") and not _test_keys():
+        # One taken under a test key, by a build that held one: never read.
+        if isinstance(d, dict) and d.get("test"):
             return None
         return d if isinstance(d, dict) and isinstance(d.get("packs"), list) else None
     except (OSError, ValueError):
@@ -557,18 +528,13 @@ def fetch(url=None, opener=None):
     if len(data) > MAX_BYTES:
         return {"error": "the index is over 16 MB, which no catalog's is: refused", "index": _fallback(base)}
     why = verify(data, sig)
-    # Not the maintainers': a test catalog's, where this build was told a
-    # test key and may hold one.
-    test = bool(why) and bool(_test_keys()) and not verify(data, sig, _test_keys())
-    if why and not test:
+    if why:
         return {"error": why, "index": _fallback(base)}
     idx, why = parse(data)
     if why:
         return {"error": why, "index": _fallback(base)}
     idx["fetched_at"] = int(time.time())
     idx["url"] = base
-    if test:
-        idx["test"] = True
     # Until when it is current, where this install ships the
     # freshness key: the statement beside the catalog's, or the fresh
     # branch's for the catalog's own address.
@@ -608,7 +574,6 @@ def index(url=None, fresh=False, opener=None):
     # settings is read at once, not after the old one's hour.
     base = _base(url)
     with _lock:
-        _drop_test()
         if not fresh and _cache["index"] and _base(_cache["index"].get("url", base)) == base and time.time() - _cache["at"] < KEEP_S:
             return {"index": _newest(_cache["index"]), "error": ""}
         kept = _kept(base)
@@ -674,9 +639,7 @@ def said(url=None):
     idx = known(url)
     if not idx:
         return None
-    return {"made": idx.get("generated") if made(idx) is not None else "", "read": int(idx.get("fetched_at") or 0),
-            # Signed by this install's test key and not the maintainers'.
-            **({"test": True} if idx.get("test") else {})}
+    return {"made": idx.get("generated") if made(idx) is not None else "", "read": int(idx.get("fetched_at") or 0)}
 
 
 def known(url=None):
@@ -685,7 +648,6 @@ def known(url=None):
     network. None when there is none yet."""
     base = _base(url)
     with _lock:
-        _drop_test()
         if _cache["index"] and _base(_cache["index"].get("url", base)) == base:
             return _newest(_cache["index"])
     return _fallback(base)

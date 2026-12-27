@@ -67,13 +67,13 @@ class Store(unittest.TestCase):
     def test_a_port_reads_as_its_remote_names_it(self):
         # git's credential line writes a port's colon as %3a: kept from one,
         # the entry is found by the host a remote names, and reads that way.
-        line = "http://octo:tok@192.168.1.16%3a3000"
-        got = accountkeys.link_forge(UID, "192.168.1.16%3a3000", line, "octo")[0]
-        self.assertEqual(got["host"], "192.168.1.16:3000")
-        self.assertEqual(accountkeys.forge_of(UID, got["id"])["host"], "192.168.1.16:3000")
-        self.assertEqual(accountkeys.forge_line(UID, host="192.168.1.16:3000"), line)
-        self.assertIn("192.168.1.16:3000", [f["host"] for f in accountkeys.forges_of(UID)])
-        self.assertEqual(accountkeys.link_forge(UID, "192.168.1.16:3000", line, "octo")[0]["id"], got["id"])
+        line = "http://octo:tok@192.168.1.77%3a3000"
+        got = accountkeys.link_forge(UID, "192.168.1.77%3a3000", line, "octo")[0]
+        self.assertEqual(got["host"], "192.168.1.77:3000")
+        self.assertEqual(accountkeys.forge_of(UID, got["id"])["host"], "192.168.1.77:3000")
+        self.assertEqual(accountkeys.forge_line(UID, host="192.168.1.77:3000"), line)
+        self.assertIn("192.168.1.77:3000", [f["host"] for f in accountkeys.forges_of(UID)])
+        self.assertEqual(accountkeys.link_forge(UID, "192.168.1.77:3000", line, "octo")[0]["id"], got["id"])
 
     def test_a_key_that_does_not_open_is_kept_not_made_anew(self):
         # Started with another install key, the account's key does not
@@ -176,7 +176,14 @@ class Store(unittest.TestCase):
         self.assertEqual(gitcreds.linked_to("web"), (UID, self.fid))
 
     def test_a_token_given_is_the_givers(self):
-        self.assertTrue(gitcreds.keep_for("web", UID, "https://x:given123@github.com", "x"))
+        got = gitcreds.keep_for("web", UID, "https://x:given123@github.com", "x")
+        self.assertTrue(got)
+        # What it hands back is what git asks for the work that follows (a link's first read and its push):
+        # the giver's own token, which the space's helper alone never answers with.
+        import shlex
+        self.assertEqual(self.helper([*shlex.split(got.lstrip("!"))[1:], "get"]), "username=x\npassword=given123\n",
+                         "git handed this helper has the token just given")
+        self.assertEqual(self.helper([str(self.d / "gitcreds" / "web"), "get"]), "", "the space's own helper still answers with no giver's token")
         uid, fid = gitcreds.linked_to("web")
         self.assertEqual(uid, UID)
         self.assertEqual(gitcreds.read_line("web"), "https://x:given123@github.com")

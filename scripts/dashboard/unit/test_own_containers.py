@@ -3,6 +3,7 @@ accounts stay off docker, so the root agent runs docker itself, with the
 system's programs alone and its compose files where the job account cannot
 touch them; what a compose reads of the host is put in front of a person, and
 a session's build there waits for one."""
+import contextlib
 import os
 import shutil
 import stat
@@ -28,7 +29,7 @@ class Job:
     canceled = False
 
     def __init__(self):
-        self.execs, self.outputs, self.said = [], [], []
+        self.execs, self.outputs, self.said, self.own = [], [], [], []
 
     def say(self, s):
         self.said.append(s)
@@ -36,8 +37,9 @@ class Job:
     def step(self, s):
         pass
 
-    def exec(self, spec):
+    def exec(self, spec, own=False):
         self.execs.append(spec)
+        self.own.append(own)
         return "succeeded", 0
 
 
@@ -109,6 +111,40 @@ class ComposeHere(unittest.TestCase):
         self.assertEqual(co["cwd"], "/tmp", "a folder that account may enter")
         self.assertIn("/store", co["env"]["PATH"])
 
+    def folders(self, by_root, made_before):
+        # The app's folders: one new, one this agent made for its job
+        # account before (owned by it), one a person's (owned by another).
+        top = tempfile.mkdtemp(dir=self.tmp)
+        new, ours, theirs = (os.path.join(top, "apps", x) for x in ("new", "ours", "theirs"))
+        owner = {}
+        for d in (ours, theirs):
+            os.makedirs(d)
+        owner[ours], owner[theirs] = WHO["user"], 4321
+        real_stat, given = os.stat, []
+        fake_stat = lambda p, *a, **k: type("S", (), {"st_uid": owner.get(p, real_stat(p).st_uid), "st_mode": real_stat(p).st_mode})()  # noqa: E731
+        spec = dict(SPEC, dirs=[new] + ([ours, theirs] if made_before else []),
+                    files={**SPEC["files"], "instance.env": "PUID=1000\nPGID=1000\n"})
+        with mock.patch.object(work.os, "geteuid", lambda: 0), mock.patch.object(work.os, "chown", lambda p, u, g: given.append((p, u, g))), \
+                mock.patch.object(work.os, "stat", fake_stat), mock.patch.object(work, "fs_holds", lambda who: contextlib.nullcontext()):
+            box, job = Box(self.tmp, by_root), Job()
+            self.assertEqual(box.compose(job, spec), ("succeeded", 0))
+        return {os.path.basename(p): (u, g) for p, u, g in given if "/apps/" in p}
+
+    def test_an_apps_folders_are_the_account_it_runs_as(self):
+        # On the own machine: a new folder and one this agent made for its
+        # job account before are the app's; a person's folder is left.
+        self.assertEqual(self.folders(True, True), {"new": (1000, 1000), "ours": (1000, 1000)})
+        # On any other node the job account is a person's, so only the new one moves.
+        self.assertEqual(self.folders(False, True), {"new": (1000, 1000)})
+
+    def test_a_stamped_step_runs_its_docker_alone_here(self):
+        stamped = ["sh", "-c", 'r="$(git -C "$1" rev-parse HEAD 2>/dev/null)" && export AERIE_BUILD_REV="$r"; shift 2; exec "$@"', "sh", self.tmp, "",
+                   "docker", "compose", "-f", "{cdir}/docker-compose.yml", "pull"]
+        box, job = Box(self.tmp, True), Job()
+        self.assertEqual(box.compose(job, dict(SPEC, plan=[{"name": "pulling", "argv": stamped, "env": {}}])), ("succeeded", 0))
+        self.assertEqual(job.execs[0]["argv"][:2], ["docker", "compose"])
+        self.assertTrue(job.execs[0]["docker"])
+
     def test_any_other_node_is_as_it_was(self):
         box, job = self.run_it(False)
         cdir = os.path.join(self.tmp, "store", "compose", "web")
@@ -118,6 +154,55 @@ class ComposeHere(unittest.TestCase):
         self.assertNotIn("docker", up)
         self.assertEqual(up["cwd"], cdir)
         self.assertIn("/store", up["env"]["PATH"])
+
+
+class DataCarried(ComposeHere):
+    """A container's data is packed, unpacked and renamed by the agent's
+    own programs, named by the step: the root agent here ran docker alone,
+    and refused the program the controller sent as text, so nothing was
+    copied or moved onto or off the controller's own machine."""
+
+    PLAN = {"name": "web", "files": {}, "plan": [
+        {"name": "packing", "carry": "pack", "args": ["web", "{cdir}/data.tar", "", "busybox:1.36"]}]}
+
+    def carried(self, by_root, plan=None):
+        box, job = Box(self.tmp, by_root), Job()
+        return box.compose(job, dict(plan or self.PLAN)), job
+
+    def test_the_root_agent_runs_its_own_program_and_says_so_to_exec(self):
+        got, job = self.carried(True)
+        self.assertEqual(got, ("succeeded", 0))
+        carry = AGENT.module("carry")
+        argv = job.execs[0]["argv"]
+        self.assertEqual((argv[1], argv[2], argv[3:]), ("-c", carry.PROGRAMS["pack"],
+                         ["web", os.path.join(self.own, "web", "data.tar"), "", "busybox:1.36"]))
+        self.assertEqual((job.own, job.execs[0].get("docker")), ([True], True))
+        self.assertIn("$ carry pack web", "".join(job.said))
+        self.assertNotIn("import json", "".join(job.said), "the log names the program, it does not print it")
+
+    def test_any_other_node_runs_it_as_the_job_account(self):
+        got, job = self.carried(False)
+        self.assertEqual(got, ("succeeded", 0))
+        self.assertEqual((job.own, "docker" in job.execs[0]), ([True], False))
+
+    def test_a_name_the_agent_does_not_hold_is_refused_and_nothing_runs(self):
+        plan = {"name": "web", "files": {}, "plan": [{"name": "packing", "carry": "sh", "args": ["-c", "id"]}]}
+        got, job = self.carried(True, plan)
+        self.assertEqual((got, job.execs), (("failed", 78), []))
+        self.assertIn("carries no data by 'sh'", "".join(job.said))
+
+    def test_a_program_sent_as_text_is_still_docker_or_nothing_for_root(self):
+        """Only the compose step's own lookup says `own`: a job's spec has
+        no word that does."""
+        with open(os.path.join(os.path.dirname(work.__file__), "jobs.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('(argv[:1] != ["docker"] and not own)', src)
+        self.assertNotIn('spec.get("own")', src)
+        self.assertNotIn('spec.get("carry")', src)
+
+    def test_no_program_spells_the_plans_placeholder(self):
+        for text in AGENT.module("carry").PROGRAMS.values():
+            self.assertNotIn("cdir", text)
 
 
 class TheWall(unittest.TestCase):

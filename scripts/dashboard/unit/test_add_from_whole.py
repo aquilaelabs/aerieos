@@ -77,12 +77,46 @@ class RoadmapFrom(BugsFrom):
         rows = [x for x in (held.get("projects") or {}).get("p") or [] if x.get("kind") == "roadmap"]
         self.assertEqual(sorted(x["verb"] for x in rows), ["add", "info", "info", "target-step"])
 
+    def test_done_marks_and_the_shelf_come_across(self):
+        # A record as aerie roadmap show --format json prints one: every
+        # step came back open and the item off its shelf, without a word.
+        f = Path(self.tmp) / "r.json"
+        f.write_text(json.dumps({"format": 1, "kind": "roadmap", "records": [
+            {"text": "a goal half done", "shelved": True, "steps": [{"text": "one", "done": 1798000000}, {"text": "two"}, {"text": "three", "done": True}]},
+            {"text": "a goal all done", "shelved": True, "steps": [{"text": "one", "done": True}, {"text": "two", "done": True}]},
+            {"text": "a goal with nothing done", "steps": [{"text": "one"}]}]}))
+        r = self.run_verb("add", "--from", str(f))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = {x["text"]: x for x in json.loads((Path(self.tmp) / "roadmap.json").read_text())["projects"]["p"]}
+        half = rows["a goal half done"]
+        self.assertEqual([bool(st.get("done")) for st in half["steps"]], [True, False, True])
+        self.assertTrue(half.get("shelved"), "parked, as it was")
+        self.assertNotIn("a goal all done", rows, "its last step done finishes it, as anywhere")
+        self.assertFalse(rows["a goal with nothing done"].get("shelved"))
+        self.assertIn("(3 steps, 2 done; parked)", r.stdout)
+        self.assertIn("every step done, so it is finished and off the list", r.stdout)
+        self.assertIn("(1 step)", r.stdout)
+
+    def test_a_held_items_marks_ride_behind_it_too(self):
+        (Path(self.tmp) / "claude-prefs.json").write_text(json.dumps({"projects": {"p": {"gate": {"roadmap": "ask"}}}}))
+        f = Path(self.tmp) / "r.json"
+        f.write_text(json.dumps({"format": 1, "kind": "roadmap", "records": [
+            {"text": "a goal", "shelved": True, "steps": [{"text": "one", "done": True}, {"text": "two"}]}]}))
+        r = self.run_verb("add", "--from", str(f))
+        self.assertEqual(r.returncode, 10, r.stderr + r.stdout)
+        held = json.loads((Path(self.tmp) / "pending.json").read_text())
+        rows = [x for x in (held.get("projects") or {}).get("p") or [] if x.get("kind") == "roadmap"]
+        self.assertEqual([x["verb"] for x in rows], ["add", "step-done", "shelve"])
+        self.assertEqual((rows[1]["args"]["step"], rows[2]["args"]["on"]), (0, True))
+
 
 class StepsByFirstNumber(RoadmapFrom):
     """A step named by the number it was first given is found where it
     is now, so a run of step verbs on one item does not drift when a removal
     shifts the places after it."""
     test_a_held_items_details_ride_behind_it = None
+    test_done_marks_and_the_shelf_come_across = None
+    test_a_held_items_marks_ride_behind_it_too = None
 
     def test_a_removal_then_the_next_by_its_first_number(self):
         f = Path(self.tmp) / "r.json"

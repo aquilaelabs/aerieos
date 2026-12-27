@@ -26,7 +26,7 @@ USAGE = """usage: aerie vm [list]
                  [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "what it is for"
        aerie vm start|stop|restart|remove NAME [--force]
        aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
-       aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
+       aerie vm grow NAME [vda..vdh] GB | disk-add NAME GB | eject NAME
        aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
        aerie vm autostart NAME on|off
        aerie vm devices [NODE]
@@ -54,7 +54,7 @@ def cmd_list(_args):
         return
     for v in rows:
         snaps = v.get("snapshots") or []
-        print(f"{v['name']:<20} {v.get('state', '?'):<9} {v.get('os', ''):<13} {v.get('node_name', ''):<16} "
+        print(f"{v['name']:<20} {v.get('doing') or v.get('state', '?'):<9} {v.get('os', ''):<13} {v.get('node_name', ''):<16} "
               f"{v.get('ip') or '-':<15} {v.get('vcpus')} vCPU {v.get('mem_mb')} MB {v.get('disk_gb')} GB"
               + (f"  snapshots: {', '.join(snaps)}" if snaps else "")
               + (f"\n    {said}" if (said := hw_said(v)) else "")

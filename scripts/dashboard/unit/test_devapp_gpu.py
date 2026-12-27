@@ -1,7 +1,6 @@
-"""A container given the machine's GPU: a setting of the
-instance, nvidia or amd, laid over its compose as a file AerieOS writes
-naming every service, last of the -f files; never kept as text a person
-edits."""
+"""A container given the machine's NVIDIA card: a setting of the
+instance, laid over its compose as a file AerieOS writes naming every
+service, last of the -f files; never kept as text a person edits."""
 import json
 import os
 import shutil
@@ -36,8 +35,9 @@ class Gpu(unittest.TestCase):
             setattr(devapp, k, v)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_the_setting_is_nvidia_or_amd_or_none(self):
-        self.assertIn("nvidia or amd", devapp.set_gpu("alpha", "web-a", "intel").get("error", ""))
+    def test_the_setting_is_nvidia_or_none(self):
+        self.assertIn("is nvidia, not intel", devapp.set_gpu("alpha", "web-a", "intel").get("error", ""))
+        self.assertIn("is nvidia, not amd", devapp.set_gpu("alpha", "web-a", "amd").get("error", ""))
         self.assertEqual(devapp.set_gpu("alpha", "web-a", "nvidia"), {"ok": True, "gpu": "nvidia"})
         self.assertEqual(devapp.gpu_of("alpha", "web-a"), "nvidia")
         self.assertEqual(devapp.set_gpu("alpha", "web-a", ""), {"ok": True, "gpu": ""})
@@ -56,17 +56,11 @@ class Gpu(unittest.TestCase):
         self.assertIn("driver: nvidia", text)
         # ...and the resolved compose asks for the card, as the gate reads it.
         self.assertEqual(devapp.gpu_asks({"services": {"web": {"deploy": {"resources": {"reservations": {"devices": [{"driver": "nvidia", "capabilities": ["gpu"]}]}}}}}}), ["web"])
-        devapp.set_gpu("alpha", "web-a", "amd")
-        with mock.patch.object(devapp, "_service_names", return_value=["web"]):
-            argv = devapp._compose("alpha", "web-a", "config")
-        text = Path([argv[i + 1] for i, a in enumerate(argv) if a == "-f"][-1]).read_text()
-        self.assertIn("/dev/dri:/dev/dri", text)
-        self.assertNotIn("nvidia", text)
 
     def test_no_service_or_no_setting_lays_nothing_over(self):
         with mock.patch.object(devapp, "_service_names", return_value=["web"]):
             self.assertEqual(devapp._compose("alpha", "web-a", "config").count("-f"), 1)
-        devapp.set_gpu("alpha", "web-a", "amd")
+        devapp.set_gpu("alpha", "web-a", "nvidia")
         with mock.patch.object(devapp, "_service_names", return_value=[]):
             self.assertEqual(devapp._compose("alpha", "web-a", "config").count("-f"), 1)
         # The names are asked of compose without the GPU file, or it would ask itself.

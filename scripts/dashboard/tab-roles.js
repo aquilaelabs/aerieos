@@ -89,9 +89,23 @@ function rolesAccessFields(name){
   // Accounts and roles Read alone: the same fields, to read.
   const ro = !d.admin && !!d.readonly, dead = ro ? " disabled" : "";
   const everywhere = Object.values(d.roles || {}).filter(r => r.scope === "global" && r.name !== "owner");
+  // A role this viewer may not give (it holds areas past theirs: the
+  // server's word, the test a Save is held to) has its box dead where the
+  // person does not hold it, and why on the row: the box was live and the
+  // refusal came after the press. One the person holds stays theirs to take
+  // away, and so does one ticked in what is staged here (the person held
+  // it when this was opened, and somebody took it away since): a tick is
+  // never one that cannot be taken off.
+  const noG = r => (p.roles || []).includes(r.name) || dr.roles.includes(r.name) ? "" : d.nogive?.roles?.[r.name] || "";
+  const noP = (pn, r) => (p.project_roles?.[pn] || []).includes(r.name) || (dr.project_roles[pn] || []).includes(r.name)
+    ? "" : d.nogive?.projects?.[pn]?.[r.name] || "";
+  // In the words a Save refused it with (users.assign), before the press.
+  const whyNot = (rs, no, how) => rs.filter(no).map(r =>
+    `<div class="sub dim rnogive">${esc(r.label || r.name)} holds ${esc(no(r))}${how}</div>`).join("");
   const global = d.admin || ro ? `<div class="setrow col ctlrow">${lbl("", "Everywhere roles", "hold on every space and on AerieOS itself, as far as each one's areas say")}
-      <div class="upick" id="rolesGlobal">${everywhere.map(r => `<label class="pick"><input type="checkbox" data-rglobal="${esc(r.name)}"${
-        dr.roles.includes(r.name) ? " checked" : ""}${dead}> ${esc(r.label || r.name)}</label>`).join("")}</div></div>` : "";
+      <div class="upick" id="rolesGlobal">${everywhere.map(r => `<label class="pick${noG(r) ? " nogive" : ""}"><input type="checkbox" data-rglobal="${esc(r.name)}"${
+        dr.roles.includes(r.name) ? " checked" : ""}${dead || (noG(r) ? " disabled" : "")}> ${esc(r.label || r.name)}</label>`).join("")}</div>${
+        ro ? "" : whyNot(everywhere, noG, ", which you do not hold at that level: an administrator gives it.")}</div>` : "";
   // The projects it is on, and only those: holding a role on a project is
   // being on it, and a row of every project it is not on said
   // nothing a picker does not.
@@ -101,9 +115,10 @@ function rolesAccessFields(name){
     const have = dr.project_roles[pn] || [];
     return `<div class="rproj" data-rproject="${esc(pn)}">
       <b class="rprojname">${esc(projLabel(pn))}</b>
-      <span class="upick">${rolesOnProject(pn).map(r => `<label class="pick"><input type="checkbox" data-rprole="${esc(r.name)}"${
-        have.includes(r.name) ? " checked" : ""}${dead}> ${esc(r.label || r.name)}</label>`).join("")}</span>
+      <span class="upick">${rolesOnProject(pn).map(r => `<label class="pick${noP(pn, r) ? " nogive" : ""}"><input type="checkbox" data-rprole="${esc(r.name)}"${
+        have.includes(r.name) ? " checked" : ""}${dead || (noP(pn, r) ? " disabled" : "")}> ${esc(r.label || r.name)}</label>`).join("")}</span>
       ${ro ? "" : rmIcon(`data-rprojoff="${esc(pn)}"`, `Take ${p.name} off ${projLabel(pn)}`, {title: "take off this space: every role there goes"})}
+      ${ro ? "" : whyNot(rolesOnProject(pn), r => noP(pn, r), " here, which you do not hold there: the space's owner or an administrator gives it.")}
     </div>`;
   }).join("");
   // The projects it is not on that offer a role (another project's owner
@@ -111,14 +126,18 @@ function rolesAccessFields(name){
   const notOn = all.filter(pn => !on.includes(pn));
   const off = notOn.filter(pn => rolesOnProject(pn).length);
   const addPn = off.includes(rolesAddProj) ? rolesAddProj : off[0] || "";
+  // The roles there this viewer may give: the others are not offered, and
+  // with none the press is dead and says whose it is.
+  const addRoles = rolesOnProject(addPn).filter(r => !noP(addPn, r));
   // No role on a project it could join: there is nothing to put it on a
   // project with, and the place that makes one is named instead of an
   // empty picker.
   const add = ro ? "" : notOn.length && !off.length ? `<div class="sub dim raddon">No role on a space yet: one made on the ${pageLink("roles", "Roles page")} puts ${esc(p.name)} on a space.</div>`
     : off.length ? formBox({cls: "raddon", fields: [
       formField("rolesAddProj", "Space", `<select id="rolesAddProj">${optionList(off.map(pn => [pn, projLabel(pn)]), addPn)}</select>`),
-      formField("rolesAddRole", "Role there", `<select id="rolesAddRole">${optionList(rolesOnProject(addPn).map(r => [r.name, r.label || r.name]))}</select>`)],
-      foot: [`<button type="button" id="rolesAddOn"${rolesOnProject(addPn).length ? "" : " disabled"}>Add to space</button>`]}) : "";
+      formField("rolesAddRole", "Role there", `<select id="rolesAddRole">${optionList(addRoles.map(r => [r.name, r.label || r.name]))}</select>`)],
+      foot: [`<button type="button" id="rolesAddOn"${addRoles.length ? "" : " disabled"}>Add to space</button>`]})
+      + (addPn && !addRoles.length ? `<div class="sub dim rnogive">No role on ${esc(projLabel(addPn))} is yours to give: its owner or an administrator puts ${esc(p.name)} on it.</div>` : "") : "";
   return `${global}
     <div class="setrow col">${lbl("", d.admin || ro ? "Spaces" : "Your spaces", "a role on a space puts the account on it; taken off, it is not on it")}
       <div class="rprojects">${rows || `<div class="empty">on no space yet</div>`}</div>${add}</div>
@@ -252,7 +271,7 @@ async function rolesAccessOpen(name, saved = () => {}){
 const ROLE_AREA_COLS = [{label: "Area"}, {label: "Read", w: "4.5rem"}, {label: "Write", w: "4.5rem"}];
 function rolesFrom(r){
   return r ? {name: r.name, scope: r.scope, perms: {...(r.perms || {})}, note: r.note || "", fresh: false,
-              builtin: !!r.builtin, only: JSON.parse(JSON.stringify(r.only || {}))} : null;
+              builtin: !!r.builtin, only: JSON.parse(JSON.stringify(r.only || {})), two_factor: !!r.two_factor} : null;
 }
 
 // ---- an area instance by instance ----
@@ -319,7 +338,7 @@ function rolesRoleBody(){
   const who = r.fresh ? [] : holders(r.name);
   const pick = `<div class="rhead" data-rback><span class="shback" role="img" aria-label="Back to Roles">\u2039</span><b>${esc(r.fresh ? r.name : (d.roles[r.name]?.label || r.name))}</b>${
     r.fresh ? "" : ` <span class="dim">${who.length ? `held by ${esc(who.join(", "))}` : "held by nobody yet"}</span>`}</div>`;
-  const ro = r.builtin || !d.admin;
+  const ro = r.builtin || !d.admin, tfOnly = !!r.builtin && !!d.admin && !r.fresh;
   // A table: the area, with what Read and Write let one do
   // under its name, then its two boxes in their columns.
   const offOf = group => ro || (group === "global" && r.scope !== "global");
@@ -365,10 +384,12 @@ function rolesRoleBody(){
       ro ? "" : formField("rolesNote", "What this role is for", `<input id="rolesNote" value="${esc(r.note)}" autocomplete="off">`),
       `<div class="fcell fwide">${areas}${r.builtin ? `<div class="sub rbuiltin">${esc(r.note)}. Built in, every area to write, and not changed here.</div>` : ""}</div>`,
       r.fresh ? "" : `<div class="fcell fwide"><label class="ndcap rtwofactor"><input type="checkbox" id="rolesTf"${
-        d.roles[r.name]?.two_factor ? " checked" : ""}${d.admin ? "" : " disabled"}> Require two-factor sign-in of everybody holding it${
+        r.two_factor ? " checked" : ""}${d.admin ? "" : " disabled"}> Require two-factor sign-in of everybody holding it${
         helpIcon("each holder without an authenticator app or a passkey is sent to set one up at their next sign-in, and reaches nothing else until they have")}</label></div>`],
-      state: ro ? "" : `<span class="state">${rolesRoleDirty() ? "unsaved" : ""}</span>`,
-      foot: ro ? [] : saveVerbs({save: 'id="rolesSave"', revert: 'id="rolesRevert"', dead: !rolesRoleDirty()})})}
+      // A built-in role's areas are fixed, but its two-factor tick is the
+      // admin's to set, so it has Save and Revert for that alone.
+      state: ro && !tfOnly ? "" : `<span class="state">${rolesRoleDirty() ? "unsaved" : ""}</span>`,
+      foot: ro && !tfOnly ? [] : saveVerbs({save: 'id="rolesSave"', revert: 'id="rolesRevert"', dead: !rolesRoleDirty()})})}
     ${ro || r.fresh ? "" : `<div class="rfoot"><button type="button" class="danger" id="rolesRemove">Remove ${esc(d.roles[r.name]?.label || r.name)}</button></div>`}`);
 }
 
@@ -495,28 +516,20 @@ function wireRoles(el){
     if (rolesExp.has(k)) rolesExp.delete(k); else rolesExp.add(k);
     rolesRedraw();
   });
-  // The box is the role's on the press, held there
-  // through any draw until the answer, and put back saying why on a refusal.
-  const tf = el.querySelector("#rolesTf");
-  if (tf) tf.onchange = () => {
-    const name = rolesDraft.name, on = tf.checked, role = rolesData.roles[name];
-    return rolesAct({action: "two-factor", name, on},
-      on ? `${name}: two-factor sign-in required` : `${name}: two-factor sign-in no longer required`,
-      () => {
-        const was = role?.two_factor;
-        if (role) role.two_factor = on;
-        rolesRedraw();
-        return () => { if (role) role.two_factor = was; rolesRedraw(); };
-      });
-  };
-  const note = el.querySelector("#rolesNote");
-  if (note) note.oninput = () => {
-    rolesDraft.note = note.value;
-    // Save and Revert awake only while the role is unsaved.
+  // Save and Revert awake only while the role is unsaved.
+  const dirtyBar = () => {
     const dirty = rolesRoleDirty(), st = el.querySelector("#rolesSave")?.closest(".actbar")?.querySelector(".state");
     if (st) st.textContent = dirty ? "unsaved" : "";
     for (const b of el.querySelectorAll("#rolesSave, #rolesRevert")) if (!b.dataset.busy) b.disabled = !dirty;
   };
+  // Requiring a second factor is the role's setting like its areas: the
+  // tick stages it, and Save writes it with the rest. Drawn again as the
+  // areas' ticks are, so Revert's draw differs from it and puts the box back
+  // (a draw the same as the last one is skipped, and left it ticked).
+  const tf = el.querySelector("#rolesTf");
+  if (tf) tf.onchange = () => { rolesDraft.two_factor = tf.checked; rolesRedraw(); };
+  const note = el.querySelector("#rolesNote");
+  if (note) note.oninput = () => { rolesDraft.note = note.value; dirtyBar(); };
   // The area's own boxes say it for every instance: Read ticked reads on
   // every one (keeping Write where it was), cleared reads on none; Write
   // ticked writes on every one, cleared leaves each reading.
@@ -548,11 +561,14 @@ function wireRoles(el){
   const rs = el.querySelector("#rolesSave");
   if (rs) rs.onclick = async () => {
     busy(rs, "Saving");
-    const r = rolesDraft;
-    if (await rolesAct({action: "set", name: r.name, scope: r.scope, perms: r.perms, note: r.note,
-                        only: r.scope === "global" ? r.only : {}}, `${r.name} saved`)){
-      rolesPick = r.name; rolesDraft = null;
-    }
+    const r = rolesDraft, tfWas = !!rolesData.roles[r.name]?.two_factor;
+    // A built-in role changes only its two-factor tick.
+    let saved = r.builtin ? true : await rolesAct({action: "set", name: r.name, scope: r.scope, perms: r.perms, note: r.note,
+                                only: r.scope === "global" ? r.only : {}}, `${r.name} saved`);
+    if (saved && !r.fresh && r.two_factor !== tfWas)
+      saved = await rolesAct({action: "two-factor", name: r.name, on: r.two_factor},
+        r.two_factor ? `${r.name}: two-factor sign-in required` : `${r.name}: two-factor sign-in no longer required`);
+    if (saved){ rolesPick = r.name; rolesDraft = null; }
     rolesRedraw();
   };
   const rm = el.querySelector("#rolesRemove");

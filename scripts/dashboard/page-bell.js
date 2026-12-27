@@ -397,7 +397,8 @@ function attRow(a){
       <div class="bsum">${esc(a.why)}</div>
       <div class="bfoot"><span>${a.at ? esc(ago(a.at)) : "after the release"}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">The release</a>` : ""}</span></div></div>`;
+          ${/^https?:\/\//i.test(a.url || "")   // the forge's own answer, a web address or no link
+            ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">The release</a>` : ""}</span></div></div>`;
   }
   // A project whose git access was linked to an account's token, gone with
   // that account's key store: its settings, to give it another.
@@ -569,12 +570,28 @@ function attRow(a){
   if (a.kind === "power" || a.kind === "host"){
     const title = {battery: "On the UPS battery", low: "The UPS battery is low", replace: "The UPS battery needs replacing", silent: "The UPS does not answer",
                    security: "Security updates waiting", reboot: "A restart is needed"}[a.what] || "This controller";
+    // To the machine the row is about. A node's packages are said on its
+    // own page, under Health, and its restart is under Restart and shut
+    // down there; the controller's own machine's updates are This
+    // controller's, with its release. Every such row said This controller
+    // and led there, whichever machine it named: on an install in a
+    // container, to a page that says it is no page of this install's.
+    // The section alone is said: the press beside it is named for the
+    // machine, and the two fit one line on a phone.
+    const own = a.kind === "power" || a.own === true;
+    const where = a.kind === "power" ? "until the power is back"
+      : a.what === "reboot" ? "under Restart and shut down"
+      : own ? "under This controller's Updates" : "under Health";
+    const go = a.kind === "power" ? `<a href="#" data-bmachine="power">Nodes page</a>`
+      : a.what === "reboot" ? `<a href="#" data-bnode="${esc(a.id)}" data-bwhat="onoff">${esc(a.node)}</a>`
+      : own ? `<a href="#" data-bmachine="updates">This controller</a>`
+      : `<a href="#" data-bnode="${esc(a.id)}" data-bwhat="health">${esc(a.node)}</a>`;
     return `<div class="bnote att${a.bad ? " bad" : ""}">
       <div class="bt">${esc(title)} on ${esc(a.node)}</div>
       <div class="bsum">${esc(a.said)}</div>
-      <div class="bfoot"><span>${a.kind === "power" ? "until the power is back" : a.what === "reboot" ? "under Advanced on the Nodes page" : "under This controller's Updates"}</span>
+      <div class="bfoot"><span>${where}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.kind === "power" || a.what === "reboot" ? `<a href="#" data-bmachine="${a.kind === "power" ? "power" : "advanced"}">Nodes page</a>` : `<a href="#" data-bmachine="updates">This controller</a>`}</span></div></div>`;
+          ${go}</span></div></div>`;
   }
   // A move's landing cut midway (B622): what is where, and the press that
   // finishes it, under Controller settings.
@@ -779,7 +796,6 @@ function askTag(a){
           : a.kind === "release-sign" ? `sign the release APKs of ${esc(a.project ? projLabel(a.project) : "a project")} again: needs your answer`
           : a.kind === "release-remove" ? `remove files from the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
           : a.kind === "release-withdraw" ? `withdraw the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")} and its tag: needs your answer`
-          : a.kind === "phone-use" ? `your phone, from ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
           // A session's suites on its space's test node, a job outside its view.
           : a.kind === "tests" ? `run the tests of ${esc(a.project ? projLabel(a.project) : "a space")} on ${esc(a.node_name || "its test node")}: needs your answer`
           : a.kind === "push" ? `a push from ${esc(a.project ? projLabel(a.project) : "a project")} looks sensitive: needs your answer`
@@ -790,6 +806,15 @@ function askTag(a){
           // would run, what each run does, and where.
           : a.kind === "schedule" ? `${esc(a.words || "a schedule")}, ${esc(a.said || "an action")} in ${esc(a.project ? projLabel(a.project) : "a space")}${
               a.node_name ? ` on ${esc(a.node_name)}` : ""}: needs your answer`
+          // A VM a session asked for, or one thing done to one: which is the
+          // command under this line.
+          : a.kind === "vm" ? `a VM in ${esc(a.project ? projLabel(a.project) : "a space")}: needs your answer`
+          // A deploy to one of the space's Kubernetes environments, or its
+          // roll back. Both had no words here: the row read "needs your
+          // answer" and nothing else, over a command said to be adb's.
+          : a.kind === "deploy" ? `${(a.cmd || [])[1] === "rollback" ? "roll back" : "deploy to"} ${esc(a.env || "an environment")} in ${
+              esc(a.project ? projLabel(a.project) : "a space")}${a.production ? ", production" : ""}: needs your answer`
+          : a.kind === "phone" || !a.kind ? `the phone on ${esc(a.node_name || "a node")}: needs your answer`
           : "needs your answer");
 }
 
@@ -797,8 +822,8 @@ function askTag(a){
 // aerie's verbs, adb's for a phone. The companion app's askCommand says the
 // same of the same kinds.
 function askCmd(a){
-  const pre = a.kind === "root" ? "# " : a.kind === "phone-use" ? "" : a.kind === "tests" ? "$ "
-    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule"].includes(a.kind) ? "aerie " : "adb ";
+  const pre = a.kind === "root" ? "# " : a.kind === "tests" ? "$ "
+    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule", "deploy"].includes(a.kind) ? "aerie " : "adb ";
   return pre + esc((a.cmd || []).join(" "));
 }
 
@@ -818,7 +843,7 @@ function askWho(a){
 // Deny as destructive. `deny`, `allow` and `session` are the page's own
 // data keys, which its wiring reads.
 function askActs(a, {deny, allow, session = "data-session"}){
-  const many = a.kind === "phone" || a.kind === "phone-use";
+  const many = a.kind === "phone";
   return `<button type="button" ${deny}="${a.id}">Deny</button>${many ? `
     <button type="button" ${allow}="${a.id}" ${session}="1"
       title="this one, and the rest this session sends to the phone, without asking">Approve for this session</button>` : ""}
@@ -958,18 +983,18 @@ function drawBell(){
             // A phone's commands come one after another: the second answer
             // lets the rest from this session run without asking,
             // taken back on the Phone tab.
-            a.kind === "phone" || a.kind === "phone-use"
+            a.kind === "phone"
               ? `<a href="#" data-ballow="${a.id}" data-bsession="1">Approve for this session</a>` : ""}
             <a href="#" data-ballow="${a.id}">Approve</a></span></div></div>`),
-    ...invites.map(i => `<div class="bnote ask">
-        <div class="btag">${i.kind === "owner" ? `${esc(projLabel(i.project))} offered to you` : `invited to ${esc(projLabel(i.project))}`}</div>
+    ...invites.map(i => { const nm = i.label || projLabel(i.project); return `<div class="bnote ask">
+        <div class="btag">${i.kind === "owner" ? `${esc(nm)} offered to you` : `invited to ${esc(nm)}`}</div>
         <div class="bwhy">${i.kind === "owner"
-          ? `${esc(i.by || "Somebody")} offers you ownership of ${esc(projLabel(i.project))}`
-          : `${esc(i.by || "Somebody")} invited you to work on ${esc(projLabel(i.project))}${
+          ? `${esc(i.by || "Somebody")} offers you ownership of ${esc(nm)}`
+          : `${esc(i.by || "Somebody")} invited you to work on ${esc(nm)}${
               i.role ? ` as ${esc(i.role)}` : ""}`}</div>
         <div class="bfoot"><span>${esc(ago(i.at))}</span>
           <span class="acts"><a href="#" data-binvite="${i.id}" data-yes="0">Decline</a>
-            <a href="#" data-binvite="${i.id}" data-yes="1">Accept</a></span></div></div>`),
+            <a href="#" data-binvite="${i.id}" data-yes="1">Accept</a></span></div></div>`; }),
     // ...and beside them, what a session has waiting in each project's
     // notebook. One row per project, not per change: the notebook is where
     // the changes are read, so the row's only job is to take you there.
@@ -1048,8 +1073,9 @@ function drawBell(){
     const yes = a.dataset.yes === "1";
     const j = await postJSON("/api/members", {action: yes ? "accept" : "decline",
                                                      id: Number(a.dataset.binvite)});
-    notify(j.error || (yes ? (j.owner ? `you own ${projLabel(j.project)} now` : `you are on ${projLabel(j.project)} now`)
-                           : `declined ${projLabel(j.project)}`), !!j.error);
+    const nm = j.label || projLabel(j.project);
+    notify(j.error || (yes ? (j.owner ? `you own ${nm} now` : `you are on ${nm} now`)
+                           : `declined ${nm}`), !!j.error);
     refresh();
   });
   panel.querySelectorAll("[data-bask]").forEach(a => a.onclick = e => {

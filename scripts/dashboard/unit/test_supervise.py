@@ -70,6 +70,26 @@ class Pid(unittest.TestCase):
         self.assertNotEqual(mine.pid, elsewhere.pid)
 
 
+    def test_a_start_forgets_the_pid_of_a_server_that_is_gone(self):
+        # The start after an update: the number is the old container's, and
+        # the new server has not said its own yet.
+        gone = self.spawn([sys.executable, "-c", "pass"])
+        gone.wait()
+        self.left(f"{gone.pid}\n")
+        sh(f"dashboard_pid_forget {self.d}")
+        self.assertFalse(os.path.exists(os.path.join(self.d, ".server.pid")), "found by its command line from here")
+        # ...and never the pid of one that runs.
+        p = self.spawn([sys.executable, self.server])
+        self.left(f"{p.pid}\n")
+        sh(f"dashboard_pid_forget {self.d}")
+        self.assertEqual(sh(f"dashboard_pid {self.d}"), (0, f"{p.pid}\n"))
+
+    def test_the_start_hook_forgets_it_before_it_starts_one(self):
+        with open(os.path.join(ROOT, "scripts", "startup.d", "15-dashboard.sh"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertLess(src.index("dashboard_pid_forget"), src.index("nohup env"))
+
+
 class NoPidLeft(unittest.TestCase):
     """Where the server left no pid, it is found by its command line: python
     by any path, with any flags, running a dashboard/server.py."""

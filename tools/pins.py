@@ -52,10 +52,10 @@ replaces the lock's set whole, leaving the row's other downloads alone.
                                       one. A file is streamed and hashed, never kept. Exit 1 naming
                                       each file that is not its pin.
 
-The coding agents this release carries are packs (packs/agents/NAME), and each is a row here
-too, under its pack's name: what its manifest declares (install.fetch) is read from its
-bbtool.json where it lies, and a move writes the new version and digests back there, a program a
-platform moving as one set.
+No coding agent comes with AerieOS: each is a pack of the catalog's, pinned there (--catalog). A
+folder of agents' packs named with --agents is read beside a table the same way: each a row under
+its pack's name, what its manifest declares (install.fetch) read from its bbtool.json where it lies,
+and a move writing the new version and digests back there, a program a platform moving as one set.
 
 Two things of the controller's image are pinned where they lie, and are rows here too. The
 programs it takes from npm (config/image-npm, a folder a program: its package.json names the one
@@ -107,7 +107,7 @@ for several platforms, which covers each of them; a row may name the platforms i
                     pinned, read from where the manifest's notes says they are; where they cannot
                     be read the entry carries their address alone, and the move stands.
     --says "..."    with move in a catalog: what the mover says of the change, kept on the entry.
-    --agents DIR    another folder of coding agents' packs than this tree's packs/agents.
+    --agents DIR    a folder of coding agents' packs, read beside the table.
     --version V     with pin or move and one NAME: that version, not the one the resolver finds (a
                     release whose files for every platform are not out yet).
 
@@ -137,15 +137,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "dashboard"))
-import agents  # noqa: E402
 import catalogrows  # noqa: E402
 import imageregistry  # noqa: E402
 import packformat  # noqa: E402
 import sdkmeta  # noqa: E402
 
 TABLE = os.path.join(ROOT, "config", "toolchains.json")
-# The coding agents this release carries, a pack's folder each (agents.py).
-AGENTS = agents.BUNDLED
+# The folder of coding agents' packs read beside the shipped table: none,
+# since no coding agent comes with AerieOS (--agents names one).
+AGENTS = ""
 # A digest its publisher states that is no sha256 is checked while the file
 # is hashed, by these.
 ALSO = ("sha1", "sha512")
@@ -1036,7 +1036,7 @@ def path_doc(path):
 def shipped_docs():
     """Every document of this tree that carries a pin: the tables, the
     image's npm programs and the image it is built FROM."""
-    return [table_doc(path) for path in SHIPPED] + agent_docs(AGENTS)[0] + [path_doc(path) for path in SHIPPED_WHERE_IT_LIES]
+    return [table_doc(path) for path in SHIPPED] + (agent_docs(AGENTS)[0] if AGENTS else []) + [path_doc(path) for path in SHIPPED_WHERE_IT_LIES]
 
 
 # ---- what a row is, and what would move ---------------------------------------
@@ -1781,8 +1781,8 @@ def pack_doc(folder):
 
 
 def agent_docs(top):
-    """A document for each coding agent's pack under `top` (this tree's
-    packs/agents), in the folders' order: (docs, what could not be read)."""
+    """A document for each coding agent's pack under `top` (--agents), in
+    the folders' order: (docs, what could not be read)."""
     docs, bad = [], []
     for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
         folder = os.path.join(top, name)
@@ -1946,8 +1946,8 @@ def main(argv, out=print):
     except (OSError, ValueError, AttributeError) as e:
         out(f"pins: cannot read {opts['file']}: {said(e)}")
         return 1
-    # The coding agents' packs beside the table: this tree's beside the
-    # shipped table, or the folder named. Another table alone has none.
+    # The coding agents' packs beside the table: the folder named, or
+    # beside the shipped table its own (AGENTS: none). Another table alone has none.
     if "agents" not in opts and os.path.abspath(opts["file"]) == os.path.abspath(TABLE):
         opts["agents"] = AGENTS
     if opts.get("agents"):

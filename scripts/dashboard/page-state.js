@@ -360,11 +360,6 @@ function poster(path, {reload, base, said} = {}){
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tabOf = id => tabs.find(t => t.id === id) || null;
-// A dev feature says so wherever it is offered (the badges rule): a
-// gold `dev` pill beside a row's name, a setting's label or a section's
-// title, and " (dev)" after an option's words, since an option holds no pill.
-const devMark = () => ` <span class="pill devmark" title="a dev feature: offered because Offer dev features is on, and not yet walked on a real machine">dev</span>`;
-const devOpt = label => `${label} (dev)`;
 const isSplit = () => panes[1] !== null;
 
 // ---- what a session is called, and whose it is --------------------------
@@ -449,7 +444,7 @@ const mayToolchains = nid => state?.can?.["toolchains-write"] !== false
 // Which agent's session it is, the agent table says: Claude's here.
 // ...in its slot: the first is the name it always had, a second one
 // `claude-alpha~2`.
-const myAgentSession = (id, proj, slot = 1) => myTmux(tmuxName((agentById(id) || AGENTS[0]).id + "-" + proj) + (slot > 1 ? `~${slot}` : ""));
+const myAgentSession = (id, proj, slot = 1) => myTmux(tmuxName((agentById(id) || AGENTS[0])?.id + "-" + proj) + (slot > 1 ? `~${slot}` : ""));
 // Every agent session of THIS account on a project: [{agent, slot,
 // name, row}], each agent's slots in order, on whichever node.
 function mySlots(proj){
@@ -459,12 +454,28 @@ function mySlots(proj){
     .map(({s, at}) => ({agent: at.agent, slot: at.slot, name: s.name, row: s}))
     .sort((x, y) => AGENTS.indexOf(x.agent) - AGENTS.indexOf(y.agent) || x.slot - y.slot);
 }
+// A slot this page started a session in a moment ago: its row is not in the
+// poll yet (the node says a new session within a couple of seconds, the
+// page reads that at its next poll), and until it is the slot would read
+// as free, so a second New would name the slot the first one took.
+const SLOT_STARTING_MS = 12000;
+let slotStarts = {};
+const slotKey = (proj, id, slot) => `${id}:${proj}:${slot}`;
+function slotStarted(proj, id, slot){ slotStarts[slotKey(proj, id, slot)] = Date.now(); }
+function slotStarting(proj, id, slot){
+  const at = slotStarts[slotKey(proj, id, slot)];
+  if (!at) return false;
+  if (Date.now() - at < SLOT_STARTING_MS) return true;
+  delete slotStarts[slotKey(proj, id, slot)];
+  return false;
+}
 // The slot a new session of an agent on a project takes: the lowest of
-// the project's cap not running, or 0 when every one is.
+// the project's cap not running or just started here, or 0 when every one is.
 function freeSlot(proj, id){
   const p = (state?.projects || []).find(x => x.name === proj);
   const cap = Math.min(AGENT_MAX_SLOTS, p?.prefs?.agent_slots || 3);
   const used = new Set(mySlots(proj).filter(x => x.agent.id === id).map(x => x.slot));
+  for (let n = 1; n <= cap; n++) if (slotStarting(proj, id, n)) used.add(n);
   for (let n = 1; n <= cap; n++) if (!used.has(n)) return n;
   return 0;
 }
@@ -475,7 +486,7 @@ function freeSlot(proj, id){
 function resumeSlot(proj, id, conv){
   const was = agentById(id)?.resumeSameTree ? (conv?.slot || 0) : 0;
   if (!was) return {slot: freeSlot(proj, id), held: 0};
-  const taken = mySlots(proj).some(x => x.agent.id === id && x.slot === was);
+  const taken = slotStarting(proj, id, was) || mySlots(proj).some(x => x.agent.id === id && x.slot === was);
   return {slot: taken ? 0 : was, held: taken ? was : 0};
 }
 // THIS account's running session on a project, whichever agent's (the

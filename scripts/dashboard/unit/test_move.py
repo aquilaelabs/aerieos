@@ -293,7 +293,7 @@ class Move(unittest.TestCase):
         try:
             self.assertEqual(move.for_node("n_2")["url"], "https://aerie.example.com")
             self.assertEqual(move.for_node("n_1")["url"], "https://new.example")
-            self.assertEqual(move.node_url("n_2", "http://192.168.1.15:7680"), "https://aerie.example.com")
+            self.assertEqual(move.node_url("n_2", "http://192.168.1.10:7680"), "https://aerie.example.com")
         finally:
             move.tunnel_host = lambda nid: ""
         self.assertIn("moved already", move.prepare("user:ann", "https://x.example")["error"])

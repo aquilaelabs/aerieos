@@ -33,6 +33,7 @@ import threading
 import time
 from pathlib import Path
 
+import registry
 import roles
 import statefile
 import users
@@ -150,10 +151,13 @@ def member_refusal(me, project, joining=False):
     if joining and (me or {}).get("role") == "owner":
         return ""
     who = _name_of(owner_of(project)) or "its owner"
+    # By the name the space is shown under: its key (hello-2 for a space
+    # shown as hello) is a word the page never says.
+    said = roles.shown(project)
     if invite_only(project):
-        return (f"{project} is invite only: {who} invites people to it, "
+        return (f"{said} is invite only: {who} invites people to it, "
                 "and an administrator joins by accepting one")
-    return f"only {who} or an administrator changes who is on {project}"
+    return f"only {who} or an administrator changes who is on {said}"
 
 
 def on_create(project, account):
@@ -412,7 +416,7 @@ def answer(me, iid, accept):
         # The role it was offered as: what makes them on it.
         if r.get("role"):
             users.give_project_role(p, users.uid_of(me), r["role"])
-    return {"ok": True, "project": p, "joined": bool(accept),
+    return {"ok": True, "project": p, "label": registry.label(p), "joined": bool(accept),
             "owner": bool(accept) and r.get("kind") == "owner"}, 200
 
 
@@ -425,7 +429,9 @@ def mine(me):
     for p, rows in _invites()["projects"].items():
         for r in rows:
             if r.get("uid") == uid:
-                out.append({"id": r["id"], "project": p, "by": _name_of(r.get("by") or ""),
+                # The space's key is the project; a person reads its name,
+                # which the page cannot look up for a space it is not on yet.
+                out.append({"id": r["id"], "project": p, "label": registry.label(p), "by": _name_of(r.get("by") or ""),
                             "at": r.get("at", 0), "kind": r.get("kind") or "join",
                             "role": r.get("role") or ""})
     return out

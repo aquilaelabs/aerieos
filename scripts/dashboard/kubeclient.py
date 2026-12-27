@@ -145,10 +145,44 @@ def facts(client):
                "mem": sum(quantity((m.get("usage") or {}).get("memory")) for m in items)}
     except KubeError:
         pass
+    runs = workloads(client)
     return {"version": str(v.get("gitVersion") or ""), "nodes": len(nodes), "ready": ready,
             "cpu": round(cap["cpu"], 2), "mem": int(cap["mem"]),
             **({"cpu_used": round(use["cpu"], 2), "mem_used": int(use["mem"])} if use else {}),
             "namespaces": [{"name": (x.get("metadata") or {}).get("name", ""),
                             "labels": {k: str(v)[:80] for k, v in ((x.get("metadata") or {}).get("labels") or {}).items()
-                                       if str(k).startswith("aerieos.io/")}}
+                                       if str(k).startswith("aerieos.io/")},
+                            **({"workloads": runs.get((x.get("metadata") or {}).get("name", ""), [])} if runs is not None else {})}
                            for x in ns]}
+
+
+# What runs on a cluster, read across its namespaces at once.
+WORKLOAD_KINDS = (("deployment", "deployments"), ("statefulset", "statefulsets"), ("daemonset", "daemonsets"))
+
+
+def _n(v):
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def workloads(client, per=20):
+    """Each namespace's workloads, {namespace: [{kind, name, ready,
+    desired}]}, at most `per` a namespace; None where the credential may
+    not list them, so the page says nothing rather than none."""
+    out = {}
+    try:
+        for kind, plural in WORKLOAD_KINDS:
+            for w in client.get(f"/apis/apps/v1/{plural}").get("items") or []:
+                meta, spec, st = w.get("metadata") or {}, w.get("spec") or {}, w.get("status") or {}
+                if kind == "daemonset":
+                    ready, want = _n(st.get("numberReady")), _n(st.get("desiredNumberScheduled"))
+                else:
+                    ready, want = _n(st.get("readyReplicas")), _n(spec.get("replicas", 1))
+                rows = out.setdefault(str(meta.get("namespace") or ""), [])
+                if len(rows) < per:
+                    rows.append({"kind": kind, "name": str(meta.get("name") or "")[:80], "ready": ready, "desired": want})
+    except KubeError:
+        return None
+    return out

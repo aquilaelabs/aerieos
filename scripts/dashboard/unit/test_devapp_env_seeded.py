@@ -16,7 +16,8 @@ class Seeded(unittest.TestCase):
         with mock.patch.object(devapp, "instances", lambda _p: ["main"]), \
                 mock.patch.object(devapp, "read_env", lambda _p, _i: stored), \
                 mock.patch.object(devapp, "starter", lambda _p, _i: example), \
-                mock.patch.object(devapp, "missing_env", lambda _p, _i: []):
+                mock.patch.object(devapp, "missing_env", lambda _p, _i: []), \
+                mock.patch.object(devapp, "_read_rec", lambda _p, _i: {}):
             return devactions.act("site", "main", "env-get", {})
 
     def test_an_example_seeds_the_box_and_says_so(self):

@@ -93,6 +93,9 @@ def main(argv):
         print(f"[root-tier] {no}", file=sys.stderr)
         return 2
     sys.path.insert(0, TIER)
+    # The coding agents' packs the tests work with (scripts/aerie's unit
+    # tier names the same): no agent comes with AerieOS.
+    os.environ.setdefault("AERIE_TEST_AGENT_PACKS", os.path.join(os.path.dirname(TIER), "..", "..", "test", "agent-packs"))
     load = unittest.defaultTestLoader
     suite, left = unittest.TestSuite(), []
     for name in modules(names):

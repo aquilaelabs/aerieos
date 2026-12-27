@@ -12,6 +12,7 @@ the users made where they are missing and the ones gone removed; a share
 may be a Mac's Time Machine target.
 """
 import contextlib
+import glob
 import hashlib
 import json
 import os
@@ -136,6 +137,19 @@ def shares_now():
     return out[:64]
 
 
+# Where Samba's VFS modules are on the systems a node runs: Debian's and
+# Ubuntu's by architecture, the RPM families' lib64, and a plain build's.
+VFS_DIRS = ("/usr/lib/*/samba/vfs", "/usr/lib64/samba/vfs", "/usr/lib/samba/vfs")
+
+
+def _vfs_have(want):
+    """The modules of `want` this machine's Samba can load, in that order:
+    Debian and Ubuntu ship them apart from samba (samba-vfs-modules)."""
+    pats = [env_or("AERIE_SAMBA_VFS", "")] if env_or("AERIE_SAMBA_VFS", "") else VFS_DIRS
+    dirs = [d for p in pats for d in glob.glob(p)]
+    return [m for m in want if any(os.path.exists(os.path.join(d, m + ".so")) for d in dirs)]
+
+
 def _nobodys(path):
     """Whether a share's folder belongs to the nobody account."""
     try:
@@ -143,6 +157,16 @@ def _nobodys(path):
         return os.stat(path).st_uid == pwd.getpwnam("nobody").pw_uid
     except (OSError, KeyError):
         return False
+
+
+def _nobody_ids():
+    """The nobody account's user and group ids, which an NFS client is mapped to."""
+    try:
+        import pwd
+        n = pwd.getpwnam("nobody")
+        return n.pw_uid, n.pw_gid
+    except KeyError:
+        return 65534, 65534
 
 
 def _make_folder(path):
@@ -206,12 +230,21 @@ def _samba_hooks(main=None):
             text = f.read()
     except OSError:
         return False
-    missing = [w for w in want if w not in text.split("\n")]
-    if not missing:
+    # Matched by what the line says, however it is indented: the shares
+    # feature's install writes the include flush left, and a second one
+    # written beside it had Samba read every share twice.
+    have = {" ".join(x.split()) for x in text.split("\n")}
+    missing = [w for w in want if " ".join(w.split()) not in have]
+    # A machine that took the second include before keeps one of them.
+    inc = " ".join(want[1].split())
+    lines = text.rstrip("\n").split("\n")
+    seen = [i for i, x in enumerate(lines) if " ".join(x.split()) == inc]
+    if not missing and len(seen) < 2:
         return True
+    if len(seen) > 1:
+        lines = [x for i, x in enumerate(lines) if i not in seen[1:]]
     # The map is [global]'s, right under its head; the include goes last, since
     # what it brings starts sections of its own.
-    lines = text.rstrip("\n").split("\n")
     if want[0] in missing:
         at = next((i for i, x in enumerate(lines) if x.strip().lower() == "[global]"), None)
         if at is None:
@@ -224,6 +257,24 @@ def _samba_hooks(main=None):
         write_atomic(main, "\n".join(lines) + "\n", mode=0o644)
     except OSError:
         return False
+    return True
+
+
+def shares_again():
+    """The share files written again from the shares they serve, where what
+    this agent writes for them differs from what is there (an older agent
+    named a VFS module this machine has not got, and Samba refused the share
+    to every client): served as they were, by today's agent, with nothing
+    for a person to do. True when it wrote."""
+    smb_file, nfs_file = env_or("AERIE_SMB_FILE", SMB_FILE), env_or("AERIE_NFS_FILE", NFS_FILE)
+    smb_was, nfs_was = _read(smb_file), _read(nfs_file)
+    if not smb_was.strip() and not nfs_was.strip():
+        return False
+    smb_text, nfs_text = render(shares_now())
+    if smb_text == smb_was and nfs_text == nfs_was:
+        return False
+    for f, text in ((smb_file, smb_text), (nfs_file, nfs_text)):
+        write_atomic(f, text, mode=0o644)
     return True
 
 
@@ -255,18 +306,49 @@ def render(shares):
                     smb.append("    force user = nobody\n    force group = nogroup\n    create mask = 0664\n    directory mask = 0775\n")
             # A Mac's Time Machine target: fruit says so to the
             # Finder, catia keeps the names it writes; the Mac finds it by
-            # mDNS, which Samba registers itself.
-            smb.append("    vfs objects = catia fruit streams_xattr\n    fruit:metadata = stream\n"
-                       + ("    fruit:time machine = yes\n" if s["smb"].get("tm") else "") + "\n")
+            # mDNS, which Samba registers itself. Only the modules this
+            # machine has are named: Samba refuses to open a share that
+            # names one it cannot load, so every share stood unopenable on
+            # a machine without them (found from a real client).
+            vfs = _vfs_have(("catia", "fruit", "streams_xattr"))
+            mac = "fruit" in vfs and "streams_xattr" in vfs
+            smb.append((f"    vfs objects = {' '.join(vfs)}\n" if vfs else "")
+                       + ("    fruit:metadata = stream\n" if mac else "")
+                       + ("    fruit:time machine = yes\n" if mac and s["smb"].get("tm") else "") + "\n")
         if s["nfs"]["on"]:
             opts = "ro" if s["nfs"]["ro"] else "rw"
+            # A folder made for the share is nobody's, and every client user
+            # works in it as nobody, as each person over SMB does: with root
+            # squashed alone, only a client's root could open it (found from
+            # a real client: mounted, and Permission denied to its user).
+            squash = "root_squash"
+            if _nobodys(s["path"]):
+                squash = f"all_squash,anonuid={_nobody_ids()[0]},anongid={_nobody_ids()[1]}"
             # A path with a space is quoted, as exportfs reads one.
-            nfs.append((f'"{s["path"]}" ' if " " in s["path"] else f"{s['path']} ") + " ".join(f"{c}({opts},sync,no_subtree_check,root_squash)" for c in s["nfs"]["clients"]) + "\n")
+            nfs.append((f'"{s["path"]}" ' if " " in s["path"] else f"{s['path']} ") + " ".join(f"{c}({opts},sync,no_subtree_check,{squash})" for c in s["nfs"]["clients"]) + "\n")
     return "".join(smb), "".join(nfs)
 
 
 class SharesMixin:
     """Agent's share jobs: one of the parts class Agent (agent.py) is made of."""
+
+    def shares_again_once(self):
+        """shares_again once per start of this agent, Samba and NFS told
+        when it wrote; on the machine that serves shares, as its hello says."""
+        if getattr(self, "_shares_again_done", False):
+            return
+        self._shares_again_done = True
+        try:
+            _samba_hooks()
+            if not shares_again():
+                return
+        except OSError as e:
+            log(f"the share files could not be written again: {e}")
+            return
+        for argv in (["smbcontrol", "all", "reload-config"], ["exportfs", "-ra"]):
+            if shutil.which(argv[0]):
+                subprocess.run([shutil.which(argv[0]), *argv[1:]], capture_output=True, check=False, timeout=30)
+        log("the share files are written again as this agent writes them, and served")
 
     def smb_users_want(self, rows):
         """The accounts' SMB passwords as the hello hands them:

@@ -43,6 +43,7 @@ The agent channel and the terminal relay keep their own signatures either
 way.
 """
 import base64
+import calendar
 import contextlib
 import datetime
 import ipaddress
@@ -242,8 +243,8 @@ def _cert_text(kind=OWN):
 
 
 def fingerprint(cert_pem=""):
-    """The certificate's SHA-256 fingerprint, as the phone and the
-    companion pin it (colon-separated hex), or ""."""
+    """The certificate's SHA-256 fingerprint, as the phone pins it
+    (colon-separated hex), or ""."""
     pem = cert_pem or _cert_text()
     if "-----BEGIN CERTIFICATE-----" not in pem:
         return ""
@@ -313,7 +314,7 @@ REACH_TIMEOUT = 2.0
 
 def node_reach(url):
     """(address, pin): what an enrollment names the controller as for a
-    node on the LAN or behind WireGuard, where `url` is the address the
+    node on the LAN, where `url` is the address the
     node is to dial. This controller asks that address for a handshake
     itself, now: answered under its own key, the enrollment names https at
     the same host and port with the key's pin (key_pin), whatever scheme
@@ -346,6 +347,19 @@ def node_reach(url):
     return url, ""
 
 
+def _ends(c):
+    """When a certificate ends, as a unix time, on any cryptography the
+    image carries: not_valid_after_utc is 42's and later; the image's
+    Ubuntu python3-cryptography (41) has only the naive not_valid_after,
+    which is UTC. Read through the first alone, every read of a certificate's
+    end failed there, so the install's own certificate was made again at
+    every start and Apply, and none was ever seen as due."""
+    t = getattr(c, "not_valid_after_utc", None)
+    if t is not None:
+        return int(t.timestamp())
+    return calendar.timegm(c.not_valid_after.timetuple())
+
+
 def _cert_facts(pem):
     from cryptography import x509                           # noqa: PLC0415
     first = pem.split("-----END CERTIFICATE-----")[0] + "-----END CERTIFICATE-----\n"
@@ -355,7 +369,7 @@ def _cert_facts(pem):
         names = list(alt.get_values_for_type(x509.DNSName)) + [str(a) for a in alt.get_values_for_type(x509.IPAddress)]
     except x509.ExtensionNotFound:
         names = []
-    return {"expires": int(c.not_valid_after_utc.timestamp()), "names": names,
+    return {"expires": _ends(c), "names": names,
             "issuer": ", ".join(a.value for a in c.issuer), "self": c.issuer == c.subject}
 
 
@@ -489,7 +503,7 @@ def _key_sealed():
 
 def certificate_pem():
     """The certificate a browser meets, alone, for Download: what a phone
-    or the companion pins. The name's in the acme mode once it is kept,
+    pins. The name's in the acme mode once it is kept,
     else the install's own."""
     return _cert_text(_shown(_mode))
 

@@ -33,7 +33,8 @@ rule and vulnerability caches stay on the node between runs.
    containers only holds no space and is not offered.
 2. **Schedule.** One timetable runs every node's scanners: daily, weekly
    (Sundays at 4:00, the default) or monthly at 4:00, or a cron line of your
-   own under Custom. **Turn on** starts it; **Run now on every node** runs
+   own under Custom, picked and kept with **Save** (**Revert** puts it
+   back). **Turn on** starts it; **Run now on every node** runs
    it once, and each node's section has **Run now** for that node alone. A
    run is one job per node, one at a time there; one missed while the
    controller was down runs once when it is back, said as late.

@@ -84,5 +84,22 @@ class Override(unittest.TestCase):
         self.assertNotEqual(a[a.index("--project-name") + 1], b[b.index("--project-name") + 1])
 
 
+
+class PresentDirs(unittest.TestCase):
+    # A bind folder already there is sent with the missing ones, so the
+    # agent on the controller's own machine can give one an earlier build
+    # made for its own account to the account the app runs as; a file or a
+    # socket bound is never sent as a folder to make.
+    def test_the_folders_already_there_and_nothing_else(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "config"))
+        Path(d, "app.conf").write_text("x")
+        cfg = {"services": {"app": {"volumes": [
+            {"type": "bind", "source": os.path.join(d, "config"), "target": "/config"},
+            f"{d}/app.conf:/etc/app.conf", f"{d}/missing:/data", "named:/var/lib/x"]}}}
+        self.assertEqual(devapp.present_dirs("p", cfg), [os.path.realpath(os.path.join(d, "config"))])
+        self.assertEqual(devapp.present_dirs("p", None), [])
+
 if __name__ == "__main__":
     unittest.main()

@@ -398,7 +398,7 @@ class Repository(unittest.TestCase):
         git("commit", "-q", "-am", "gone", cwd=self.repo)
         self.assertIn("has no bbtool.json", toolpacks.fetch(self.url)["error"])
         self.assertIn("a pack is a git repository's address", toolpacks.fetch("ftp://x/y")["error"])
-        self.assertTrue(toolpacks.URL.fullmatch("http://192.168.1.16:3000/lab/hexkit.git"), "a LAN git host over http")
+        self.assertTrue(toolpacks.URL.fullmatch("http://192.168.1.77:3000/lab/hexkit.git"), "a LAN git host over http")
 
     def test_remove(self):
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
@@ -408,18 +408,18 @@ class Repository(unittest.TestCase):
 
     def test_a_recipe_removed_while_a_node_holds_it_leaves_the_copy_and_installs_nowhere(self):
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
-        self.assertEqual(toolpacks.where_said("hexkit", ["bb-dev-sandbox"]), {"installed": ["bb-dev-sandbox"]})
-        self.assertEqual(toolpacks.remove("hexkit", ["bb-dev-sandbox"]), {"ok": True, "kept_on": ["bb-dev-sandbox"]})
+        self.assertEqual(toolpacks.where_said("hexkit", ["devbox"]), {"installed": ["devbox"]})
+        self.assertEqual(toolpacks.remove("hexkit", ["devbox"]), {"ok": True, "kept_on": ["devbox"]})
         self.assertTrue(toolpacks.removed("hexkit"))
         row = toolpacks.recipes()[0]
         self.assertEqual((row["name"], row["pack"]["removed"]), ("hexkit", True), "its row stays, with what Uninstall needs")
         # While a node holds it the record stays; once none does, it goes for good.
-        self.assertEqual(toolpacks.purge(lambda name: ["bb-dev-sandbox"]), [])
+        self.assertEqual(toolpacks.purge(lambda name: ["devbox"]), [])
         self.assertEqual(toolpacks.purge(lambda name: []), ["hexkit"])
         self.assertEqual(toolpacks.recipes(), [])
         # Added again while a copy is still out, it is a pack like any other.
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
-        toolpacks.remove("hexkit", ["bb-dev-sandbox"])
+        toolpacks.remove("hexkit", ["devbox"])
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
         self.assertFalse(toolpacks.removed("hexkit"))
 
@@ -563,6 +563,35 @@ class MadeHere(unittest.TestCase):
         self.assertIn("not a pack made here", toolpacks.source("hexkit")["error"])
         self.assertEqual(os.listdir(os.path.join(self.tmp.name, "toolpacks", "staging")), [],
                          "nothing refused is left staged")
+
+
+class DumbHttp(unittest.TestCase):
+    """A host that serves a repository as plain files (git's dumb HTTP)
+    cannot answer a shallow fetch: it is fetched again whole, and anything
+    else that fails is said as git said it."""
+
+    def test_a_shallow_fetch_refused_is_made_again_whole(self):
+        calls = []
+
+        def git(args, cwd=None, timeout=0):
+            calls.append(list(args))
+            if "--depth" in args:
+                return subprocess.CompletedProcess(args, 128, "", "fatal: dumb http transport does not support shallow capabilities")
+            return subprocess.CompletedProcess(args, 0, "", "")
+        with mock.patch.object(toolpacks, "_git", git):
+            r = toolpacks._shallow_or_whole(["-C", "/t", "fetch", "-q", "--depth", "1", "https://h/x.git", "abc"])
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(calls[1], ["-C", "/t", "fetch", "-q", "https://h/x.git", "abc"])
+
+    def test_another_failure_is_not_tried_again(self):
+        calls = []
+
+        def git(args, cwd=None, timeout=0):
+            calls.append(list(args))
+            return subprocess.CompletedProcess(args, 128, "", "fatal: repository not found")
+        with mock.patch.object(toolpacks, "_git", git):
+            r = toolpacks._shallow_or_whole(["-C", "/t", "fetch", "-q", "--depth", "1", "https://h/x.git", "abc"])
+        self.assertEqual((r.returncode, len(calls)), (128, 1))
 
 
 if __name__ == "__main__":

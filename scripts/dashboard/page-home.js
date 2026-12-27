@@ -117,7 +117,7 @@ function homeHref(key){
           // The updates due are toolchains, images, nginx and agents on every
           // node, which no one node's page holds: they are listed
           // on Home's own Attention card, so the tile brings that into view.
-          updates: "#/home", backups: "#/machines/storage", clusters: "#/machines/clusters",
+          updates: "#/home", backups: "#/machines/storage", clusters: "#/containers/clusters",
           ci: c ? `#/spaces/${encodeURIComponent(c.project)}/git` : "#/spaces", sessions: "#"}[key] || "#";
 }
 function homeTilesHtml(tiles){
@@ -162,7 +162,7 @@ function homeGlanceHtml(){
     `${group ? `<div class="hgroup">${esc(group)} <span class="dim">${list.length}</span></div>` : ""}<div class="hglance">${list.map(card).join("")}</div>`).join("");
 }
 
-// Getting started: what is left of first run's four once Finish is
+// Getting started: what is left of first run's steps once Finish is
 // pressed, each with its own way there, until all are done or it is put
 // away; read from setupSteps, the setup page's own reading, so the two
 // never disagree. Put away is this browser's, which is all it needs.
@@ -178,16 +178,15 @@ function homeStartReadsNodes(){
 // node counted. First run waits for the first node to dial in, so its
 // reading takes a node live right now; here first run is over, and a
 // node that has dialed in before is still the first node while its agent
-// is not heard from lately (the machine off for the night, the LAN out),
-// and Claude Code on it is still installed. Read live, the card came back
-// at 2 of 4 whenever the nodes went quiet.
+// is not heard from lately (the machine off for the night, the LAN out).
+// Read live, the card came back a step short whenever the nodes went quiet.
 function homeStartSteps(){
   const s = setupSteps();
   if (s.node) return s;
   const own = setupOwn();
   const known = (nodesList || []).find(n => n.kind === "agent" && n.state !== "retired" && !n.config?.host_only
                                            && (n.agent?.last_seen || n.reported?.at) && (!own || n === own)) || null;
-  return known ? {...s, node: known, agent: setupAgentOn(known)} : s;
+  return known ? {...s, node: known} : s;
 }
 function homeStartHtml(){
   // First run's continuation, so the owner's and an administrator's: a
@@ -195,13 +194,10 @@ function homeStartHtml(){
   if (homeStartHidden || setupNeeded() || !state?.admin) return "";
   const s = homeStartSteps(), canNodes = railAllows("nodes");
   // What the card cannot read yet it does not claim: the nodes list comes
-  // once, with the Claude step's state.
+  // once, with the node step's state.
   if (canNodes && nodesList === null) return "";
   const steps = [
     canNodes ? ["Your first node", !!s.node, `<button type="button" data-hstart="node">Nodes page</button>`] : null,
-    ["Your name and email", s.git, `<button type="button" data-hstart="git">Profile</button>`],
-    canNodes ? ["A coding agent on your node", !!s.agent, `<button type="button" data-hstart="agent"${s.node ? "" : " disabled"}>Library</button>`] : null,
-    ["A first space", s.project, `<button type="button" data-hstart="project">New space</button>`],
     // What a move from an old system leaves for after it lands.
     state?.held?.held ? ["Start this machine: nothing runs until then", false, `<button type="button" data-hstart="machine">This controller</button>`] : null,
     ownMachine() && oldAppsFrom(ownMachine()) && (ownMachine().reported?.adopted?.mounts || []).length
@@ -275,7 +271,6 @@ function renderHomeInto(i){
     const k = b.dataset.hstart, s = setupSteps();
     if (k === "node") railGo("machines");
     else if (k === "git") openProfileTab();
-    else if (k === "agent" && s.node) openNodeClaude(s.node.id);
     else if (k === "project") openNewProject();
     else if (k === "machine") openMachineTab();
     else if (k === "ownnode") openDockerOn(ownMachine()?.id || "");
@@ -284,7 +279,7 @@ function renderHomeInto(i){
     else if (k === "hide"){ homeStartHidden = true; try{ localStorage.setItem("bb.gsHidden", "1"); }catch(e){ /* private */ }
       leaveBox(b.closest(".hstart")?.closest(".field"), () => drawPanes()); }
   });
-  // The Claude step's state is the nodes list's, read on open and again
+  // The node step's state is the nodes list's, read on open and again
   // when the nodes move (index.html's watch).
   if (homeStartReadsNodes() && (nodesList === null || nodesStale)) nodesKnown().then(() => drawPanes());
   wireNeeds(root);

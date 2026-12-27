@@ -157,7 +157,7 @@ class Gate(unittest.TestCase):
         self.assertIn("notes.md", ups[0]["path"])
         # A week: a release's last job can wait on its approval past a day,
         # and a re-run of it needs what was handed on.
-        self.assertEqual(ups[0]["retention-days"], 7)
+        self.assertEqual(ups[0]["retention-days"], 3)
         downs = [s["with"] for s in last["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@")]
         self.assertIn({"name": "aerieos-os", "path": "out"}, downs)
         self.assertIn({"pattern": "release-*", "path": "rel", "merge-multiple": True}, downs)
@@ -211,7 +211,7 @@ class Gate(unittest.TestCase):
         self.assertIn("python3 tools/sign-agent.py --check ||", text, "a tag whose agent is not signed fails")
         self.assertIn("exit 1", text)
         up = next(s["with"] for s in sig["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
-        self.assertEqual((up["name"], up["path"], up["retention-days"]), ("agent-signature", "scripts/agent/agent.sig", 7))
+        self.assertEqual((up["name"], up["path"], up["retention-days"]), ("agent-signature", "scripts/agent/agent.sig", 3))
         # What packs the agent takes that signature and checks it, on a tag alone.
         jobs = load("build-image.yml")["jobs"]
         for name in ("build", "bundle"):
@@ -457,13 +457,13 @@ class Gate(unittest.TestCase):
         self.assertIn("is not the ISO as the OS image's build made it", run(env).stdout)
 
     def test_what_a_job_that_holds_a_secret_installs_is_held_to_a_hash_and_a_rehearsal_holds_none(self):
-        # The companion's Windows job holds the code-signing certificate and attests the two .exe.
+        # The Windows job holds the code-signing certificate and attests the .exe.
         build = load("companion-app.yml")["jobs"]["build"]
         text = runs(build)
         self.assertIn("--require-hashes --only-binary :all:", text)
-        self.assertIn("-r tools/companion-requirements.txt", text)
+        self.assertIn("-r tools/usb-maker-requirements.txt", text)
         self.assertNotRegex(text, r"pip install[^\n]*\bpyinstaller\b")
-        with open(os.path.join(WF, "..", "..", "tools", "companion-requirements.txt"), encoding="utf-8") as f:
+        with open(os.path.join(WF, "..", "..", "tools", "usb-maker-requirements.txt"), encoding="utf-8") as f:
             lines = [ln.rstrip() for ln in f if ln.strip() and not ln.startswith("#")]
         names = [ln.split("==")[0] for ln in lines if not ln.startswith(" ")]
         self.assertIn("pyinstaller", names)
@@ -650,7 +650,7 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
         self.assertNotIn('"$img:$ver"', step["run"])
 
     def test_every_file_a_release_builds_is_attested_by_the_job_named_for_it(self):
-        # The two .exe, the .pyz and the .vsix had none; the seal takes
+        # The .exe had none; the seal takes
         # each file from the workflow tools/release-sign.py names for it.
         import importlib.util
         spec = importlib.util.spec_from_file_location("release_sign_for_gate", os.path.join(WF, "..", "..", "tools", "release-sign.py"))
@@ -680,7 +680,7 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
                     out[job] = (s["with"]["subject-path"].split(), s.get("if"))
             return out
         got = {name: attests(name) for name in tool.WORKFLOWS}
-        self.assertEqual(sorted(got["companion-app.yml"]), ["build", "portable"])
+        self.assertEqual(sorted(got["companion-app.yml"]), ["build"])
         self.assertEqual(sorted(got["build-image.yml"]), ["bundle", "release"])
         for job, (_paths, cond) in got["companion-app.yml"].items():
             self.assertEqual(cond, "env.TAG != ''", f"{job}: for a release alone, never a rehearsal's files")
@@ -766,7 +766,11 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
         wf = load("companion-app.yml")
         self.assertEqual(wf["on"]["workflow_call"]["inputs"]["hand-on"], {"type": "boolean", "default": False})
         names = []
-        for job in wf["jobs"].values():
+        for name, job in wf["jobs"].items():
+            if name == "portable":
+                # It says the version alone, and builds and hands on nothing.
+                self.assertNotIn("upload-artifact", str(job["steps"]))
+                continue
             attach = [s for s in job["steps"] if "release-attach.sh" in str(s.get("run") or "")]
             hand = [s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
             self.assertEqual([s["if"] for s in attach], ["env.TAG != '' && !inputs.hand-on"])
@@ -774,7 +778,7 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
             names.append(hand[0]["with"]["name"])
             self.assertEqual(hand[0]["with"]["retention-days"], 7)
             self.assertIn(".sha256", hand[0]["with"]["path"])
-        self.assertEqual(sorted(names), ["release-apps-portable", "release-apps-windows"])
+        self.assertEqual(sorted(names), ["release-apps-windows"])
         # The Windows job is handed its version by the Linux one: aerie
         # version does not load on Windows, and a rehearsal's .exe failed there.
         self.assertEqual(wf["jobs"]["build"]["needs"], "portable")
@@ -1014,17 +1018,20 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
                     if str(s.get("uses", "")).startswith("actions/upload-artifact@") and s["with"]["name"] == name:
                         return str(s["with"]["retention-days"])
             self.fail(f"{wf} uploads no {name}")
-        self.assertEqual(kept("build-image.yml", "agent-signature"), "7")
-        self.assertEqual(kept("build-image.yml", "release-bundle"), "7")
+        # Three days each: at seven, a month of dev releases held some thirty
+        # gigabytes of OS images at once, and the three are kept alike or a
+        # job run again finds one and not another.
+        self.assertEqual(kept("build-image.yml", "agent-signature"), "3")
+        self.assertEqual(kept("build-image.yml", "release-bundle"), "3")
         # A tag's run alone: a branch's push and the weekly rebuild keep theirs a day.
-        self.assertEqual(kept("os-image.yml", "aerieos-os"), "${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}")
+        self.assertEqual(kept("os-image.yml", "aerieos-os"), "${{ startsWith(github.ref, 'refs/tags/v') && 3 || 1 }}")
         for wf in ("build-image.yml", "os-image.yml"):
             with open(os.path.join(WF, wf), encoding="utf-8") as f:
                 lines = f.read().splitlines()
             for i, ln in enumerate(lines):
-                if ln.strip() == "retention-days: 7":
+                if ln.strip() == "retention-days: 3":
                     said = " ".join(x.strip() for x in lines[max(0, i - 12):i] if x.strip().startswith("#"))
-                    self.assertNotIn("A day, the shortest there is", said, f"{wf}:{i + 1} says a day beside seven")
+                    self.assertNotIn("A day, the shortest there is", said, f"{wf}:{i + 1} says a day beside three")
 
 
 if __name__ == "__main__":

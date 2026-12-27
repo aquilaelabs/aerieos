@@ -28,7 +28,7 @@ tab, Report a vulnerability.
 | **Root on the controller** | everything the controller can read, the install key included | nothing is kept from root on the running controller; this is the host's own trust (`docker exec`, the machine's console) |
 | **A copy of a disk** (a backup, a stolen drive, a copy of `/config`) | nothing | the sealed stores open without the install key (kept outside `/config`), the node's sealed sign-ins open without the controller, the signing keys and git tokens are ciphertext |
 | **Someone on the LAN** | nothing | changing what the agent channel carries, or opening a terminal, a file request or a VM's screen on a node: each is signed with that node's own key, and a request to a node's relay is taken once. Reading what the relay carries (a shell's keys and output, a file, a VM's screen): it crosses in TLS to a certificate the node made for itself and reported over its channel, the only one the controller takes there; a node that could not make one (it has neither Python's cryptography library nor `openssl`) has no terminal, file or screen opened on it, and its page says so. The page's own traffic is theirs to read where the dashboard is served over http (step 2 below), and so is the channel of a node whose row says it is over plain http ([a node's channel](#a-nodes-channel-to-its-controller)) |
-| **The page's own code** | drawing what the controller answers and asking it to act | holding a key: the page never holds a key (a key of a person's own is a passkey's or a companion's), keeps no secret in local or session storage, and under the CSP of step 4 runs no script it did not ship |
+| **The page's own code** | drawing what the controller answers and asking it to act | holding a key: the page never holds a key (a key of a person's own is a passkey's), keeps no secret in local or session storage, and under the CSP of step 4 runs no script it did not ship |
 
 ## What each store protects, and what it does not
 
@@ -76,8 +76,7 @@ seals those under derive from it.
   sealed again, nothing on the nodes moves).
 - Does not protect against: the owner, who holds the install key the
   account's key is sealed under. What closes this is a key of the person's
-  own, held by a passkey or the companion, which the controller cannot
-  open.
+  own, held by a passkey, which the controller cannot open.
 
 **A person's key store** (`account-secrets.json`: their git tokens, each
 sealed under their account's key; the space's `gitcreds/NAME` names
@@ -181,8 +180,7 @@ the Profile moves the store under a key the controller never holds: a
 passkey's PRF secret (the authenticator derives it and the page only relays
 it to the controller, over https and under the page's policy, for the one
 request that unlocks), or a key the person keeps (64 hex characters shown
-once; the Windows companion or a password manager holds it, and a device
-signed in as them may unlock with it through the device door). The
+once; a password manager holds it). The
 controller keeps the X25519 public half of what the person holds and the
 account key sealed to it; the account key is in its memory only while the
 person has unlocked, and `Lock`, a restart or the window's end forgets it.
@@ -299,8 +297,8 @@ the request is read. And a session carries no account's id and no role of
 a person's: what the controller keeps by a caller's id (a layout, a key
 store, a sign-in) it keeps nothing of for a session, and the routes that
 do act for the person a session works for (their memories and
-conversations on the space, their git token for a push, the phone lent to
-them) ask for that person by name. What a session may ask of the
+conversations on the space, their git token for a push) ask for that
+person by name. What a session may ask of the
 permissions at all is a list of four (read its space, work in it, write
 to it, and the relayed verbs), each still held to the account behind it,
 and what a space's Agents may dials hand a session (a release, signing, its
@@ -308,6 +306,16 @@ container, its VMs, a pack, its git host) is held there too: the dial says
 what a session does on its own, the account's roles what it may do at all.
 A token minted for an account that has since been removed is no token, and
 a verb a person relays through the controller runs as that person.
+
+**Where a session's token is on its node.** In the session's own
+environment and in its account's own folder, and on no command line: a
+command line is what `ps` shows and what sudo writes to the machine's
+log. The agent leaves a terminal's token in a file only root reads, which
+`bb-session tty` reads once and removes, and bb-tty is handed it in its
+environment. A node's log read from its row, and a job's log on the Jobs
+page, say that a token was there and do not show one: a journal written
+by an earlier release holds the tokens of the terminals opened then, each
+dead once its account's last session on that space has ended.
 
 **A request from another site.** A change, and a read of `/api/`, sent with
 the browser's cookie is taken from the dashboard's own page alone
@@ -329,8 +337,8 @@ serving plain http to whoever speaks that (`scripts/dashboard/tls.py`).
 What a node pins is the key and not the certificate: the sha256 of the
 key's public half, the form `curl --pinnedpubkey` takes. The Enroll script
 and the Nodes page's token-only commands name the controller as https at
-the address given and carry that pin, for a node on the LAN or behind
-WireGuard: the provisioner makes every fetch from the controller under it,
+the address given and carry that pin, for a node on the LAN: the
+provisioner makes every fetch from the controller under it,
 so the enroll token and the first agent go to nobody else, and the agent
 pins it as it enrolls (`--pin`) and refuses any other key before it sends
 anything. The controller checks first that its own port answers a
@@ -440,14 +448,13 @@ never a node that quietly pinned nothing.
 
 **Nor the first agent, nor one a provisioner fetches later.** Every way of
 enrolling carries the key: the Enroll script, the token-only commands the
-Nodes page shows, a Mac's provisioner and the controller's own node on a
-bare-metal install. With it they carry the digest of the agent the
+Nodes page shows and the controller's own node on a bare-metal install. With it they carry the digest of the agent the
 controller shipped when the script or the command was made and, where its
 build has one, the release's signature over that digest. The provisioner
 holds the agent it fetches to the digest it was handed, where it had only
 the digest the same answer named, and checks the signature under the key
-before any of the agent runs (Python's cryptography library, OpenSSL 3, or
-Swift's CryptoKit on a Mac); another agent, a signature that is not the
+before any of the agent runs (Python's cryptography library or OpenSSL 3);
+another agent, a signature that is not the
 key's and one the machine cannot check are each refused with the reason,
 and so is an answer with no digest at all. A build with no signature
 enrolls on the digest alone and says so, with the key pinned for what
@@ -553,8 +560,8 @@ says from where) or open
 ([Declared downloads](tool-packs.md#declared-downloads)).
 
 **A door's program comes from a source the machine's package manager
-verifies.** A node enrolled with a door in for SSH has cloudflared or
-Tailscale installed by root. It comes from its vendor's own package
+verifies.** A node enrolled with a door in for SSH has cloudflared
+installed by root. It comes from its vendor's own package
 repository, held to the vendor's signing key the provisioner itself
 carries (`door_key` in `nodes/provision-linux.sh`, which a release signs
 with root's other tools) and never to a key fetched while installing, or

@@ -98,7 +98,8 @@ await section("an agent's page", async () => {
   await page.click(`${CL} [data-instopen]`);
   await page.waitForSelector('.doc .thingtab [data-signin][data-siagent="claude"]', { timeout: 10000 });
   const pg = await page.evaluate(() => ({ facts: /Claude Code, the program a Claude session runs/.test(document.querySelector('.doc .thingtab').textContent)
-      && /Comes with this AerieOS/.test(document.querySelector('.doc .thingtab').textContent),
+      // No coding agent comes with AerieOS: it says the catalog it was kept from.
+      && /From https:\/\/github\.com\/aquilaelabs\/aerieos-catalog/.test(document.querySelector('.doc .thingtab').textContent),
     hash: location.hash, want: '#/machines/installed/' + encodeURIComponent(instNode) + '/' + encodeURIComponent('agent:claude'),
     back: document.querySelector('.pane .bar .backhead [data-shellback]')?.textContent.trim() || '',
     name: document.querySelector('.pane .bar .backhead .backof')?.textContent.trim() || '',

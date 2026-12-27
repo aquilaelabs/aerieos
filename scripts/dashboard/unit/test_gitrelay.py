@@ -67,8 +67,12 @@ class WorkflowFiles(unittest.TestCase):
         g("add", "-A"); g("commit", "-qm", "ci")
         ci = g("rev-parse", "HEAD")
         d = os.path.join(r, ".git")
-        refs = {"refs/remotes/origin/feature": base}
-        self.assertEqual(gitrelay._workflow_files(d, "origin", ["origin"], "refs/heads/feature", "feature",
-                                                  {**refs, "refs/heads/feature": code}), [])
-        self.assertEqual(gitrelay._workflow_files(d, "origin", ["origin"], "refs/heads/feature", "feature",
-                                                  {**refs, "refs/heads/feature": ci}), [".github/workflows/ci.yml"])
+        # Over the ranges the relay made (base, what is sent): test_gitrelay_push_reads.py
+        # holds how those are made, from the remote's own word.
+        self.assertEqual(gitrelay._workflow_files(d, [(base, code)]), [])
+        self.assertEqual(gitrelay._workflow_files(d, [(base, ci)]), [".github/workflows/ci.yml"])
+        self.assertEqual(gitrelay._workflow_files(d, [(base, code), (code, ci)]), [".github/workflows/ci.yml"])
+        self.assertEqual(gitrelay._workflow_files(d, []), [])
+        # A range git cannot list refuses the push: counted as no workflow file, it let it through.
+        with self.assertRaises(gitrelay.Refused):
+            gitrelay._workflow_files(d, [(base, "0" * 40)])

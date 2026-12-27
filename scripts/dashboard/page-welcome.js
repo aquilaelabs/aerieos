@@ -102,13 +102,11 @@ const AB_CREDITS = [
     ["cloud-init", "a cloud image's first boot", "Apache-2.0 or GPL-3.0", "https://cloud-init.io/"],
     ["nftables", "the session, hosting and VM firewalls", "GPL-2.0", "https://netfilter.org/projects/nftables/"],
     ["nginx", "a node's hostnames and certificates", "BSD-2-Clause", "https://nginx.org/"],
-    ["Tailscale", "the SSH door, where a node uses it", "BSD-3-Clause", "https://tailscale.com/"],
     ["LiteLLM", "the model router a node runs for any model", "MIT", "https://github.com/BerriAI/litellm"],
     ["Ollama", "local models beside the router, where you turn it on", "MIT", "https://ollama.com/"],
     ["OpenCode", "a session on any model through the router", "MIT", "https://opencode.ai/"],
     ["Matt Pocock's Skills for Real Engineers", "the agent skills a space switches on, where the node has his pack from the Library", "MIT", "https://github.com/mattpocock/skills"],
     ["Semgrep, Trivy and mobsfscan", "the static analysis scanners a node runs over its spaces", "LGPL-2.1, Apache-2.0, LGPL-3.0", "https://semgrep.dev/"],
-    ["WireGuard", "a node's tunnel to the controller, where it enrolls through one", "GPL-2.0", "https://www.wireguard.com/"],
   ]],
   ["In AerieOS and the bare-metal install", [
     ["Debian", "the image's base, pinned to one dated snapshot", "various, free", "https://www.debian.org/"],
@@ -243,13 +241,21 @@ function openAbout(which){
   abShow(which || abPage);
   $("aboutModal").hidden = false;
 }
+// The build an account is told it was updated to, by the revision the
+// server keeps for it (hex alone): a build that says none, or says
+// "unstamped" (one installed from an archive of the tree), notes nothing,
+// where it posted a word the server refused on every load.
+function welcomeRev(){
+  const rev = state?.image?.rev || "";
+  return /^[0-9a-f]{1,40}$/.test(rev) ? rev : "";
+}
 function closeAbout(){
   $("aboutModal").hidden = true;
   // The page behind it toured now, when Show the tours again was pressed
   // here: no tour stands over a dialog, so none was started under it.
   tourSoon(tabOf(panes[0])?.kind);
   // Read once: closing the panel is the acknowledgement, for both pages.
-  const w = state?.welcome, rev = state?.image?.rev || "";
+  const w = state?.welcome, rev = welcomeRev();
   if (!state?.me || !w) return;
   const patch = {};
   if (!w.seen) patch.welcome_seen = true;
@@ -290,7 +296,7 @@ function welcomeOnce(){
   // the poll after Finish.
   if (welcomed || !state?.me || !state.welcome || setupNeeded()) return;
   welcomed = true;
-  const w = state.welcome, rev = state.image?.rev || "";
+  const w = state.welcome, rev = welcomeRev();
   // An administrator has Home's Getting started for this, and a
   // guide over it would be two at once; a person invited later has none.
   // Closing the guide notes the build with it.
@@ -331,7 +337,7 @@ function updatedHide(){
   const band = $("updatedBand");
   if (!band || band.hidden) return;
   band.hidden = true;
-  const w = state?.welcome, rev = state?.image?.rev || "";
+  const w = state?.welcome, rev = welcomeRev();
   if (!state?.me || !w || !rev || w.image_seen === rev) return;
   w.image_seen = rev;
   postJSON("/api/users", {action: "prefs", prefs: {image_seen: rev}}).catch(() => {});

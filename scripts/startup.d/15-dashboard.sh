@@ -90,6 +90,17 @@ for v in ${AERIE_SHIELDED:-}; do unset_args+=(-u "$v"); done
 #
 # -u so a warning is in the file at the moment it happens rather than when a
 # 8kB buffer fills, which for a mostly-idle server can be hours.
+#
+# The pid the last server left goes first where it names no server now (the
+# start after an update: the number is the old container's). A server says
+# its own only once it is loaded, which on a host still busy with a new
+# image took over half a minute: until then the supervisor read the old
+# number, judged the dashboard dead and started a second, which waited on
+# the first's lock and gave up in the log. With no pid left, the supervisor
+# finds a starting server by its command line (lib/supervise.sh).
+# shellcheck source=../lib/supervise.sh
+. /opt/aerieos/scripts/lib/supervise.sh
+listening "$PORT" || dashboard_pid_forget
 listening "$PORT" || \
 nohup env "${unset_args[@]}" DASHBOARD_PORT="$PORT" \
         python3 -u "$DASH/server.py" 2>&1 \

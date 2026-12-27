@@ -10,7 +10,8 @@ A shipped toolchain's row in `config/toolchains.json` names its file here
 (`icon`), `tools/packs-export.py --write` copies it beside the pack's
 manifest under `packs/official`, and `--check` holds the two to each other.
 The controller serves a shipped row's icon from this folder. A coding
-agent's pack keeps its own icon in its folder under `packs/agents`.
+agent's pack keeps its own icon in its own folder: in the catalog, and in
+the tests' copy under `test/agent-packs`.
 
 What each maker asks to be shown is a line of the pack's `terms`, which its
 page in the Library draws.
@@ -46,9 +47,9 @@ Used by `zig`.
   is archived (read-only) and still the official source.
 - Changed here: nothing.
 
-## packs/agents/open/icon.svg
+## test/agent-packs/open/icon.svg
 
-Used by the coding agent `open` (OpenCode).
+Used by the tests' copy of the coding agent `open` (OpenCode).
 
 - Source: https://opencode.ai/brand/files/opencode-logo-light-square.svg
 - Terms: https://opencode.ai/brand

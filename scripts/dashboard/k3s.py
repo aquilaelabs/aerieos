@@ -17,7 +17,7 @@ written as a manifest k3s applies as it starts, a Secret in kube-system and
 a ClusterRoleBinding giving the token's group cluster-admin. The cluster's
 certificate authority is public, read once from the container when the
 cluster is added (its exec job forgotten as it answers). Add k3s on NODE,
-on the Clusters page, is then clusters.add with a kubeconfig made from the
+on the Kubernetes page, is then clusters.add with a kubeconfig made from the
 two, so a cluster from k3s is kept, tested and forgotten like any other.
 
   STATE/k3s.json   {nid: {"deployed": t, "token_id": "abc123",
@@ -123,7 +123,7 @@ def record(nid):
 
 
 def node_of_cluster(cid):
-    """The node whose k3s is that cluster on the Clusters page, or ""."""
+    """The node whose k3s is that cluster on the Kubernetes page, or ""."""
     return next((nid for nid, r in _load().items() if cid and isinstance(r, dict) and r.get("cluster") == cid), "")
 
 
@@ -298,7 +298,7 @@ def add_cluster(nid, name, by=""):
     if not rec.get("deployed"):
         return {"error": "k3s is not installed on this node"}
     if rec.get("cluster") and clusters and clusters.listing_one(rec["cluster"]):
-        return {"error": "this node's k3s is already on the Clusters page"}
+        return {"error": "this node's k3s is already on the Kubernetes page"}
     r = run_wait("k3s:page", nid, ["docker", "exec", container_name(nid), "cat", CA_PATH], timeout=30,
                  forget=True, title="k3s: its certificate authority", docker=True)
     ca = str(r.get("out") or "")
@@ -316,7 +316,7 @@ def add_cluster(nid, name, by=""):
 
 # ---- the Library's service (services.py) ----------------------------------------
 
-REMOVES = "The cluster and everything deployed to it go with it, and it leaves the Clusters page."
+REMOVES = "The cluster and everything deployed to it go with it, and it leaves the Kubernetes page."
 
 
 def pack():
@@ -324,7 +324,7 @@ def pack():
     return services.entry({"name": PACK, "label": "k3s", "tier": "official", "platforms": ["linux/amd64", "linux/arm64"], "terms": [],
                            "maker": "SUSE", "credits": [{"name": "k3s", "maker": "SUSE"}], "framework": "2.1",
                            "about": "A one-node Kubernetes cluster on this node for your spaces to deploy to. Once it is up, "
-                                    "the Clusters page under Machines adds it with one press. Where this node runs "
+                                    "the Kubernetes page under Containers adds it with one press. Where this node runs "
                                     "AerieOS's nginx, the cluster's own Traefik is left off so nginx stays the front door.",
                            "service": {"kind": "k3s"}, "config": []})
 
@@ -349,6 +349,6 @@ def service_update(nid, by=""):
 
 
 def service_row(nid):
-    """Whether this node's k3s is on the Clusters page yet, for its card."""
+    """Whether this node's k3s is on the Kubernetes page yet, for its card."""
     rec = record(nid)
     return {"cluster": rec.get("cluster", "") if rec.get("cluster") and clusters and clusters.listing_one(rec["cluster"]) else ""}

@@ -283,7 +283,7 @@ function nbRmStepRow(nb, r, idx, live){
   // carries nothing that changes the list or sends from it.
   const ro = projWriteWhy(nb.memProj);
   const send = nb.roadmapOrdering || ro ? "" : `<button class="eye go${on ? " sel" : ""}" type="button"${can ? "" : ` aria-disabled="true"`}
-      title="${esc(why)}" aria-label="send to ${esc(sendAgent(nb.memProj).name)}"
+      title="${esc(why)}" aria-label="send to ${esc(sendName(nb.memProj))}"
       aria-pressed="${on ? "true" : "false"}">${SPARK}</button>`;
   // In reorder mode a step can be dragged onto another item's row:
   // the same move as Move to, by hand.
@@ -1001,7 +1001,7 @@ function nbRmOpenSplit($, nb, row, id){
   drawHTML(box, formBox({fields: [
     `<div class="fcell fwide"><span class="lbl">Split R${id}: the ticked steps move to a new item, whole</span>
       <div class="splitsteps">${steps.map((st, i) => `<label><input type="checkbox" value="${i + 1}"> <span class="n">${i + 1}</span> ${esc(st.text.slice(0, 160))}</label>`).join("")}</div></div>`,
-    formField(`rmSplit${id}`, "The new item's title", `<input id="rmSplit${id}" class="title" maxlength="4000" autocomplete="off" spellcheck="false">`, {wide: true})],
+    formField(`rmSplit${id}`, "The new item's title", `<textarea id="rmSplit${id}" class="title proseline" rows="1" maxlength="4000" spellcheck="false"></textarea>`, {wide: true})],
     foot: [`<button type="button" class="stop">Cancel</button>`, `<button type="button" class="primary">Split</button>`]}));
   row.after(box);
   arriveBox(box);

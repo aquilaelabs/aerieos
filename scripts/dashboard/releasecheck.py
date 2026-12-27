@@ -21,7 +21,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import sys
 import threading
 import time
@@ -34,8 +33,8 @@ import addresses  # noqa: E402
 import seams  # noqa: E402
 
 # The releases by the name of where they are kept: what a test stands in
-# for (seams.py), and what is asked directly with a token. An install asks
-# the project's own site first, which sends the ask on there (asked).
+# for (seams.py). An install asks the project's own site first, which sends
+# the ask on there (asked).
 RELEASES_FAR = addresses.RELEASES[1].partition("?")[0]
 RELEASES_URL = seams.get("AERIE_APPS_RELEASES_URL") or RELEASES_FAR
 BOOT_DELAY = float(os.environ.get("AERIE_RELEASE_BOOT_DELAY") or 120)
@@ -74,7 +73,6 @@ _latest = {"version": "", "tag": "", "at": 0, "error": "", "checking": False, "u
 _version = lambda: ""       # noqa: E731 (configured)
 _bare = lambda: False       # noqa: E731
 _channel = lambda: "normal"  # noqa: E731 (configured: the release channel picked)
-_debug = lambda: False      # noqa: E731 (configured: a controller in debug mode)
 _window = lambda: ("", 4)   # noqa: E731 (the update window: day, hour)
 _apply = lambda v: None     # noqa: E731 (queue the update to version v: what the queue answered, an error in it for a refusal)
 _waiting = lambda: False    # noqa: E731 (configured: a slot is written and waits for its restart)
@@ -92,33 +90,23 @@ _tried = lambda: ""         # noqa: E731 (configured: the release the last image
 _applied = {"version": "", "day": "", "tries": 0, "queued": False}
 # How often one window day tries a release whose job was never queued.
 TRIES = 2
-# Drafts: a controller in debug mode on the dev channel
-# holding a token for AerieOS's repository sees its draft releases too,
-# and updates from one by fetching its files with that token.
-_draft_token = lambda: ""   # noqa: E731 (configured)
-_drafts = {}                # tag: its assets, from the last check that saw drafts
-_fetch = {"tag": "", "at": 0, "error": "", "done": False}
-_versions = []              # {tag, draft}, newest first, from the last check
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
-def configure(*, version, bare_metal, window=None, apply=None, channel=None, debug=None, draft_token=None, waiting=None,
+def configure(*, version, bare_metal, window=None, apply=None, channel=None, waiting=None,
               went_back=None, fell_back=None, tried=None, signers=None):
     globals().update(_signers=signers or _signers,
                      _version=version, _bare=bare_metal, _window=window or _window, _apply=apply or _apply,
                      _waiting=waiting or _waiting, _went=went_back or _went, _fell=fell_back or _fell, _tried=tried or _tried,
-                     _channel=channel or (lambda: "normal"), _debug=debug or (lambda: False),
-                     _draft_token=draft_token or (lambda: ""))
+                     _channel=channel or (lambda: "normal"))
 
 
-def asked(url=None, direct=False):
+def asked(url=None):
     """The addresses the releases list is asked at, in turn: the project's
     site and then where the releases are kept, for an install on the
-    default; one address alone for a stand-in, and for an ask that carries
-    a token (`direct`), which goes to the far end by its own name and
-    nowhere else."""
+    default; one address alone for a stand-in."""
     url = RELEASES_URL if url is None else url
-    if url == RELEASES_FAR and not direct:
+    if url == RELEASES_FAR:
         return addresses.RELEASES
     return (url + ("?per_page=100" if url.startswith("https://") else ""),)
 
@@ -127,25 +115,16 @@ def asked(url=None, direct=False):
 PAGE = 100
 
 
-def latest_asked(direct=False):
+def latest_asked():
     """Where the newest stable release alone is asked, for a read whose page
-    was full and held none: the site's address and the far one, the far one
-    alone for an ask that carries a token, and nowhere for a stand-in, which
-    is one file."""
+    was full and held none: the site's address and the far one, and nowhere
+    for a stand-in, which is one file."""
     if RELEASES_URL != RELEASES_FAR:
         return ()
-    return addresses.RELEASE_LATEST[1:] if direct else addresses.RELEASE_LATEST
+    return addresses.RELEASE_LATEST
 
 
-def _token():
-    """The token drafts are asked with: on the dev channel alone, and only
-    ever to GitHub's own API."""
-    if channel() != "dev" or not RELEASES_URL.startswith("https://api.github.com/"):
-        return ""
-    try:
-        return str(_draft_token() or "")
-    except Exception:                                               # noqa: BLE001 (no token is the answer)
-        return ""
+
 
 
 def channel():
@@ -261,20 +240,16 @@ def on_line(tag, want):
 def _read():
     """What the releases list says now, for the record: ({version, tag, url}
     of the newest release when there is one, with the dev channel's newest
-    under dev when the list was read, why not). The versions debug mode
-    picks from and the drafts' files are kept as it reads."""
+    under dev when the list was read, why not)."""
     version, tag, url, error = "", "", "", ""
-    token = _token()
     follow = line()
     try:
         # A page long enough that dev builds never push the newest release off it.
         def get(url_, wait):
             req = urllib.request.Request(url_, headers={"Accept": "application/json", "User-Agent": "aerieos-release"})
-            if token:
-                req.add_unredirected_header("Authorization", f"Bearer {token}")
             with urllib.request.urlopen(req, timeout=min(TIMEOUT, wait) if wait else TIMEOUT) as r:   # noqa: S310 (our releases, or a test's file://)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 return json.loads(r.read(8 << 20) or b"[]")
-        rows = addresses.first(asked(direct=bool(token)), get)
+        rows = addresses.first(asked(), get)
         # A full page with no stable release in it says nothing about
         # whether there is one: a hundred dev builds after a release hid it
         # from the channel that takes nothing else. The newest stable
@@ -283,7 +258,7 @@ def _read():
         if isinstance(rows, list) and len(rows) >= PAGE and latest_asked() \
                 and not any(isinstance(x, dict) and tag_kind(x.get("tag_name")) == "stable" for x in rows):
             try:
-                one = addresses.first(latest_asked(direct=bool(token)), get)
+                one = addresses.first(latest_asked(), get)
             except (OSError, ValueError):
                 one = None
             if isinstance(one, dict):
@@ -291,10 +266,9 @@ def _read():
         # The stable channel's: a release whose tag is a stable release's
         # (tag_kind), whatever the pre-release flag beside it says. The flag
         # is the git host's, flipped by whoever can edit a release; the tag
-        # is what the release's files are signed for. A stable release's
-        # draft too where asked with the token. Both channels keep to the
-        # release line the install follows, where it names one.
-        live = [x for x in rows if isinstance(x, dict) and (token or not x.get("draft")) and tag_kind(x.get("tag_name")) == "stable"
+        # is what the release's files are signed for. Both channels keep to
+        # the release line the install follows, where it names one.
+        live = [x for x in rows if isinstance(x, dict) and not x.get("draft") and tag_kind(x.get("tag_name")) == "stable"
                 and on_line(x.get("tag_name"), follow)]
         live.sort(key=lambda x: parse(x.get("tag_name")), reverse=True)
         if live:
@@ -304,22 +278,12 @@ def _read():
         else:
             error = f"{NO_RELEASE} on the {follow} line" if follow else NO_RELEASE
         # The dev channel's newest: a pre-release whose tag is a dev
-        # build's, never taken on the normal channel; a draft only where
-        # it was asked with the token (debug mode, the dev channel).
-        dev = [x for x in rows if isinstance(x, dict) and (token or not x.get("draft")) and parse_dev(x.get("tag_name"))
-               and (x.get("prerelease") or x.get("draft")) and on_line(x.get("tag_name"), follow)]
+        # build's, never taken on the normal channel, and never a draft.
+        dev = [x for x in rows if isinstance(x, dict) and not x.get("draft") and parse_dev(x.get("tag_name"))
+               and x.get("prerelease") and on_line(x.get("tag_name"), follow)]
         dev.sort(key=lambda x: parse_dev(x.get("tag_name")), reverse=True)
-        devrec = {"version": str(dev[0]["tag_name"]).lstrip("v"), "tag": str(dev[0]["tag_name"]), "url": str(dev[0].get("html_url") or ""),
-                  "draft": dev[0].get("draft") is True} if dev else {"version": "", "tag": "", "url": "", "draft": False}
-        # Every version there is, newest first, for debug mode's picker.
-        picks = [x for x in rows if isinstance(x, dict) and rank(str(x.get("tag_name") or "").lstrip("v"))
-                 and (token or not x.get("draft"))]
-        picks.sort(key=lambda x: rank(str(x["tag_name"]).lstrip("v")), reverse=True)
-        _versions[:] = [{"tag": str(x["tag_name"]), "draft": x.get("draft") is True} for x in picks[:40]]
-        if token:
-            _drafts.clear()
-            _drafts.update({str(x["tag_name"]): [a for a in x.get("assets") or [] if isinstance(a, dict)]
-                            for x in rows if isinstance(x, dict) and x.get("draft") and x.get("tag_name")})
+        devrec = {"version": str(dev[0]["tag_name"]).lstrip("v"), "tag": str(dev[0]["tag_name"]),
+                  "url": str(dev[0].get("html_url") or "")} if dev else {"version": "", "tag": "", "url": ""}
     except (OSError, ValueError) as e:
         # Said plainly to the page; the library's own reason is the log's.
         print(f"[dashboard] release check: the releases did not answer: {e}"[:400], flush=True)
@@ -444,7 +408,7 @@ def back_from(v, back=None):
 
 def status():
     """What the page draws: nothing on a container install. The channel in
-    force, the dev channel's newest, and in debug mode every version to pick."""
+    force and the dev channel's newest."""
     if not _bare():
         return {}
     lt = latest()
@@ -468,52 +432,7 @@ def status():
             # offer is that same release: tried once already, not news.
             "went_back": {k: back[k] for k in ("version", "on", "said")} if back else {},
             "newer_went_back": bool(v) and back_from(v, back),
-            "channel": channel(), "pick": list(_versions) if _debug() else [], "dev_latest": dev_latest,
-            "dev_draft": bool((lt.get("dev") or {}).get("draft")), "draft_fetch": dict(_fetch)}
-
-
-def is_draft(tag):
-    """Whether `tag` is a draft the last check saw (with the token)."""
-    return bool(_token()) and str(tag) in _drafts
-
-
-# What an AerieOS update takes from a release's folder (osimage).
-def _os_files(tag):
-    ver = str(tag).lstrip("v")
-    return {f"aerieos-os-{ver}.iso", f"aerieos-os-{ver}.iso.sha256", f"aerieos-os-{ver}.attestation.jsonl",
-            "SHA256SUMS", "SHA256SUMS.sig"}
-
-
-def fetch_draft(tag, dest):
-    """The draft's AerieOS files fetched into `dest` with the token, as
-    a folder update reads them: "" or why. Said on the Updates section as it
-    goes (status's draft_fetch)."""
-    token = _token()
-    assets = _drafts.get(str(tag)) or []
-    want = _os_files(tag)
-    got = [a for a in assets if a.get("name") in want and str(a.get("url") or "").startswith("https://api.github.com/")]
-    need = 2 * sum(int(a.get("size") or 0) for a in got)
-    with contextlib.suppress(OSError):
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        if shutil.disk_usage(os.path.dirname(dest)).free < need:
-            _fetch.update(tag=str(tag), at=int(time.time()), error=f"no room for the draft's {need >> 20} MB here", done=False)
-            return _fetch["error"]
-    _fetch.update(tag=str(tag), at=int(time.time()), error="", done=False)
-    if not token or not any(str(a.get("name")).endswith(".iso") for a in got):
-        _fetch["error"] = f"{tag} is not a draft this controller can see, or it carries no AerieOS image yet"
-        return _fetch["error"]
-    try:
-        os.makedirs(dest, exist_ok=True)
-        for a in got:
-            req = urllib.request.Request(str(a["url"]), headers={"Accept": "application/octet-stream", "User-Agent": "aerieos-release"})
-            req.add_unredirected_header("Authorization", f"Bearer {token}")
-            with urllib.request.urlopen(req, timeout=600) as r, open(os.path.join(dest, str(a["name"])), "wb") as f:  # noqa: S310 (GitHub's API, checked above)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-                shutil.copyfileobj(r, f, 1 << 20)
-    except (OSError, ValueError) as e:
-        _fetch["error"] = f"the draft's files did not come: {e}"[:200]
-        return _fetch["error"]
-    _fetch["done"] = True
-    return ""
+            "channel": channel(), "dev_latest": dev_latest}
 
 
 def signed_image(follow):

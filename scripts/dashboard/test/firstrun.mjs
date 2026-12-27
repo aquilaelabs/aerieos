@@ -1,5 +1,5 @@
 // First run: after the owner is made, the page is the setup
-// page until Finish: four step cards at the reading width with nothing
+// page until Finish: three step cards at the reading width with nothing
 // beside them (no rail, no panes, so no dock, no search), each with its
 // state and its own action; the node's buttons open the Nodes page's own
 // dialogs; the name and email step saves to the profile; Finish waits for
@@ -39,8 +39,14 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
     return { steps, rail: vis('#rail'), panes: vis('#panes'), jump: vis('#jump'), bell: vis('#bBell'),
              about: !document.getElementById('aboutModal').hidden, width: Math.round(page.width), inner: innerWidth };
   });
-  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node | Your name and email | A coding agent on your node | A first space',
-     `the setup page is four steps, in order, ${where} (${frame.steps.map(s => s.title).join(' | ')})`);
+  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node',
+     `the setup page asks for a node alone: no name and email, no space, no coding agent ${where} (${frame.steps.map(s => s.title).join(' | ')})`);
+  // What else there is is named once, under the step, as links in a sentence: a space, and the Library.
+  const offered = await page.evaluate(() => ['[data-setproject]', '[data-setagents]'].map(s => {
+    const b = document.querySelector(`#setupPanel .setfinish ${s}`);
+    return b ? [b.textContent.trim(), getComputedStyle(b).borderTopStyle, b.classList.contains('link')] : null; }));
+  ok(JSON.stringify(offered) === JSON.stringify([['space', 'none', true], ['the Library', 'none', true]]),
+     `...and a space and the Library are offered under it, each a link in the sentence, not a box (${JSON.stringify(offered)})`);
   ok(frame.steps.every(s => /^(to do|waiting|done)$/.test(s.state || '')),
      `...each with its state as a pill (${frame.steps.map(s => s.state).join(', ')})`);
   ok(!frame.rail && !frame.panes && !frame.jump && !frame.bell,
@@ -68,37 +74,25 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
   ok(/This install is counted/.test(counted) && /nothing that names it/.test(counted) && /Update checks/.test(counted),
      `first run says this install is counted, and where that is switched off ${where} (${counted.slice(0, 60)})`);
 
-  // ---- the name and email: Save wakes on both, and the profile has them --------
-  if (frame.steps[1].state !== 'done'){
-    const dead0 = await page.evaluate(() => document.querySelector('[data-setgit]').disabled);
-    await page.fill('#setName', 'First Runner');
-    const dead1 = await page.evaluate(() => document.querySelector('[data-setgit]').disabled);
-    await page.fill('#setEmail', 'runner@example.test');
-    const dead2 = await page.evaluate(() => document.querySelector('[data-setgit]').disabled);
-    ok(dead0 && dead1 && !dead2, `Save sleeps until a name and an email are both typed ${where} (${dead0} ${dead1} ${dead2})`);
-    // A read of the disks that found nothing new leaves the page alone, and a
-    // draw it does need keeps what was typed, the caret's field and Save too.
-    const same = await page.evaluate(async () => {
-      const was = document.querySelector('#setName');
-      await setupDisksLoad();
-      return was === document.querySelector('#setName');
-    });
-    ok(same, `a read of the disks with nothing new does not draw the page again ${where}`);
-    const kept = await page.evaluate(() => {
-      document.querySelector('#setEmail').focus();
-      setupSig = ''; drawSetup();
-      const n = document.querySelector('#setName'), e = document.querySelector('#setEmail');
-      return {name: n.value, email: e.value, focus: document.activeElement === e, save: !document.querySelector('[data-setgit]').disabled};
-    });
-    ok(kept.name === 'First Runner' && kept.email === 'runner@example.test' && kept.focus && kept.save,
-       `a draw the page does need keeps the typed name and email, the cursor and Save ${where} (${JSON.stringify(kept)})`);
-    await page.click('[data-setgit]');
-    await page.waitForFunction(() => [...document.querySelectorAll('#setupPanel .setstep')][1]?.querySelector('.pill')?.textContent === 'done',
-      null, { timeout: 15000 }).catch(() => {});
-    const prof = await api('/api/profile');
-    ok(prof.git_ready !== false && await page.evaluate(() => [...document.querySelectorAll('#setupPanel .setstep')][1].querySelector('.pill').textContent === 'done'),
-       `...and saving it readies the commit author and turns the step to done (${JSON.stringify(prof.git || {})})`);
-  } else ok(true, `the name and email step is done for an account that has them ${where}`);
+  // ---- the name and email: asked with the first space, not on first run ------
+  {
+    const ready = (await api('/api/profile')).git_ready;
+    await page.click('#setupPanel [data-setproject]');
+    await page.waitForFunction(() => !document.getElementById('pmodal').hidden, null, { timeout: 10000 });
+    const shown = await page.evaluate(() => !document.getElementById('pIdentField').hidden);
+    ok(shown === (ready === false),
+       `the space link opens New space, which asks for a name and email only while the account has none ${where} (git_ready ${ready}, asked ${shown})`);
+    if (shown){
+      await page.fill('#pName', 'needs-an-author');
+      await page.click('#pCreate');
+      const said = await page.waitForFunction(() => !document.getElementById('pErrWrap').hidden && document.getElementById('pErr').textContent,
+        null, { timeout: 10000 }).then(h => h.jsonValue()).catch(() => '');
+      ok(/name and email/.test(said), `...and Create without them says so, making nothing (${said})`);
+    }
+    await page.evaluate(() => { document.getElementById('pmodal').hidden = true; });
+    // The account given its author as a person gives it there, so what follows reads as before.
+    if (ready === false) await page.evaluate(() => postJSON('/api/profile', {action: 'save', profile: {full_name: 'First Runner', email: 'runner@example.test'}}));
+  }
 
   // ---- Finish: Home, and what is left in its card -----------------------------
   if (nodeDone){
@@ -110,12 +104,11 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
       return c ? { rows: [...c.querySelectorAll('.hsrow')].map(r => `${r.classList.contains('done') ? '✓' : '·'} ${r.querySelector('.grow').textContent}`),
                    count: c.querySelector('h3 .sst')?.textContent } : null;
     });
-    ok(card === null || (card.rows.length >= 2 && /^\d+ of \d+$/.test(card.count || '')),
-       `Finish lands on Home, where Getting started keeps what is left ${where} (${card ? card.count + ': ' + card.rows.join('; ') : 'all four done'})`);
+    ok(card === null || (card.rows.length >= 1 && /^\d+ of \d+$/.test(card.count || '')),
+       `Finish lands on Home, where Getting started keeps what is left ${where} (${card ? card.count + ': ' + card.rows.join('; ') : 'all done'})`);
     if (card){
-      // The coding agent's step sends a person where agents are managed.
-      const step = await page.$eval('.doc.on .hstart', c => c.querySelector('[data-hstart="agent"]')?.textContent || '');
-      ok(step === '' || step === 'Library', `...its coding agent step opens the Library, where agents are installed (${step || 'done'})`);
+      // No coding agent is a step there either: an install used without one is never reminded.
+      ok(!card.rows.some(r => /coding agent/i.test(r)), `...and no coding agent among its steps (${card.rows.join('; ')})`);
       await page.click('.doc.on .hstart [data-hstart="hide"]');
       await page.waitForFunction(() => !document.querySelector('.doc.on .hstart'), null, { timeout: 10000 });
       ok(true, '...and Put away takes the card off Home');
@@ -433,7 +426,7 @@ await section("a bare-metal install's first run", async () => {
       setupDisks.own = { ...keepD, node: n.id, pools: [], array: null, shares: [] };
       setupSig = ''; drawSetup();
       const out = { titles: [...panel().querySelectorAll('.setstep h3')].map(h => h.textContent),
-        projectDead: step('A first space')?.querySelector('[data-setproject]')?.disabled, why: step('A first space')?.innerText.replace(/\s+/g, ' ') };
+        projectDead: panel().querySelector('.setfinish [data-setproject]')?.disabled, why: panel().querySelector('.setfinish')?.innerText.replace(/\s+/g, ' ') };
       // The pools are made: the fast one is the place, by itself, once.
       n.reported = { ...n.reported, pools: [{ name: 'tank', mount: '/mnt/tank' }, { name: 'fast', mount: '/mnt/fast' }] };
       setupDisks.own = { ...setupDisks.own, pools: [{ name: 'tank', mount: '/mnt/tank' }, { name: 'fast', mount: '/mnt/fast' }] };
@@ -444,7 +437,7 @@ await section("a bare-metal install's first run", async () => {
       out.exportOn = document.getElementById('setShareExport')?.checked;
       n.reported = { ...n.reported, os_stick: { ...n.reported.os_stick, pool: '/mnt/fast', ready: true } };
       setupSig = ''; drawSetup();
-      out.placed = step('Where the spaces and containers go')?.querySelector('.pill')?.textContent; out.projectLive = !step('A first space')?.querySelector('[data-setproject]')?.disabled;
+      out.placed = step('Where the spaces and containers go')?.querySelector('.pill')?.textContent; out.projectLive = !panel().querySelector('.setfinish [data-setproject]')?.disabled;
       // Left unticked, a share is made and not exported.
       step('Shares').querySelector('[data-setshares]').click();
       // Both shares made, each call and its job answered: the page reads the disks then.
@@ -459,7 +452,7 @@ await section("a bare-metal install's first run", async () => {
     });
     await freePoll(page);
     await page.unroute('**/api/v1/nodes'); await page.unroute('**/api/v1/jobs?id=j_y');
-    ok(fresh.titles.includes('Where the spaces and containers go') && fresh.projectDead === true && /Once the spaces have a place/.test(fresh.why),
+    ok(fresh.titles.includes('Where the spaces and containers go') && fresh.projectDead === true && /until the spaces have a place/.test(fresh.why),
        `a new start on a stick has a step for where the spaces go, and a space waits for it (B666) (${fresh.titles.join(' | ')})`);
     const named = posted.filter(b => b.action === 'system-pool');
     ok(named.length === 1 && named[0].path === '/mnt/fast', `...and the fast pool is named by itself, once (${JSON.stringify(named)})`);
@@ -675,8 +668,25 @@ await section("a bare-metal install's first run", async () => {
   const sent = [];
   let inFlight = false, refused = 0;
   await page.route('**/api/v1/jobs?id=j_x', async r => { inFlight = false; return r.fulfill({ json: { id: 'j_x', state: 'succeeded' } }); });
+  // This machine has no storage tools yet (an install on a system of its
+  // own): Make it installs them first, then reads the machine until it says
+  // so, then makes the pools.
+  const lacked = await page.evaluate(() => !setupDisks.own?.zfs);
+  let tools = false;
+  await page.route('**/api/storage', async r => {
+    try {
+      if (!tools) return await r.fallback();
+      const res = await r.fetch(); const j = await res.json();
+      (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { zfs: true, mergerfs: true, snapraid: true }); });
+      return await r.fulfill({ json: j });
+    } catch { /* a read still on its way when the route is taken off is let go */ }
+  });
   await page.route('**/api/v1/nodes', async r => {
     const b = r.request().postDataJSON?.() || {};
+    if (r.request().method() === 'POST' && b.action === 'feature'){
+      if (inFlight) { refused++; return r.fulfill({ status: 400, json: { error: 'sent before the last ended' } }); }
+      sent.push(b); tools = true; inFlight = true; return r.fulfill({ json: { ok: true, job: 'j_x' } });
+    }
     // Each sent only once the last has ended, so one that fails stops the
     // rest: a second sent while the first runs is counted here.
     if (r.request().method() === 'POST' && /^storage-/.test(b.action || '')){
@@ -690,10 +700,17 @@ await section("a bare-metal install's first run", async () => {
   await page.waitForFunction(() => document.querySelector('#setupPanel [data-setdisksmake]')?.textContent.includes('Making') || false, null, { timeout: 10000 }).catch(() => {});
   // Both pools sent and the second one's job answered, which is what the
   // checks below count.
-  await until(() => sent.length >= 2 && !inFlight, 20000);
-  await page.waitForFunction(() => !setupDisks.making, null, { timeout: 20000 });
+  await until(() => sent.filter(b => /^storage-/.test(b.action)).length >= 2 && !inFlight, 30000);
+  await page.waitForFunction(() => !setupDisks.making, null, { timeout: 30000 });
   await page.unroute('**/api/v1/nodes');
   await page.unroute('**/api/v1/jobs?id=j_x');
+  await page.unroute('**/api/storage');
+  const feat = sent.findIndex(b => b.action === 'feature');
+  ok(!lacked || (feat === 0 && sent[0].feature === 'storage' && sent[0].op === 'install'),
+     `Make it on a machine without its storage tools installs them first, before any pool (${JSON.stringify(sent.map(b => b.action))})`);
+  ok(!lacked || /storage tools .* are installed on this machine first/.test(page.dialogs.slice(asked).join(' ')),
+     '...and its question says so before anything is erased');
+  sent.splice(0, feat === 0 ? 1 : 0);
   ok(refused === 0, `Make it sends its pools one at a time, each once the last has ended (${refused} sent early)`);
   const ask = page.dialogs.slice(asked).join(' ');
   ok(/WD-B/.test(ask) && /WD-C/.test(ask) && /WD-D/.test(ask) && /S-N/.test(ask) && !/SG-E/.test(ask) && !/STICK1/.test(ask) && /erased/.test(ask),
@@ -701,6 +718,46 @@ await section("a bare-metal install's first run", async () => {
   ok(sent.length === 2 && sent[0].pool === 'create' && sent[0].layout === 'raidz1' && sent[0].disks.join() === 'sdb,sdc,sdd'
      && sent[1].name === 'fast' && sent[1].layout === 'single' && sent[1].disks.join() === 'nvme0n1',
      `...and makes it with the Storage page's own calls: the raidz1 and the fast pool (${JSON.stringify(sent)})`);
+  // The line over Finish names only the steps still open: with the pool made
+  // the disks are done and shares alone can wait; with a share, nothing.
+  const waitLine = () => page.evaluate(() => { drawSetup(); return document.querySelector('#setupPanel .setfinish p')?.textContent.replace(/\s+/g, ' ') || ''; });
+  const withPool = await page.evaluate(() => { const was = setupDisks.own; setupDisks.own = { ...was, pools: [{ name: 'tank' }], shares: [] }; return !!was; });
+  const poolLine = withPool ? await waitLine() : '';
+  await page.evaluate(() => { setupDisks.own = { ...setupDisks.own, shares: [{ name: 'Media' }] }; });
+  const shareLine = withPool ? await waitLine() : '';
+  ok(/^Step 3 can wait: Home keeps it/.test(poolLine) && !/Steps? 2/.test(poolLine) && /^That is all AerieOS needs/.test(shareLine),
+     `the line over Finish names only the steps still open, never one already done (${poolLine.slice(0, 50)} | ${shareLine.slice(0, 40)})`);
+  // Shares exported on a machine without Samba: the card says it installs
+  // Samba first, and the press does, before any share.
+  if (withPool){
+    await page.evaluate(() => { setupDisks.own = { ...setupDisks.own, shares: [], smb: false }; setupSig = ""; drawSetup(); });
+    const said = await page.$eval('#setupPanel label:has(#setShareExport)', e => e.textContent);
+    const shareSent = []; let samba = false, jobOpen = false;
+    await page.route('**/api/v1/jobs?id=j_s', r => { jobOpen = false; return r.fulfill({ json: { id: 'j_s', state: 'succeeded' } }); });
+    await page.route('**/api/storage', async r => {
+      try {
+        const res = await r.fetch(); const j = await res.json();
+        (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { pools: [{ name: 'tank', mount: '/mnt/tank' }], smb: samba }); });
+        return await r.fulfill({ json: j });
+      } catch { /* a read still on its way when the route is taken off is let go */ }
+    });
+    await page.route('**/api/v1/nodes', async r => {
+      const b = r.request().postDataJSON?.() || {};
+      if (r.request().method() === 'POST' && (b.action === 'feature' || b.action === 'storage-share')){
+        shareSent.push(b); if (b.action === 'feature') samba = true; jobOpen = true;
+        return r.fulfill({ json: { ok: true, job: 'j_s' } });
+      }
+      return r.fallback();
+    });
+    await page.check('#setShareExport');
+    await page.click('#setupPanel [data-setshares]');
+    await until(() => shareSent.filter(b => b.action === 'storage-share').length >= 2 && !jobOpen, 30000);
+    await page.unroute('**/api/v1/nodes'); await page.unroute('**/api/storage'); await page.unroute('**/api/v1/jobs?id=j_s');
+    ok(/installs Samba, the sharing service, on this machine first/.test(said)
+       && shareSent[0]?.action === 'feature' && shareSent[0]?.feature === 'shares' && shareSent[0]?.op === 'install'
+       && shareSent.slice(1).every(b => b.action === 'storage-share' && b.smb?.on),
+       `exporting shares on a machine without Samba says so and installs it first, then makes each share exported (${JSON.stringify(shareSent.map(b => b.feature || b.name))})`);
+  }
   const fin2 = await bm.finish();
   ok(!fin2.error, `a bare-metal first run finishes with only its own node (${fin2.error || 'ok'})`);
   // This controller (split the operator): the rail's
@@ -765,15 +822,25 @@ await section("a bare-metal install's first run", async () => {
   await bmApi('/api/v1/nodes', { action: 'hold-next', on: false });
   const started = await bmApi('/api/v1/nodes', { action: 'start-held' });
   ok(started.ok && /not held/.test(started.note || ''), `Start with nothing held says so (${JSON.stringify(started)})`);
-  // ...and holding the next start is a checkbox beside Reboot and Shut down,
-  // ticked while armed, the head's button gone.
+  // ...and holding the next start is an action of its own in Advanced, as
+  // Reboot is: its row says while it is armed and its button takes it back,
+  // with no tick that writes on its click and nothing in the page's head.
   {
     await bmApi('/api/v1/nodes', { action: 'hold-next', on: true });
     await page.evaluate(async () => { await refresh(); readMoved('nodes'); drawPanes(); });
-    const box = await page.evaluate(() => ({
-      row: !!document.querySelector('.nodestab details[data-sect="nodes:advanced"] [data-holdnextbox]:checked'),
-      head: !!document.querySelector('.nodestab .pghead [data-holdnext]') }));
-    ok(box.row && !box.head, `hold the next start is a checkbox in the Reboot or shut down row, ticked while armed (${JSON.stringify(box)})`);
+    const ADV = '.nodestab details[data-sect="nodes:advanced"]';
+    await page.waitForSelector(`${ADV} [data-holdnext="off"]`, { state: 'attached', timeout: 15000 }).catch(() => {});
+    const box = await page.evaluate(adv => {
+      const b = document.querySelector(adv + ' [data-holdnext]');
+      const row = b?.closest('.ndact');
+      return { verb: b?.dataset.holdnext || '', label: b?.textContent.trim() || '', said: row?.textContent.replace(/\s+/g, ' ') || '',
+               ticks: row ? row.querySelectorAll('input[type=checkbox]').length : -1,
+               head: !!document.querySelector('.nodestab .pghead [data-holdnext]') };
+    }, ADV);
+    await page.evaluate(adv => document.querySelector(adv + ' [data-holdnext]')?.click(), ADV);
+    const off = await until(async () => (await bmApi('/api/status')).held?.armed === false, 10000, 250);
+    ok(box.verb === 'off' && box.label === "Don't hold it" && /next start is held/.test(box.said) && box.ticks === 0 && !box.head && off,
+       `hold the next start is an action row in Advanced: armed, it says so and its button takes it back (${JSON.stringify({ ...box, off })})`);
     await bmApi('/api/v1/nodes', { action: 'hold-next', on: false });
   }
   // A stick boot: The stick section says where docker and the
@@ -1035,6 +1102,27 @@ await section("a bare-metal install's first run", async () => {
     });
     ok(picked.was === true && picked.label === 'Define the ticked' && picked.dead,
        `a VM untaken is left out and Define waits for one ticked (${JSON.stringify(picked)})`);
+    // A defined VM's Starts with the machine is a setting: its tick stages,
+    // posting nothing, with Save and Revert under the list asleep until it
+    // differs, and Revert puts it back.
+    const auto = await page.evaluate(() => {
+      const posts = [], was = window.postJSON;
+      window.postJSON = (u, b) => { posts.push(b?.action); return was(u, b); };
+      const q = s => document.querySelector('.dmtab ' + s);
+      const bar = () => ({ save: !q('[data-adoptvmautosave]')?.disabled, revert: !q('[data-adoptvmautorevert]')?.disabled,
+                           state: q('.adoptvmautobar .state')?.textContent || '' });
+      const asleep = bar();
+      const c = q('[data-adoptvmauto="Windows 11"]');
+      c.checked = true; c.dispatchEvent(new Event('change'));
+      const staged = bar();
+      q('[data-adoptvmautorevert]').click();
+      const back = { ...bar(), on: q('[data-adoptvmauto="Windows 11"]').checked };
+      window.postJSON = was;
+      return { asleep, staged, back, posts };
+    });
+    ok(!auto.asleep.save && !auto.asleep.revert && auto.staged.save && auto.staged.revert && auto.staged.state === 'unsaved'
+       && !auto.back.save && !auto.back.on && auto.back.state === '' && !auto.posts.length,
+       `a defined VM's Starts with the machine tick stages behind a Save and Revert under the list, writing nothing, and Revert puts it back (${JSON.stringify(auto)})`);
     // The zip waits for a read's settings, and the controller makes no
     // container of them on a press any more.
     const own0 = await page.evaluate(() => ownMachine()?.id);
@@ -1102,6 +1190,14 @@ await section("a bare-metal install's first run", async () => {
       ok(/moving a controller here from somewhere else/.test(ask.legend || '') && ask.checked === 'fresh' && ask.now === '/login/move' && ask.nobody,
          `the first page asks whether a controller is moving here, and anywhere but a stick can land it at once (${JSON.stringify(ask)})`);
       if (process.env.AERIE_SHOTS) await lp.screenshot({ path: `${process.env.AERIE_SHOTS}/landing-desk.png` });
+      // Both of its links lead where they say: with nobody's account made,
+      // every address was answered with this same page, so neither did.
+      const follow = async href => { await Promise.all([lp.waitForNavigation(), lp.click(`a[href="${href}"]`)]);
+        const got = { url: new globalThis.URL(lp.url()).pathname, title: await lp.title(), first: await lp.locator('#setupGo').count() };
+        await lp.goto(lan.base); await lp.waitForSelector('input[name="walk"]', { timeout: 15000 }); return got; };
+      const toMove = await follow('/login/move'), toRestore = await follow('/login/restore');
+      ok(toMove.url === '/login/move' && toMove.first === 0 && toRestore.url === '/login/restore' && toRestore.first === 0 && /restore a saved configuration/.test(toRestore.title),
+         `the first page's Land it now and Restoring a saved configuration open their own pages, not the first page again (${JSON.stringify([toMove, toRestore])})`);
       await lp.check('input[name="walk"][value="move"]');
       const swap = await lp.evaluate(() => ({ acct: document.querySelector('#forNew').hidden, tok: !document.querySelector('#forMove').hidden, btn: document.querySelector('#setupGo').textContent }));
       ok(swap.acct && swap.tok && swap.btn === 'Continue', `...yes asks for the move token in place of an account (${JSON.stringify(swap)})`);

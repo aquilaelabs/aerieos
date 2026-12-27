@@ -47,7 +47,7 @@ class Files(unittest.TestCase):
         self.assertEqual(sorted(f for f in os.listdir(ICONS) if not f.endswith(".md")), sorted(set(WEARS.values())))
 
     def test_each_file_is_an_icon_an_install_takes_and_scales_in_a_card(self):
-        files = [os.path.join(ICONS, f) for f in set(WEARS.values())] + [os.path.join(ROOT, "packs", "agents", "open", "icon.svg")]
+        files = [os.path.join(ICONS, f) for f in set(WEARS.values())] + [os.path.join(ROOT, "test", "agent-packs", "open", "icon.svg")]
         for path in files:
             with open(path, "rb") as f:
                 raw = f.read()
@@ -62,7 +62,7 @@ class Files(unittest.TestCase):
             self.assertEqual(toolpacks.validate(m, official=True)[0]["icon"], WEARS.get(r["name"], ""), r["name"])
 
     def test_the_agent_open_carries_its_icon_in_its_folder(self):
-        folder = os.path.join(ROOT, "packs", "agents", "open")
+        folder = os.path.join(ROOT, "test", "agent-packs", "open")
 
         def read(rel, cap):
             try:
@@ -85,9 +85,8 @@ class Export(unittest.TestCase):
         shutil.copytree(ICONS, os.path.join(self.d, "config", "pack-icons"))
         shutil.copyfile(os.path.join(ROOT, "config", "toolchains.json"), os.path.join(self.d, "config", "toolchains.json"))
         self.icons = os.path.join(self.d, "config", "pack-icons")
-        import agents
         for p in (mock.patch.object(self.mod, "ROOT", self.d), mock.patch.object(self.mod, "PACKS", os.path.join(self.d, "packs")),
-                  mock.patch.object(self.mod, "ICONS", self.icons), mock.patch.object(agents, "BUNDLED", os.path.join(self.d, "packs", "agents"))):
+                  mock.patch.object(self.mod, "ICONS", self.icons)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -116,12 +115,10 @@ class Export(unittest.TestCase):
         code, said = self.run_main("--check")
         self.assertEqual(code, 1)
         self.assertIn("left.svg is an icon its manifest does not name", said)
-        # ...and a write puts each back and takes the stray away, the
-        # agents' folders untouched.
+        # ...and a write puts each back and takes the stray away.
         self.assertEqual(self.run_main("--write")[0], 0)
         self.assertEqual(self.run_main("--check")[0], 0)
         self.assertFalse(os.path.exists(os.path.join(self.d, "packs", "official", "jdk", "left.svg")))
-        self.assertTrue(os.path.isfile(os.path.join(self.d, "packs", "agents", "open", "icon.svg")))
 
     def test_an_icon_that_is_not_the_image_its_name_says_fails_the_check(self):
         with open(os.path.join(self.icons, "zig.svg"), "w", encoding="utf-8") as f:
@@ -133,22 +130,13 @@ class Export(unittest.TestCase):
         code, said = self.run_main("--check")
         self.assertEqual(code, 1)
         self.assertIn("is named as an icon and is not there", said)
-        # ...an agent's own, in its folder, the same.
-        shutil.copyfile(os.path.join(ICONS, "zig.svg"), os.path.join(self.icons, "zig.svg"))
-        self.assertEqual(self.run_main("--check")[0], 0)
-        os.remove(os.path.join(self.d, "packs", "agents", "open", "icon.svg"))
-        code, said = self.run_main("--check")
-        self.assertEqual(code, 1)
-        self.assertIn("is named as an icon and is not there", said)
 
     def test_the_catalogs_copy_of_a_pack_carries_its_icon(self):
         out = os.path.join(self.d, "catalog")
         os.makedirs(os.path.join(out, "packs"))
         with mock.patch("builtins.print", lambda *a, **k: None):
-            self.mod.catalog_write(out, ("zig", "open"))
+            self.mod.catalog_write(out, ("zig",))
         self.assertEqual(self.bytes(os.path.join(out, "packs", "official", "zig", "zig.svg")), self.bytes(os.path.join(ICONS, "zig.svg")))
-        self.assertEqual(self.bytes(os.path.join(out, "packs", "agents", "open", "icon.svg")),
-                         self.bytes(os.path.join(ROOT, "packs", "agents", "open", "icon.svg")))
 
 
 class Served(unittest.TestCase):
@@ -193,7 +181,7 @@ class Said(unittest.TestCase):
         self.assertNotIn("icon", {k for k, v in rows["python"].items() if v}, "its maker asks for a mark a card cannot carry")
         zig = [t for t in rows["zig"]["terms"] if "CC BY-SA 4.0" in t["label"]]
         self.assertEqual([t["url"] for t in zig], ["https://creativecommons.org/licenses/by-sa/4.0/"])
-        with open(os.path.join(ROOT, "packs", "agents", "open", "bbtool.json"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "test", "agent-packs", "open", "bbtool.json"), encoding="utf-8") as f:
             terms = json.load(f)["terms"]
         self.assertIn({"label": "OpenCode and the OpenCode logo are trademarks of Anomaly.", "url": "https://opencode.ai/brand"}, terms)
         self.assertTrue(any("MIT" in t["label"] for t in terms))
@@ -216,7 +204,7 @@ class Said(unittest.TestCase):
         for head, source, terms in (
                 ("## android.svg", "https://developer.android.com/static/images/brand/android-head_flat.svg", "https://developer.android.com/distribute/marketing-tools/brand-guidelines"),
                 ("## zig.svg", "https://raw.githubusercontent.com/ziglang/logo/master/zig-mark.svg", "https://github.com/ziglang/logo/blob/master/README.md"),
-                ("## packs/agents/open/icon.svg", "https://opencode.ai/brand/files/opencode-logo-light-square.svg", "https://opencode.ai/brand")):
+                ("## test/agent-packs/open/icon.svg", "https://opencode.ai/brand/files/opencode-logo-light-square.svg", "https://opencode.ai/brand")):
             part = said.split(head + "\n", 1)[1].split("\n## ", 1)[0]
             self.assertIn(source, part, head)
             self.assertIn(terms, part, head)

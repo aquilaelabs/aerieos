@@ -492,13 +492,11 @@ def work_tree(project, instance):
 # A deployment is an instance up on a node plus a ROUTE: how somebody reaches
 # it. The record is uniform ({mode, port, url}) and the modes are tiers of
 # one thing: `lan` is a published port on the node's LAN address, which is
-# what the manager always offered; `funnel` is Tailscale Funnel on the node,
-# a public HTTPS URL with no DNS or certificate to arrange, applied by the
-# agent as a system job; `public` is the reverse-proxy mode the record is
-# shaped for and this does not build. The traffic never transits the
-# controller in any mode, which is what keeps every one of them cheap.
+# what the manager always offered; `public` is the reverse-proxy mode the
+# record is shaped for and this does not build. The traffic never transits
+# the controller in any mode, which is what keeps every one of them cheap.
 
-ROUTE_MODES = ("lan", "funnel", "public")
+ROUTE_MODES = ("lan", "public")
 
 
 def _published(ports, local=False):
@@ -540,8 +538,8 @@ def routes_to(node_id, ports):
 
 def route_view(project, instance, ports, prefer=None):
     """The instance's route as the row draws it: the mode and port on the
-    record (lan on the first published port when nothing was chosen), the
-    URL that follows from the node, and whether a funnel is actually up."""
+    record (lan on the first published port when nothing was chosen), and
+    the URL that follows from the node."""
     rec = _read_rec(project, instance)
     r = rec.get("route") if isinstance(rec.get("route"), dict) else {}
     mode = r.get("mode") if r.get("mode") in ROUTE_MODES else "lan"
@@ -550,14 +548,8 @@ def route_view(project, instance, ports, prefer=None):
     port = (r.get("port") if isinstance(r.get("port"), int) and r.get("port") > 0
             else liked[0] if liked else pub[0] if pub else None)
     nid = _instance_node(project, instance)
-    n = queue.node(nid) if queue is not None and nid else None
-    out = {"mode": mode, "port": port, "ports": pub, "url": "", "ready": False, "why": "",
-           "funnel_ok": False}
+    out = {"mode": mode, "port": port, "ports": pub, "url": "", "ready": False, "why": ""}
     out["routes"] = routes_to(nid, _published(ports, local=True) + pub)
-    if n:
-        ts = ((n.get("reported") or {}).get("services") or {}).get("tailscale") or {}
-        out["funnel_ok"] = bool(n["kind"] == "agent" and ts.get("installed")
-                                and (n.get("reported") or {}).get("sandbox"))
     if mode == "lan":
         host = queue.route_host(nid) if queue is not None and nid else ""
         # A port bound to the loopback alone has no address of the
@@ -572,17 +564,6 @@ def route_view(project, instance, ports, prefer=None):
             out["ready"] = port in pub
         if not out["url"] and not out["why"]:
             out["why"] = "no published port" if not port else "no node address"
-    elif mode == "funnel":
-        ts = (((n or {}).get("reported") or {}).get("services") or {}).get("tailscale") or {}
-        dns = ts.get("dns") or ""
-        fwd = (ts.get("funnel") or {}).get("443")
-        if dns:
-            out["url"] = f"https://{dns}/"
-        out["ready"] = bool(dns and port and fwd == port)
-        out["why"] = ("" if out["ready"] else
-                      "the node reports no tailscale" if not ts.get("installed") else
-                      f"the node's funnel forwards to {fwd}, not {port}" if fwd and fwd != port else
-                      "asked for; waiting for the node to report it")
     else:
         out["why"] = "public is not built; the record is shaped for it (docs/nodes.md §7)"
     return out
@@ -1405,7 +1386,7 @@ def _run(argv, timeout=60, env_extra=None, sink=None, hold=None):
     # stop, restart) run there the same way, as one exec and never from a
     # kept answer: they fell through to DOCKER_HOST=ssh:// below, which on
     # an agent node is a path no controller holds a key
-    # for, so a session's aerie devapp log on the dev pair met "Host key
+    # for, so a session's aerie devapp log on a test install met "Host key
     # verification failed" from the VM.
     if sink is None and hold is None and argv[:1] == [DOCKER] \
             and len(argv) > 1 and (argv[1] in _CTL_OK | {"logs", "update"}
@@ -1910,6 +1891,18 @@ def containers_dir(name):
     return STATE / "containers" / name
 
 
+def _app_port(name):
+    """The port an app's container answers its page on: the PORT its env
+    gives the app's own port (the panel's Its port), or "" for one with
+    none. Open goes there, not to whichever port docker lists first (a
+    discovery port over UDP, which no browser opens)."""
+    for line in read_env(name).splitlines():
+        k, eq, v = line.partition("=")
+        if eq and k.strip() == "PORT" and v.strip().strip("'\"").isdigit():
+            return v.strip().strip("'\"")
+    return ""
+
+
 def _app_name(name):
     """The name of the app a written container was made from (its app.json,
     containers.keep_app), or "" for one made any other way."""
@@ -2110,14 +2103,13 @@ def override_ok(project, rel, instance=MAIN):
     return ""
 
 
-# A container given the machine's GPU: a setting of the
-# instance, "nvidia" or "amd", laid over its compose as a small file AerieOS
-# writes beside the instance's env copies, naming every service of the
-# compose: NVIDIA through the container toolkit (a device reservation of
-# driver nvidia, which gpu_asks sees and gpu_gate judges), AMD through the
-# render devices under /dev/dri, which is how a media server transcodes on
-# an APU. Never kept as text a person edits: the setting is the record.
-GPU_KINDS = ("nvidia", "amd")
+# A container given the machine's NVIDIA card: a setting of the instance,
+# "nvidia", laid over its compose as a small file AerieOS writes beside the
+# instance's env copies, naming every service of the compose: a device
+# reservation of driver nvidia through the container toolkit, which
+# gpu_asks sees and gpu_gate judges. Never kept as text a person edits: the
+# setting is the record.
+GPU_KINDS = ("nvidia",)
 
 
 def gpu_of(project, instance=MAIN):
@@ -2125,10 +2117,10 @@ def gpu_of(project, instance=MAIN):
 
 
 def set_gpu(project, instance, kind):
-    """Give the instance the GPU ("nvidia" or "amd"), or none with ""."""
+    """Give the instance the NVIDIA card ("nvidia"), or none with ""."""
     kind = str(kind or "").strip()
     if kind and kind not in GPU_KINDS:
-        return {"error": f"a container's GPU is nvidia or amd, not {kind}"}
+        return {"error": f"a container's GPU is nvidia, not {kind}"}
     set_field(project, instance, "gpu", kind, create=True)
     _bump()
     return {"ok": True, "gpu": kind}
@@ -2136,10 +2128,7 @@ def set_gpu(project, instance, kind):
 
 def gpu_text(kind, services):
     """The compose laid over the instance's for its GPU, naming `services`."""
-    if kind == "nvidia":
-        body = "    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu]\n"
-    else:
-        body = "    devices:\n      - /dev/dri:/dev/dri\n"
+    body = "    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu]\n"
     return "# Written by AerieOS: this container's GPU setting; change it on the Containers page.\nservices:\n" + "".join(f"  {n}:\n{body}" for n in services)
 
 
@@ -3054,12 +3043,8 @@ def _overview_here(picked):
         # built from the same working copy, so the answer cannot differ
         # between them and asking git twice for it would be waste.
         filed = is_file_source(project)
-        head, dirty = ("", False) if filed else (_head(project), _dirty(project))
+        asked = None
         for inst in sorted(store[project]):
-            # ...except an instance pinned to a ref, which is built from its
-            # own tree and answers for that rather than for the working copy.
-            pin = str((store[project][inst] or {}).get("ref") or "").strip()
-            ihead, idirty = (_head(project, inst), False) if pin else (head, dirty)
             # The picker's node only, resolved exactly as the ACTIONS on
             # the row resolve it (_instance_node): the record's node, else
             # the PROJECT's, else the default. Those two chains used to
@@ -3074,6 +3059,17 @@ def _overview_here(picked):
             # may yet be refused.
             if time.time() - float((store[project][inst] or {}).get("pending") or 0) < PENDING_S:
                 continue
+            # Git is asked only for a project with a row on this page: the
+            # store holds every node's instances, and a status of each one's
+            # tree for a page that lists three of them was most of the read.
+            if asked is None:
+                with _timed("docker:git"):
+                    asked = ("", False) if filed else (_head(project), _dirty(project))
+            head, dirty = asked
+            # ...except an instance pinned to a ref, which is built from its
+            # own tree and answers for that rather than for the working copy.
+            pin = str((store[project][inst] or {}).get("ref") or "").strip()
+            ihead, idirty = (_head(project, inst), False) if pin else (head, dirty)
             pn = _pname(project, inst)
             mine = by_proj.get(pn, [])
             rec = _read_rec(project, inst)
@@ -3103,6 +3099,9 @@ def _overview_here(picked):
                 "owner_gone": owner_gone(owner_of(project, inst, rec)),
                 "owner_label": owner_label(owner_of(project, inst, rec)),
                 "running": any(c["state"] == "running" for c in mine),
+                # ...or one that stops as it starts, which docker starts
+                # again and again: said, where the row read stopped.
+                "restarting": any(c["state"] == "restarting" for c in mine),
                 "exists": bool(mine),
                 "containers": len(mine),
                 # Start on boot, as the daemon says for this instance's own
@@ -3143,6 +3142,7 @@ def _overview_here(picked):
                 # ...and, for one made from an app, the app's name, so
                 # its row's press opens that app's panel as Configure.
                 "app": _app_name(project) if filed else "",
+                "app_port": _app_port(project) if filed and _app_name(project) else "",
                 # A file read and one git call. risks/problems stay out:
                 # those are judgements to put in front of somebody about to
                 # press a button, and belong on the row that asked.
@@ -3227,8 +3227,13 @@ def _overview_here(picked):
 PENDING_S = 120                  # how long a container being checked stays unlisted
 
 
-def forget_container(name):
+def forget_container(name, keep_app_env=False):
     """Drop the record and the files. Only ever for one this wrote.
+
+    With `keep_app_env` (Remove's), one made from an app keeps its env:
+    New container on that app starts its remake from it
+    (containers.kept_settings), so the remade one runs as the account that
+    owns the data it finds, which stays too.
 
     Including the env, which it did not before. For a PROJECT's instance
     Remove deliberately keeps the env and the data (the promise is that
@@ -3240,6 +3245,8 @@ def forget_container(name):
 
     Returns the env files it removed, for the log.
     """
+    # Made from an app: its record beside the compose file (containers.APP_FILE).
+    from_app = keep_app_env and (containers_dir(name) / "app.json").is_file()
     with _lock:
         d = _load()
         if name in d:
@@ -3251,7 +3258,7 @@ def forget_container(name):
         pass
     gone = []
     f = env_path(name, MAIN)
-    if f.is_file():
+    if f.is_file() and not from_app:
         with contextlib.suppress(OSError):
             f.unlink()
             gone.append(f.name)
@@ -4138,6 +4145,18 @@ def _binds(sv, project):
     return out
 
 
+def present_dirs(project, cfg):
+    """Bind sources that are directories here already: sent with the
+    missing ones so the agent on the controller's own machine can hand one
+    an earlier build made for its own account to the account the container
+    runs as (work.py). Directories alone: a file or a socket bound is never
+    a folder to make."""
+    if cfg is None:
+        return []
+    return sorted({src for _, sv in sorted(_services(cfg).items()) for src in _binds(sv, project)
+                   if Path(src).is_dir()})
+
+
 def missing_dirs(project, cfg, instance=MAIN):
     """Bind sources that do not exist yet, split by whether we can make them.
 
@@ -4269,7 +4288,7 @@ def make_dirs(project, instance=MAIN):
     return {"ok": True, "made": made, "failed": failed, "unreachable": cannot}
 
 
-def risks(project, cfg):
+def risks(project, cfg, instance=None):
     """What this compose asks for beyond its own directory.
 
     The half of the blast radius no check on a COMMAND can bound. A container
@@ -4281,11 +4300,23 @@ def risks(project, cfg):
     Warned and confirmed rather than refused: a legitimate compose may want a
     host path (a media folder, the timezone file), and nothing here can tell
     which. The point is that it is never a surprise.
+
+    With `instance`, a path that is a link only that instance's node can
+    follow is judged by what the node said of it (node_links): a session's
+    link in its tree there is never synced here, so this side saw a
+    missing folder, listed nothing, and docker bound where the link led.
     """
     if cfg is None:
         return []
     out = []
     tree = str(WORKSPACE / project) + "/"
+    told = node_links(project, instance) if instance else {}
+    tail = {"system": " of the host: the node's own system, not a share",
+            "other": ": files of another space, not this one's",
+            "store": " of the host: AerieOS's own store on its node, not a share"}
+    # The stores AerieOS keeps on the instance's node, as the node reports
+    # them, and the one folder among them that is this instance's own.
+    stores, mine = _node_stores(project, instance) if instance else ({}, ())
     for name, sv in sorted(_services(cfg).items()):
         # Privileges, capabilities, devices, the host's namespaces and
         # another container's, a loosened profile, a build that reaches
@@ -4309,15 +4340,21 @@ def risks(project, cfg):
                 out.append(f"{name} mounts {host} of the host: the node's own system, not a share")
             elif _others_tree(host, project):
                 out.append(f"{name} mounts {host}: files of another space, not this one's")
+            elif (role := _in_store(host, stores, mine)):
+                # One of AerieOS's own stores on the node, wherever the node
+                # keeps it: under a data share (/mnt/...) it read as a share
+                # like any other, and a container a session built on auto
+                # wrote the tools every session there runs, or read another
+                # container's data, with nobody asked. This instance's own
+                # data folder is its own.
+                out.append(f"{name} mounts {host} of the host: AerieOS's own store on its node ({STORE_SAID.get(role, role)}), not a share")
             else:
-                # ...and a path in the tree that is a link out of it, where
-                # this side can see it: judged by where it leads, not by its
-                # name (a link named data pointing at / passed as the tree's own).
-                real = _resolved(host)
-                if real and real != os.path.normpath(host) and (_system_path(real) or _behind_wall(real, tree)):
-                    out.append(f"{name} mounts {host}, a link to {real} of the host: the node's own system, not a share")
-                elif real and real != os.path.normpath(host) and _others_tree(real, project):
-                    out.append(f"{name} mounts {host}, a link to {real}: files of another space, not this one's")
+                # ...and a path in the tree that is a link out of it: judged
+                # by where it leads, not by its name (a link named data
+                # pointing at / passed as the tree's own), here where this
+                # side can see it and by its node's word where it cannot.
+                if (to := _link_led(host, project, tree, told)):
+                    out.append(f"{name} mounts {host}, a link to {to[0]}{tail[to[1]]}")
         # What compose reads off the host as it starts or builds, not a bind
         # and so not above: an env file, a build's folders.
         for host in _read_sources(sv):
@@ -4326,6 +4363,8 @@ def risks(project, cfg):
                 out.append(f"{name} reads {host} of the host into itself: the node's own system, not a share")
             elif _others_tree(host, project):
                 out.append(f"{name} reads {host} into itself: files of another space, not this one's")
+            elif (to := _link_led(host, project, tree, told)):
+                out.append(f"{name} reads {host}, a link to {to[0]}{tail[to[1]].replace(':', ', into itself:', 1)}")
     # A named volume whose driver options bind a host path is a bind by
     # another name, and no service's volumes list shows where it leads.
     for key, vol in sorted(((cfg.get("volumes") if isinstance(cfg, dict) else None) or {}).items()):
@@ -4336,6 +4375,11 @@ def risks(project, cfg):
                 out.append(f"the volume {key} is {dev} of the host by another name: the node's own system, not a share")
             elif _others_tree(dev, project):
                 out.append(f"the volume {key} is {dev} by another name: files of another space, not this one's")
+            elif (role := _in_store(dev, stores, mine)):
+                out.append(f"the volume {key} is {dev} of the host by another name: AerieOS's own store on its node "
+                           f"({STORE_SAID.get(role, role)}), not a share")
+            elif (to := _link_led(dev, project, tree, told)):
+                out.append(f"the volume {key} is {dev} by another name, a link to {to[0]}{tail[to[1]]}")
     # A top-level secret or config from a file is a bind by another name.
     for kind in ("secrets", "configs"):
         for key, item in sorted(((cfg.get(kind) if isinstance(cfg, dict) else None) or {}).items()):
@@ -4344,7 +4388,152 @@ def risks(project, cfg):
                 out.append(f"{key} ({kind[:-1]}) is read from {host} of the host: the node's own system, not a share")
             elif host and _others_tree(host, project):
                 out.append(f"{key} ({kind[:-1]}) is read from {host}: files of another space, not this one's")
+            elif host and (to := _link_led(host, project, tree, told)):
+                out.append(f"{key} ({kind[:-1]}) is read from {host}, a link to {to[0]}{tail[to[1]]}")
     return out
+
+
+# What each of a node's stores holds, as a person is told of a bind of one.
+STORE_SAID = {"toolchains": "the tools every session there runs", "cache": "every space's caches",
+              "artifacts": "what its jobs delivered", "data": "the node agent's own files",
+              "appdata": "its containers' data"}
+
+
+def _node_stores(project, instance):
+    """The stores AerieOS keeps on an instance's node, as the node reports
+    them, and this instance's own folders among them: ({role: path},
+    (path, ...)). Its own is its data folder in the node's appdata store,
+    which its compose file binds by AERIE_DEV_DATA."""
+    nid = _instance_node(project, instance)
+    n = queue.node(nid) if (queue is not None and nid) else None
+    st = ((n or {}).get("reported") or {}).get("stores")
+    stores = {str(role): os.path.normpath(str(v.get("path")))
+              for role, v in (st.items() if isinstance(st, dict) else ())
+              if isinstance(v, dict) and str(v.get("path") or "").startswith("/")}
+    mine = (posixpath.join(stores["appdata"], _pname(project, instance)),) if stores.get("appdata") else ()
+    return stores, mine
+
+
+def _in_store(host, stores, mine=()):
+    """The store of the node's a host path is, is in, or holds: its role,
+    or "" for none, and for what is the instance's own (`mine`)."""
+    path = os.path.normpath(str(host))
+    if not path.startswith("/") or any(path == o or path.startswith(o + "/") for o in mine):
+        return ""
+    for role, root in sorted(stores.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        if path == root or path.startswith(root + "/") or root.startswith(path.rstrip("/") + "/"):
+            return role
+    return ""
+
+
+def _link_led(host, project, tree, told):
+    """Where a path of the compose that is a link leads, when that is the
+    node's own system or another space's files: (where, "system" or
+    "other"), or None. Followed here where this side has the path to look
+    at; where only the container's node has it, by what that node said."""
+    name = os.path.normpath(str(host))
+    real = _resolved(host)
+    if real and real != name:
+        if _system_path(real) or _behind_wall(real, tree):
+            return real, "system"
+        if _others_tree(real, project):
+            return real, "other"
+    said = told.get(name)
+    return (said[0], said[1]) if said else None
+
+
+def host_paths(cfg):
+    """Every host path a compose file binds or reads, as compose resolved
+    it: each service's binds, its env files and its build's folders, a
+    volume that is a host path by another name, a secret's or a config's
+    file. What its node follows before it builds or starts anything
+    (link_watch)."""
+    out = set()
+    for _name, sv in sorted(_services(cfg).items()):
+        out.update(_bind_sources(sv))
+        out.update(_read_sources(sv))
+    for _key, vol in sorted(((cfg.get("volumes") if isinstance(cfg, dict) else None) or {}).items()):
+        opts = vol.get("driver_opts") if isinstance(vol, dict) else None
+        out.add(str((opts or {}).get("device") or ""))
+    for kind in ("secrets", "configs"):
+        for _key, item in sorted(((cfg.get(kind) if isinstance(cfg, dict) else None) or {}).items()):
+            out.add(str(item.get("file") or "") if isinstance(item, dict) else "")
+    return sorted({os.path.normpath(p) for p in out if p.startswith("/")})
+
+
+LINK_KINDS = ("system", "other", "store")
+# The steps of a plan a link is asked about before: what builds reads the
+# build's folders, and what starts binds.
+LINK_BEFORE = ("building", "starting")
+
+
+def _links_kept(project, instance):
+    """The record of what an instance's nodes said of links, by the half of
+    the work each does: {"run": {path: [where, kind]}, "build": {...}}."""
+    got = _read_rec(project, instance).get("node_links")
+    out = {}
+    for half in ("run", "build"):
+        rows = got.get(half) if isinstance(got, dict) else None
+        ok = {str(k): [str(v[0]), str(v[1])] for k, v in rows.items()
+              if isinstance(v, list) and len(v) == 2 and v[1] in LINK_KINDS} if isinstance(rows, dict) else {}
+        if ok:
+            out[half] = ok
+    return out
+
+
+def node_links(project, instance=MAIN):
+    """What the instance's node last said of the links among its compose
+    file's paths: {path: [where it leads, "system" or "other"]}. An
+    instance built on one node and run on another has the word of both."""
+    kept = _links_kept(project, instance)
+    return {**kept.get("build", {}), **kept.get("run", {})}
+
+
+def links_said(project, instance, links, half="run", alone=True):
+    """A node's word after a compose job, kept: the links it met among the
+    compose file's paths, whether it stopped at one or went through it as
+    acknowledged. The whole of what that node met, so a link that is gone
+    is off the list with its next job. `half` is which half of the work
+    the node does for an instance shipped between two ("build", "run");
+    `alone` says one node does both, and no other's word is kept. True
+    when the record changed."""
+    new = {}
+    for row in links if isinstance(links, list) else []:
+        if isinstance(row, (list, tuple)) and len(row) == 3 and str(row[2]) in LINK_KINDS \
+                and str(row[0]).startswith("/") and str(row[1]).startswith("/"):
+            new[os.path.normpath(str(row[0]))[:400]] = [os.path.normpath(str(row[1]))[:400], str(row[2])]
+        if len(new) >= 64:
+            break
+    was = _links_kept(project, instance)
+    now = {k: v for k, v in was.items() if not alone and k != half}
+    if new:
+        now[half] = new
+    if now == was:
+        return False
+    return set_field(project, instance, "node_links", now)
+
+
+def link_watch(project, cfg, instance=MAIN):
+    """What an instance's node needs to judge, where it is, a path of this
+    compose file that is a link: the paths, the folders that are a node's
+    own system, the workspace and what of it is this space's own, the steps
+    it asks before, and the links a person has acknowledged as they led.
+    The same tests risks() makes where this side can see a link; the node
+    answers with what it met (links_said)."""
+    if cfg is None:
+        return {}
+    ws = os.path.normpath(str(WORKSPACE))
+    own = {project, *((siblings(project) if siblings else None) or ())}
+    roots = ({f"{ws}/{n}" for n in own} | {f"{ws}/.worktrees/{n}" for n in own}
+             | {f"{ws}/{_slug(project)}-{_slug(i)}-build" for i in instances(project)})
+    # ...and its own data folder among the node's stores, which the node
+    # judges a link into as it judges its system (it knows its own stores).
+    roots |= set(_node_stores(project, instance)[1])
+    rs = risks(project, cfg, instance)
+    acked = not rs or _read_rec(project, instance).get("risks_ack") == risk_digest(rs)
+    return {"paths": host_paths(cfg)[:256], "system": list(SYSTEM_ROOTS), "marks": ["aerieos-system"],
+            "workspace": ws, "own": sorted(roots), "before": list(LINK_BEFORE),
+            "ok": {k: v[0] for k, v in node_links(project, instance).items()} if acked else {}}
 
 
 def _others_tree(host, project):
@@ -4748,7 +4937,7 @@ def gpu_gate(project, instance=MAIN, cfg=None):
 
 def _risk_gate(project, instance=MAIN, ack=""):
     """The reason to stop before starting anything, or "" to go ahead."""
-    rs = risks(project, _config(project, instance))
+    rs = risks(project, _config(project, instance), instance)
     if not rs:
         return ""
     d = risk_digest(rs)
@@ -4776,7 +4965,7 @@ def unacked_risks(project, instance=MAIN):
     has acknowledged yet, or []: what a session's build on auto waits for a
     person over (auto runs at once unless the file
     reaches the host)."""
-    rs = risks(project, _config(project, instance))
+    rs = risks(project, _config(project, instance), instance)
     if not rs or _read_rec(project, instance).get("risks_ack") == risk_digest(rs):
         return []
     return rs
@@ -4787,7 +4976,7 @@ def ack_risks(project, instance=MAIN):
     AerieOS's own container deployed from its page) is their yes to what its
     compose asks for as it stands: kept as the row's own press keeps it, so
     the same file is not asked about again. "" always: no gate."""
-    rs = risks(project, _config(project, instance))
+    rs = risks(project, _config(project, instance), instance)
     if rs:
         d = risk_digest(rs)
         with _lock:

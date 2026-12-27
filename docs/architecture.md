@@ -107,5 +107,4 @@ Deny, and the session waits on the answer through the same verb
 - `docs/layout.md`: every file, held to the tree by `aerie lint`.
 - `docs/users.md`: the design of accounts and roles; `docs/people.md` how
   they work on the People pages.
-- `docs/journeys.md`: what a person does with it, walked for real, dated.
 - `CONTRIBUTING.md`: a person's way in; `CLAUDE.md`: a session's.

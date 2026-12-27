@@ -131,7 +131,7 @@ await section("The group's header follows the nodes on a page that only wears it
   const says = (re, want) => page.waitForFunction(([src, w]) => new RegExp(src).test(document.querySelector('.pane .bar .ndstate')?.textContent.trim() || '') === w,
     [re.source, want], { timeout: 15000 }).then(() => true, () => false);
   await api('/api/v1/nodes', { action: 'drain', id: minted.id });
-  ok(await says(/^draining/, true), `a node drained while Storage is on show reads draining on the header's pill there (${await pill()})`);
+  ok(await says(/^paused/, true), `a node paused while Storage is on show reads paused on the header's pill there (${await pill()})`);
   // ...and one that changed while no page that draws the list was on show
   // is read again by the header the next time one wears it.
   await page.evaluate(() => openUsersTab());
@@ -139,7 +139,7 @@ await section("The group's header follows the nodes on a page that only wears it
   await api('/api/v1/nodes', { action: 'online', id: minted.id });
   const marked = await page.waitForFunction(() => nodesStale, null, { timeout: 15000 }).then(() => true, () => false);
   await page.evaluate(() => openStorageTab());
-  ok(marked && await says(/^draining/, false), `...and one put back online behind another page reads so when Storage is opened again (${await pill()}, the list marked stale: ${marked})`);
+  ok(marked && await says(/^paused/, false), `...and one put back online behind another page reads so when Storage is opened again (${await pill()}, the list marked stale: ${marked})`);
 });
 // The Files page, a folder deleted under it: the listing's refusal came with
 // the node's places and the page dropped them, leaving one red line and no
@@ -269,6 +269,79 @@ await section("The array's parity check", async () => {
 // Destroy on a pool's row asks for the pool's name typed, as a rollback
 // does: a yes with nothing typed destroys nothing, and the name typed sends
 // it with that name as the server's guard.
+await section("A pool's meter says what can be stored, not its raw size", async () => {
+  // A raidz1 of three 15 GB disks: zpool list counts 44.5 GB, of which 28.7 GB can hold files.
+  const got = await page.evaluate(async () => {
+    const lay = () => { const n = (storageList || []).find(x => x.name === 'diskbox'); if (!n) return; Object.assign(n, { own: true, zfs: true, live: true,
+      pools: [{ name: 'roomy', health: 'online', size_mb: 45568, alloc_mb: 1, free_mb: 45567, used_mb: 1, avail_mb: 29388, vdevs: [] }] }); readMoved('storage'); drawPanes(); };
+    openStorageTab();
+    let m = null;
+    for (let i = 0; i < 30 && !m; i++){ lay(); await new Promise(r => setTimeout(r, 100)); m = document.querySelector('.storagetab .stpool[data-pool="roomy"] .ndmeters'); }
+    return { text: m?.textContent.replace(/\s+/g, ' ') || '', room: sgb(29389), raw: sgb(45568) };
+  });
+  ok(got.text.includes(got.room) && !got.text.includes(got.raw),
+     `a pool's meter counts what its datasets can hold, not zpool's raw size (${got.text}; ${got.room} not ${got.raw})`);
+});
+
+await section("A row's ⋯ opens its menu and keeps it open", async () => {
+  // A snapshot's Roll back is under its row's ⋯: the page's click listener
+  // shut a row's menu on the same press that opened it. The machine's
+  // answer carries a snapshot, so every redraw draws its row.
+  await page.route('**/api/storage', async r => {
+    try {
+      const res = await r.fetch(); const j = await res.json();
+      (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+        pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }],
+        snapshots: { vault: { count: 1, used_mb: 0, kinds: {}, newest: [{ name: 'manual-1', at: 1797640000 }] } } }); });
+      return await r.fulfill({ json: j });
+    } catch { /* a read still on its way when the route is taken off is let go */ }
+  });
+  await page.evaluate(() => { openStorageTab(); loadStorage?.(); });
+  const sel = '.storagetab .stsnap[data-snap="manual-1"] .more > button';
+  await page.waitForSelector(sel, { state: 'attached', timeout: 15000 });
+  await page.evaluate(s => { const d = document.querySelector(s)?.closest('details'); if (d && !d.open) d.querySelector(':scope > summary').click(); }, sel);
+  await page.click(sel);
+  await page.waitForTimeout(300);
+  const got = await page.evaluate(s => { const m = document.querySelector(s)?.nextElementSibling;
+    const rb = m?.querySelector('[data-stsnap="rollback"]');
+    return { open: m ? !m.hidden : false, rollback: !!rb && rb.getClientRects().length > 0 }; }, sel);
+  await page.unroute('**/api/storage');
+  ok(got.open && got.rollback, `a row's ⋯ opens its menu, Roll back in it, and the press does not shut it again (${JSON.stringify(got)})`);
+  await page.keyboard.press('Escape');
+});
+
+await section("A saved snapshot schedule is read back at once", async () => {
+  // The pill reads the machine's record, which the storage read carries:
+  // after Save the page refreshed the status alone and went on saying
+  // "daily: none" until it was opened again. The save is answered here, so
+  // nothing is kept; what is measured is that the press reads storage again.
+  let reads = 0;
+  await page.route('**/api/storage', async r => {
+    try {
+      reads++;
+      const res = await r.fetch(); const j = await res.json();
+      (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+        pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }] }); });
+      return await r.fulfill({ json: j });
+    } catch { /* a read still on its way when the route is taken off is let go */ }
+  });
+  await page.route('**/api/schedules', r => r.request().method() === 'POST'
+    ? r.fulfill({ json: { ok: true, schedule: { id: 's_x', words: 'daily at 4:00' } } }) : r.fallback());
+  await page.evaluate(() => { openStorageTab(); loadStorage(); });
+  const D = '.storagetab ';
+  await page.waitForSelector(D + '#stSnapPool', { state: 'attached', timeout: 15000 });
+  await page.evaluate(() => { const d = document.querySelector('.storagetab #stSnapPool').closest('details'); if (d && !d.open) d.querySelector(':scope > summary').click(); });
+  await page.selectOption(D + '#stSnapPool', 'vault');
+  await page.fill(D + '#stSnapKeep', '7');
+  await page.waitForTimeout(500);
+  const before = reads;
+  await page.click(D + '[data-stsnap="schedule"]');
+  const again = await until(() => reads > before, 4000);
+  await page.unroute('**/api/schedules');
+  await page.unroute('**/api/storage');
+  ok(!!again, `saving a snapshot schedule reads the machine's record again, so its pill shows it at once (${reads - before} read after the press)`);
+});
+
 await section("Destroy on a pool asks for its name typed", async () => {
   const asked = page.dialogs.length;
   page.answers.push(0, { index: 0, text: 'vault' });
@@ -311,8 +384,8 @@ await section("Each share's places on an array taken over", async () => {
     ownMachine = () => ({ id: 'x', reported: { adopted: { mounts: [{ where: '/mnt/disk1' }, { where: '/mnt/cache' }, { where: '/mnt/fast' }] } } });
     // Only the presses under test: the page posts its own things too (its layout).
     postJSON = async (url, body) => { if (/^storage-/.test(body?.action || "")) posted.push(body); else return keepPost(url, body); return { ok: true }; };
-    const n = (storageList || []).find(x => x.name === 'diskbox');
-    const lay = () => { Object.assign(n, { own: true, smb: true, nfs: false, live: true, may_measure: true, mergerfs: true, snapraid: true,
+    // Found each time it is laid: a storage read that lands meanwhile makes the list anew.
+    const lay = () => { const n = (storageList || []).find(x => x.name === 'diskbox'); if (!n) return; Object.assign(n, { own: true, smb: true, nfs: false, live: true, may_measure: true, mergerfs: true, snapraid: true,
       array: { mount: '/mnt/user', mounted: true, adopted: true, policy: 'adopted', data: [{ slot: 1, id: 'ata-A', mounted: true }], parity: [{ slot: 1, id: 'ata-P', mounted: true }],
                moves: [{ share: 'TV Shows', land: 'cache', from: 'cache', to: 'array' }, { share: 'isos', land: 'array', from: '', to: '' }] },
       shares: [{ name: 'TV Shows', path: '/mnt/user/TV Shows', smb: { on: true, guest: true }, nfs: { on: false } }] }); readMoved('storage'); drawPanes(); };
@@ -370,6 +443,102 @@ await section("Each share's places on an array taken over", async () => {
   ok(got.posted?.length === 2 && got.posted[0].action === 'storage-share' && got.posted[0].path === '/mnt/user/TV Shows'
      && JSON.stringify(got.posted[1]) === JSON.stringify({ action: 'storage-array', id: got.posted[1].id, array: 'moves', moves: [{ share: 'TV Shows', land: 'fast', from: 'fast', to: 'array' }] }),
      `Save sends the share, then its places (${JSON.stringify(got.posted)})`);
+});
+// The old system's disks: Check is a job on the machine, and what it says
+// lands in the section above the presses, where it was asked, rather than
+// only on the Jobs page.
+await section("Check on the old system's disks answers in its section", async () => {
+  const got = await page.evaluate(async () => {
+    const keepOwn = ownMachine, keepPost = postJSON, keepGet = getJSON, keepFb = state.firstboot, posted = [];
+    const box = (storageList || []).find(x => x.name === 'diskbox');
+    ownMachine = () => ({ id: box.node, reported: {} });
+    const fb = { adopt: { want: { data: [{ slot: 'disk1', fs: 'xfs', id: 'ata-OLD1' }], parity: [], pools: [] } } };
+    state.firstboot = fb;
+    const log = 'disk1 (xfs, ata-OLD1): not on this machine\nrefused: disk1 is not here\na dry run: what is refused above stops the adoption\n';
+    postJSON = async (url, body) => { if (body?.action === 'storage-adopt'){ posted.push(body); return { ok: true, job: 'jcheck' }; } return keepPost(url, body); };
+    getJSON = async url => /jobs\?id=jcheck/.test(url) ? { id: 'jcheck', state: 'failed', error: 'refused: disk1 is not here', log } : keepGet(url);
+    const sect = () => document.querySelector('.storagetab details[data-sect="storage:adopt"]');
+    const out = {};
+    try {
+      readMoved('storage'); drawPanes();
+      for (let i = 0; i < 50 && !sect()?.querySelector('[data-adopt="dry"]'); i++) await new Promise(r => setTimeout(r, 100));
+      out.drawn = !!sect();
+      if (sect()) sect().open = true;
+      sect()?.querySelector('[data-adopt="dry"]')?.click();
+      // The job's end is read when the jobs revision moves or, as here where
+      // the job is the page's own fake, on the follow's retry a few seconds on.
+      // The page's own polls read the fixture's real first boot back (none)
+      // while it waits, which takes the section away: the plan is put back
+      // each pass. The toast is read as it changes, since an ended one fades.
+      const toasts = new Set();
+      for (let i = 0; i < 200 && !sect()?.querySelector('.adcheck pre'); i++){
+        document.querySelectorAll('.tst .tmsg').forEach(t => toasts.add(t.textContent));
+        if (!state.firstboot?.adopt){ state.firstboot = fb; ownMachine = () => ({ id: box.node, reported: {} }); readMoved('storage'); drawPanes(); }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      document.querySelectorAll('.tst .tmsg').forEach(t => toasts.add(t.textContent));
+      out.said = sect()?.querySelector('.adcheck')?.textContent.replace(/\s+/g, ' ').trim() || '';
+      out.toast = [...toasts].filter(t => /old system's disks/.test(t));
+      out.posted = posted.map(b => b.adopt);
+    } finally { ownMachine = keepOwn; postJSON = keepPost; getJSON = keepGet; state.firstboot = keepFb; adoptChecked = null; }
+    return out;
+  });
+  ok(got.drawn && JSON.stringify(got.posted) === '["dry"]', `Check under The old system's disks on Storage sends a dry run (${JSON.stringify(got)})`);
+  ok(/what is refused below stops the adoption/.test(got.said) && /refused: disk1 is not here/.test(got.said),
+     `...and when its job ends, the section says what it found, the job's lines with it (${got.said.slice(0, 200)})`);
+  ok(got.toast.some(t => /^Checking the old system's disks: failed/.test(t)), `...and its toast follows the job to its end (${JSON.stringify(got.toast)})`);
+});
+// An adopted pool is a pool here: listed under Pools as it is mounted,
+// never "No pool yet" beside it, and none of Pools' own presses on it.
+await section("An adopted pool is listed under Pools", async () => {
+  const got = await page.evaluate(async () => {
+    const keepOwn = ownMachine, box = (storageList || []).find(x => x.name === 'diskbox'), was = { own: box.own, pools: box.pools };
+    ownMachine = () => ({ id: box.node, reported: { adopted: { mounts: [
+      { where: '/mnt/disk1', fs: 'xfs', mounted: true }, { where: '/mnt/cache', fs: 'btrfs', mounted: true }] } } });
+    const sect = () => document.querySelector('.storagetab details[data-sect="storage:pools"]');
+    const out = {};
+    try {
+      for (let i = 0; i < 30 && !sect()?.querySelector('[data-pooladopted]'); i++){
+        Object.assign(box, { own: true, pools: [] }); readMoved('storage'); drawPanes(); await new Promise(r => setTimeout(r, 100)); }
+      out.rows = [...(sect()?.querySelectorAll('[data-pooladopted]') || [])].map(r => r.textContent.replace(/\s+/g, ' ').trim());
+      out.empty = !!sect()?.querySelector('.empty');
+      out.status = sect()?.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim() || '';
+      out.presses = sect()?.querySelectorAll('[data-pooladopted] button').length ?? -1;
+    } finally { ownMachine = keepOwn; Object.assign(box, was); readMoved('storage'); drawPanes(); }
+    return out;
+  });
+  ok(got.rows.length === 1 && /^cache btrfs Adopted from the old system at \/mnt\/cache/.test(got.rows[0]) && !got.empty && got.presses === 0,
+     `an adopted btrfs pool is a row under Pools, a data disk is not, and no "No pool yet" beside it (${JSON.stringify(got)})`);
+  ok(/Pools\s*1/.test(got.status), `...and the section's count includes it (${got.status})`);
+});
+await section("The old system's parity disk is offered only behind the wipe tick", async () => {
+  const got = await page.evaluate(async () => {
+    const keepOwn = ownMachine, keepFb = state.firstboot, box = (storageList || []).find(x => x.name === 'diskbox');
+    const was = { own: box.own, pools: box.pools, disks: box.disks, zfs: box.zfs, live: box.live, may_measure: box.may_measure };
+    const read = () => [...(document.querySelectorAll('.storagetab #stPoolDisks label') || [])].map(l => ({
+      t: l.textContent.replace(/\s+/g, ' ').trim(), held: !!l.querySelector('input[data-held]') }));
+    const draw = async taken => {
+      ownMachine = () => ({ id: box.node, reported: { adopted: { mounts: [], taken } } });
+      for (let i = 0; i < 30; i++){
+        Object.assign(box, { own: true, pools: [], zfs: true, live: true, may_measure: true, disks: [
+          { name: 'vdx', model: 'old', size_mb: 1000, serial: 'PARX1234' }, { name: 'vdy', model: 'new', size_mb: 1000, serial: 'FREEY5678' }] });
+        readMoved('storage'); drawPanes(); await new Promise(r => setTimeout(r, 100));
+        if (read().length === 2) break;
+      }
+      return read();
+    };
+    const out = {};
+    try {
+      state.firstboot = { adopt: { want: { data: [], parity: [{ slot: 'parity', id: 'PARX1234' }], pools: [] } } };
+      out.kept = await draw(false);
+      out.taken = await draw(true);
+    } finally { ownMachine = keepOwn; state.firstboot = keepFb; Object.assign(box, was); readMoved('storage'); drawPanes(); }
+    return out;
+  });
+  const par = l => (l || []).find(x => /vdx/.test(x.t)), fresh = l => (l || []).find(x => /vdy/.test(x.t));
+  ok(par(got.kept)?.held && /the old system's parity/.test(par(got.kept).t) && fresh(got.kept) && !fresh(got.kept).held,
+     `while the old system's parity is its own, its disk is offered held, named as its parity, and a blank disk stays free (${JSON.stringify(got.kept)})`);
+  ok(par(got.taken) && !par(got.taken).held, `...and once the array is taken over it is a disk like any other (${JSON.stringify(got.taken)})`);
 });
 await api('/api/v1/nodes', { action: 'retire', id: minted.id });
 

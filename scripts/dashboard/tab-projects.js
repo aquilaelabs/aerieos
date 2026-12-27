@@ -232,16 +232,13 @@ function cardFront(c){
       <button type="button" data-pedit="${esc(c.key)}" aria-expanded="false">Edit</button></div>`;
 }
 // What a space says besides its facts, from the repository a session runs
-// in: mapping, a phone lent, tests running, the one notice. Its card and its
+// in: mapping, tests running, the one notice. Its card and its
 // notebook's header draw the same lines; the header's notice is a band.
 function projNotes(p, band = false){
   const m = state?.mapping?.[p.name];
   return `${m ? (m.running ? `<div class="pnote dim">mapping the code<span class="dots"></span>${m.for > 4 ? ` · ${m.for}s` : ""}</div>`
         : m.error ? `<div class="pnote warn">the code map did not build: ${esc(m.error)}</div>`
         : `<div class="pnote dim">mapped ${m.files} file${m.files === 1 ? "" : "s"} in ${m.took}s</div>`) : ""}
-    ${p.phone?.lease?.project === p.name ? `<div class="pnote dim">${esc(p.phone.model || "a phone")} lent here by ${
-        esc(p.phone.lease.by_name || p.phone.owner)}${p.phone.lease.left != null ? `, ${Math.max(1, Math.round(p.phone.lease.left / 60))} min left` : ""}: each command asks ${
-        p.phone.mine ? "you" : esc(p.phone.owner)}</div>` : ""}
     ${p.testing ? `<div class="pnote dim ptesting">tests running, started ${esc(ago(p.testing.since))}</div>` : ""}
     ${projectNote(p, band)}`;
 }
@@ -257,8 +254,6 @@ function cardBack(c){
     return `<div class="pcrepo"><span class="name">${esc(n)}</span><span class="sp"></span>
       ${mayShell() && !notMine(p) ? ic("data-s", p.name, `A shell in ${n}`, TERM, gitReadyFor(p) ? "" : " disabled") : ""}
       ${p.git_ok && !isBroken(p) && state?.can?.["git-auth"] !== false ? ic("data-l", p.name, p.linked ? `${p.forge_name || "Remote"} settings for ${n}` : `Link ${n} to a git host`, LINK) : ""}
-      ${p.phone?.mine ? ic("data-ph", p.name, p.phone.lease?.project === p.name ? `Take your phone back from ${n}` : `Lend your phone to ${n}`,
-                           TOOL_ICONS.phone, phoneWhy(p) ? " disabled" : "") : ""}
       ${mine ? ic("data-rrn", p.name, `Rename ${n}`, PENCIL) : ""}
       ${may ? ic("data-rmove", p.name, `Move ${n} to another space`, MOVE) : ""}
       ${mine && !p.trash_why ? ic("data-del", p.name, `Delete ${n}: to the trash`, BIN, ' data-danger="1"') : ""}</div>`;
@@ -631,8 +626,14 @@ function renderProjectsInto(i){
   // The empty case says what to do: an empty workspace is exactly where
   // somebody is about to make their first project.
   if (!ps.length){
+    // No coding agent comes with AerieOS: where none is installed, the one
+    // who can install one is told where they are, once, here.
+    const none = state.admin && !AGENTS.length;
     patch(grid, `<div class="empty">${state.admin ? "no space yet: New space makes one"
-                                       : "no spaces are yours yet: an administrator grants them on the Users page"}</div>`);
+                                       : "no spaces are yours yet: an administrator grants them on the Users page"}${none
+      ? `<br>A coding agent for a space's sessions, if you want one, is in <button type="button" class="link" data-pjagents>the Library's coding agents</button>.` : ""}</div>`);
+    const ag = grid.querySelector("[data-pjagents]");
+    if (ag) ag.onclick = () => openLibraryAgents();
     return;
   }
   // By name, a favorite where its name puts it: the Favorites chip is
@@ -944,7 +945,7 @@ function pDrawForge(){
   const sel = $("pForge");
   if (sel.dataset.built !== String(pForges.length)){
     drawHTML(sel, `<option value="" hidden>from the address</option>` + pForges.map(f =>
-      `<option value="${esc(f.id)}">${f.dev ? devOpt(esc(f.name)) : esc(f.name)}</option>`).join(""));
+      `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join(""));
     sel.dataset.built = String(pForges.length);
   }
   // One row under the address in both modes, always there, so nothing pops
@@ -1056,6 +1057,13 @@ function pDrawForm(){
         <div class="hint" id="pNameHint"></div><div class="hint" id="pNamePreview" hidden></div>`, {attrs: `id="pNameField"`})}${
       formField("pVersion", "Starting version", `<input id="pVersion" value="0.1.0" maxlength="40" autocomplete="off" spellcheck="false" placeholder="0.1.0" inputmode="decimal">`,
         {attrs: `id="pVersionField"`, hint: "Committed as the space's first version. Leave it blank to commit nothing yet."})}</div></div>`,
+    // Asked here, once: a space's commits carry an author, and an account
+    // that has none yet gives it with its first space rather than on first
+    // run, which asks nothing of a person who keeps no code here.
+    `<div class="fcell fwide" id="pIdentField" hidden><div class="fgrid pair">${
+      formField("pIdName", "Your name", `<input id="pIdName" type="text" autocomplete="name" placeholder="Ada Lovelace">`)}${
+      formField("pIdEmail", "Your email", `<input id="pIdEmail" type="email" autocomplete="email" placeholder="ada@example.com">`,
+        {hint: "Every commit carries them. Your Profile changes them later."})}</div></div>`,
     `<div class="fcell fwide"><div class="fgrid pair">${
       formField("pNode", "Node", `<select id="pNode"></select>`, {hidden: true, attrs: `id="pNodeField"`, hint: "Builds, tests, CI and agent sessions run there."})}${
       formField("pArchive", "Start from an archive", `<input id="pArchive" type="file" hidden accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
@@ -1124,6 +1132,8 @@ function pOpen(mode){
   if (mode !== "link") holdPanes($("pmodal").querySelector(".box"), ["init", "clone"], k => { pMode = k; pDraw(); }, mode);
   else $("pmodal").querySelector(".box").style.height = "";
   pFillNode();
+  $("pIdentField").hidden = mode === "link" || state?.git_ready !== false;
+  $("pIdName").value = $("pIdEmail").value = "";
   // Fetched per open, not cached: keys change when the container restarts
   // with a new /secrets/ssh, and a stale list here would offer a key the
   // agent no longer holds. The submit handler awaits pFetch directly, so an
@@ -1159,7 +1169,7 @@ function pFillNode(){
   if (!shown){ sel.innerHTML = ""; return; }
   const was = sel.value;
   drawHTML(sel, pick.map(n => `<option value="${esc(n.id)}">${esc(n.name)}${
-      n.config?.own ? " (this machine)" : ""}${n.live === false ? " (quiet)" : ""}</option>`).join("")
+      n.config?.own ? " (this machine)" : ""}${n.state === "draining" ? " (paused: takes no new work)" : ""}${n.live === false ? " (quiet)" : ""}</option>`).join("")
     + `<option value="">none: no builds, tests or sessions until one is picked</option>`);
   // Several: the node most projects are bound to, not none. A project born
   // with no node had nowhere to send its container and used to land on the
@@ -1277,6 +1287,10 @@ async function createProject() {
     : notify(`${mode === "link" ? projLabel(linkName) : name || mode}: ${m}`, true);
   if (mode === "init"){ if (!name) return fail("a name is required"); }
   else if (!url) return fail("a repository address is required");
+  const ident = !$("pIdentField").hidden;
+  const idName = $("pIdName").value.trim(), idEmail = $("pIdEmail").value.trim();
+  if (ident && !(idName && idEmail && $("pIdEmail").checkValidity()))
+    return fail("your name and email: every commit carries them");
   $("pErrWrap").hidden = true;
   const b = $("pCreate");
   busyFor(b, mode);
@@ -1308,6 +1322,10 @@ async function createProject() {
     // The archive goes first, on its own: the create request is a small
     // JSON body and the upload is not, so the server spools the bytes and
     // hands back an id the create quotes.
+    if (ident){
+      const pj = await postJSON("/api/profile", {action: "save", profile: {full_name: idName, email: idEmail}});
+      if (pj.error) return fail(pj.error);
+    }
     let archive = "";
     if (file){
       busy(b, "Uploading");

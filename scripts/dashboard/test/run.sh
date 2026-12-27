@@ -59,7 +59,12 @@ die() { printf '[dashboard-test] ERROR: %s\n' "$*" >&2; exit 1; }
 # would run here.
 SCRUB=(AERIE_ROLE AERIE_CONTROLLER AERIE_CONTROLLER_PIN AERIE_NODE AERIE_NODE_ID
        AERIE_ACCOUNT_NAME AERIE_ACCOUNT_UID AERIE_PROJECT AERIE_TREE AERIE_TREE_OWNER AERIE_CI_LOG_DIR
-       AERIE_NODE_TOOLCHAINS AERIE_EMU_LOCAL)
+       AERIE_NODE_TOOLCHAINS AERIE_EMU_LOCAL
+       # The session's space's other repositories: a run started from one of
+       # them kept these, and the checkout's aerie took a suite's call, made
+       # from that tree, as one for that repository, dropping the suite's own
+       # token for the session's kept copy.
+       AERIE_WORKS AERIE_WORK_DIRS)
 # ...and each of them under every name it had before (the table's): a session
 # an agent from before started sets those, and the checkout's aerie would
 # take them over under today's.
@@ -362,19 +367,26 @@ if [ -z "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_INPLACE:-}" ]; then
     rm -f "$_skip"
     printf '[dashboard-test] running from %s, a copy, so an edit to the tree meanwhile does not reach this run\n' "$_dst" >&2
     fi
-    AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
+    # The tree the run's keepings go to (the seconds each suite took, the
+    # covered run): the one it was copied from, or the one a gate names when
+    # the run is of the gate's own copy.
+    AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="${AERIE_TEST_ORIGIN:-$_src}" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
 fi
 DASH="$(dirname "$HERE")"
-# One coding agent the release carries, stood in for: its pack as the tree
+# The coding agents' packs a test server is handed (test/agent-packs: no
+# agent comes with AerieOS, and none is in an image), kept as installed
+# packs at its start. One of them stood in for: its pack as the tree
 # has it but for the download of this machine's program, which no suite
 # fetches. In the run's copy alone its manifest declares the program for the
 # other platform only, so nothing is fetched here, and its install step
 # writes a program of the suite's own that answers what the real one is
 # asked (its version, a sign-in that prints an address and a code). Its
-# identity, hooks, sign-in and layout stay the release's, so a suite
-# installs, updates and removes a carried agent by the job every pack is.
-if [ -n "${AERIE_TEST_COPY:-}" ] && [ -f "$DASH/../../packs/agents/grok/bbtool.json" ]; then
-    python3 - "$DASH/../../packs/agents/grok" <<'PY'
+# identity, hooks, sign-in and layout stay the pack's, so a suite
+# installs, updates and removes an agent by the job every pack is.
+AERIE_TEST_AGENT_PACKS="$(cd "$DASH/../.." && pwd)/test/agent-packs"
+export AERIE_TEST_AGENT_PACKS
+if [ -n "${AERIE_TEST_COPY:-}" ] && [ -f "$AERIE_TEST_AGENT_PACKS/grok/bbtool.json" ]; then
+    python3 - "$AERIE_TEST_AGENT_PACKS/grok" <<'PY'
 import json, os, platform, sys
 d = sys.argv[1]
 f = os.path.join(d, "bbtool.json")
@@ -519,7 +531,7 @@ fi
 # there that another account owns cannot be opened for writing whatever its
 # mode, so a lock a canceled CI job left as `aerie` could never be taken over
 # by a session, or the reverse, and every run died on "cannot take" until
-# somebody with that account removed it (measured on bb-sandbox, 9 Sep). A
+# somebody with that account removed it (measured on a node, 9 Sep). A
 # world-writable directory that is not sticky has no such rule: anyone can
 # overwrite or unlink the lock inside it, which is what a stale lock wants.
 LOCKDIR="${TMPDIR:-/tmp}/dashboard-test.d"
@@ -1143,10 +1155,8 @@ pid=""
 suite_pid=""
 agent_pid=""
 stub_pid=""
-discord_pid=""
 cleanup() {
     [ -n "${suite_pid:-}" ] && kill -TERM -- -"$suite_pid" 2>/dev/null || true
-    [ -n "$discord_pid" ] && kill "$discord_pid" 2>/dev/null || true
     [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
     [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null || true
     # The server's counts are written on its way out, so the merge waits for
@@ -1198,7 +1208,7 @@ mkdir -p "$S"/{ws,reports,state,bin,sdk,androidsdk,devdata}
            # of these (a version bump, VERSION's first commit) does not lean
            # on the ACCOUNT's global config: the node's CI runner has none,
            # and two version tests went red there and green here for exactly
-           # that (measured on bb-sandbox's first real run of this suite).
+           # that (measured on a node's first real run of this suite).
            git -C "$d" config user.name "dashboard test" \
            && git -C "$d" config user.email "test@example.invalid"; done \
     && git -C alpha remote add origin git@github.com:owner/alpha.git \
@@ -1557,22 +1567,21 @@ if [ "$3" = install ]; then
         *) printf 'Performing Streamed Install\nSuccess\n'; exit 0 ;;
     esac
 fi
-# adb -s SERIAL shell "a line": a lent phone's. A screenshot is a
-# one-pixel PNG in base64, and a guarded touch or a start answers quietly.
+# adb -s SERIAL shell "a line": a session's command on the phone. A
+# screenshot is a one-pixel PNG in base64, and a touch or a start answers quietly.
 if [ "$3" = shell ]; then
     case "$4" in
         *"screencap -p"*) printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='; exit 0 ;;
         *mCurrentFocus*|*"monkey -p"*|*"am force-stop"*) exit 0 ;;
     esac
 fi
-# adb -s SERIAL exec-out screencap -p: the same one-pixel PNG, as bytes, which
-# is how a lent phone's shot comes back now (report #53).
+# adb -s SERIAL exec-out screencap -p: the same one-pixel PNG, as bytes.
 if [ "$3 $4 $5" = "exec-out screencap -p" ]; then
     printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d; exit 0
 fi
-# adb -s SERIAL shell screenrecord ... FILE, then pull FILE DEST: a lent
-# phone's recording comes back as a pulled file (report #57). The stand-in
-# MP4 carries an ftyp and a moov box, which is what a whole one has.
+# adb -s SERIAL shell screenrecord ... FILE, then pull FILE DEST: a recording
+# comes back as a pulled file. The stand-in MP4 carries an ftyp and a moov
+# box, which is what a whole one has.
 # A recording left running (record start) and interrupted (record stop) too.
 if [ "$3" = shell ] && case "$4" in screenrecord*|"nohup screenrecord"*|"pkill -INT screenrecord"*) true ;; *) false ;; esac; then exit 0; fi
 if [ "$3" = pull ]; then printf '\0\0\0\x18ftypmp42\0\0\0\0mp42isom\0\0\0\x08moov' > "$5"; exit 0; fi
@@ -2028,9 +2037,7 @@ rm -rf "$S/agentsrc"; cp -r "$DASH/../agent" "$S/agentsrc"
     AERIE_COMPAT_SWEEP=1 \
     AERIE_CLOUDFLARED="$DASH/test/cloudflared-stub.sh" \
     AERIE_TUNNEL_ROUTE_BASE="http://127.0.0.1:$PORT" \
-    AERIE_DISCORD_API="http://127.0.0.1:${DISCORD_PORT:-9}" \
     AERIE_ROLE=controller AERIE_TOKEN= \
-    DEBUG_MODE=1 \
     python3 "$DASH/server.py" >> "$S/server.log" 2>&1 &
   echo $! > "$PIDF" )
 pid="$(cat "$PIDF")"
@@ -2055,14 +2062,6 @@ for _ in $(seq 40); do
     sleep 0.25
 done
 }
-# Discord's API, stood in for: the controller's AERIE_DISCORD_API. Its
-# server is a file under the world, put back with the rest before each
-# suite, and read on every call, so the stand-in runs once for the run.
-DISCORD_PORT="$(free_port)"
-( DISCORD_STUB_PORT="$DISCORD_PORT" DISCORD_STUB_STATE="$S/discord-world.json" \
-    python3 "$HERE/discord-stub.py" >> "$S/discord-stub.log" 2>&1 &
-  echo $! > "$S/discord-stub.pid" )
-discord_pid="$(cat "$S/discord-stub.pid")"
 start_server
 
 # ---- the owner ---------------------------------------------------------------
@@ -2184,7 +2183,7 @@ stop_world() {
 }
 # ...and the coverage counts, which every suite adds to and a restore must not
 # take back to the empty directory the snapshot holds.
-WORLD_OUT=(tmux ssh-agent.sock server.log agent-stub.log discord-stub.log discord-stub.pid .world.tar coverage)
+WORLD_OUT=(tmux ssh-agent.sock server.log agent-stub.log .world.tar coverage)
 snapshot_world() {
     local ex=() n
     for n in "${WORLD_OUT[@]}"; do ex+=("--exclude=./$n"); done

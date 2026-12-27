@@ -99,20 +99,21 @@ ok(await page.$('#memDrift details[data-sect="memory:drift"]') !== null
    && /2 problems/.test(await page.$eval('#memDrift .sect > summary', e => e.textContent)),
    '...and both sit behind one section that counts them');
 
-// The third kind of drift (roadmap #4): a [[link]] in a memory's body naming
-// no memory here, which is what a rename leaves behind. Written to disk the
-// way a session writes one, and taken away again so the counts below hold.
-await section("The third kind of drift", async () => {
+// A [[link]] in a memory's body naming no memory here is not a problem: a
+// session is told it may link to a memory it has not written yet, so the
+// Index section says nothing of it and the memory carries the name itself.
+// Written to disk the way a session writes one, and taken away again so the
+// counts below hold.
+await section("A link to a memory not written yet is no problem", async () => {
   const { unlinkSync } = await import('node:fs');
-  writeFileSync(`${MEM}/linker.md`, '---\nname: linker\ndescription: points at one that was renamed\nmetadata:\n  type: space\n---\n\nSee [[tabs]] and [[gone-elsewhere]].\n');
+  const before = await page.$$eval('#memDrift div', ds => ds.length);
+  writeFileSync(`${MEM}/linker.md`, '---\nname: linker\ndescription: points at one not written yet\nmetadata:\n  type: space\n---\n\nSee [[tabs]] and [[gone-elsewhere]].\n');
   await page.evaluate(() => notebooks.get('alpha').reloadMemory());
-  await page.waitForFunction(() => [...document.querySelectorAll('#memDrift div')]
-    .some(d => /gone-elsewhere/.test(d.textContent)), null, { timeout: 10000 });
+  await page.waitForFunction(() => [...document.querySelectorAll('#memList .mem .mname')].some(e => e.textContent === 'linker'), null, { timeout: 10000 });
   const drift3 = await page.$$eval('#memDrift div', ds => ds.map(d => d.textContent));
-  ok(drift3.some(d => d.includes('linker.md') && d.includes('[[gone-elsewhere]]') && d.includes('names no memory')),
-     'a [[link]] in a memory naming no memory here is called out, by file and by link');
-  ok(!drift3.some(d => d.includes('[[tabs]]')),
-     '...while one that names a memory that exists is not');
+  const own = await page.evaluate(async () => (await getJSON('/api/memory?project=alpha')).memories.find(m => m.file === 'linker.md')?.unwritten);
+  ok(!drift3.some(d => d.includes('gone-elsewhere')) && JSON.stringify(own) === '["gone-elsewhere"]',
+     `it is not listed under Index, and the memory names it itself (${JSON.stringify({ before, drift3: drift3.length, own })})`);
   unlinkSync(`${MEM}/linker.md`);
   await page.evaluate(() => notebooks.get('alpha').reloadMemory());
   await page.waitForFunction(() => ![...document.querySelectorAll('#memDrift div')]

@@ -82,7 +82,7 @@ def boot():
         with _lock:
             _marker("hold-next").unlink(missing_ok=True)
     if _marker("hold-first").exists():
-        why.append("the first start of the stick's prepared configuration: its disks are shown here before anything mounts")
+        why.append("the first start of the stick's prepared configuration: its disks wait under The old system's disks, on the Storage page, before anything mounts")
         with _lock:
             _marker("hold-first").unlink(missing_ok=True)
     if _marker("booted").exists() and not _marker("clean-shutdown").exists():

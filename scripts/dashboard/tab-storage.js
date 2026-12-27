@@ -54,6 +54,10 @@ function storageJobSaid(n, what, runs){
   return ahead ? queuedSaid(what, `${ahead} on the machine`) : `${what}: ${runs}`;
 }
 // A node's schedules as this page draws them, less any removed on the way.
+// After a press: the status read, and the storage read the page draws from
+// (the machine's record, with its schedules and backups), so what was saved
+// shows at once; refreshed alone, a saved schedule's pill went on saying none.
+const storageAgain = () => { refresh(); loadStorage(); };
 const storageScheds = n => (n.snapshot_schedules || []).filter(x => !going(`storage:sched:${x.id}`));
 
 // The node the tab opens on: the one it showed last (remembered in this
@@ -229,10 +233,15 @@ function moveRead(share, land, mover){
 // with its clients), with Remove; and a form for a new one, every press a
 // system job the root agent runs, which writes the files whole and tells
 // Samba and NFS to read again. The SMB password an account sets is its Profile's.
+// Why a section's form is dead, as its line above the rows: the words
+// escaped, and "Features section" in them made the link to this machine's
+// Features (pageLink's markup escaped with the words was printed as text).
+// The plain words are what a control's title says.
+const stWhyHtml = why => !why ? "" : `<div class="sub dim">${esc(why).replace("Features section", pageLink("nodes", "Features section", ownNodeAt()))}</div>`;
 function storageShares(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.smb && !n.nfs ? `No Samba or NFS on this machine yet: Shares on its ${pageLink("nodes", "Features section", ownNodeAt())} installs them.`
+  const why = !n.smb && !n.nfs ? `No Samba or NFS on this machine yet: Shares on its Features section installs them.`
     : !n.live ? ND_UNREACHED : "";
   const shares = n.shares || [];
   // On an array taken over, each share at the top of /mnt/user has its
@@ -290,7 +299,7 @@ function storageShares(n){
         formField("stShareClients", "Clients", `<input type="text" id="stShareClients" placeholder="192.168.1.0/24, or * for any" data-ph-short="addresses, or *" autocomplete="off" spellcheck="false">`,
           {wide: true, hidden: true, attrs: `id="stShareNfsRow"`})]}].filter(Boolean),
     foot: [`<button type="button" class="primary" data-stshare="set">Save the share</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No share yet${n.smb || n.nfs ? ": the form below makes one" : ""}.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No share yet${n.smb || n.nfs ? ": the form below makes one" : ""}.</div>`}${form}`;
   return docSection("storage", "shares", "Shares", shares.length ? String(shares.length) : "", body);
 }
 function wireStorageShares(root, n){
@@ -357,20 +366,38 @@ function wireStorageShares(root, n){
 // Scrub, Export and Destroy on its row; and New pool, a form that names the
 // disks by model, size and serial before anything is written, every press
 // a system job the root agent runs from its table.
+// The old system's parity disk, until the array is taken over: it holds no
+// filesystem, so it reads as free, but erasing it ends the way back to the
+// old system. A picker offers it only behind the wipe tick, named as what
+// it is.
+function oldParityDisks(disks){
+  if (ownMachine()?.reported?.adopted?.taken) return [];
+  return (state?.firstboot?.adopt?.want?.parity || []).map(x => adoptFoundIn(disks, String(x.id || ""))).filter(Boolean);
+}
+function heldPill(d, old){
+  return old.includes(d) ? ` <span class="pill warn">the old system's parity</span>`
+    : ` <span class="pill warn">holds ${esc((d.parts || []).find(p => p.holds && p.holds !== "nothing")?.holds || d.holds)}</span>`;
+}
+
 function storagePools(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.zfs ? `No zpool on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs it.`
+  const why = !n.zfs ? `No zpool on this machine yet: Storage on its Features section installs it.`
     : !n.live ? ND_UNREACHED : "";
   const pools = n.pools || [];
-  const free = (n.disks || []).filter(d => !d.system && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
+  const old = oldParityDisks(n.disks || []);
+  const free = (n.disks || []).filter(d => !d.system && !old.includes(d) && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
   // A disk with something mounted on it is in use: the machine refuses it
   // for a pool whatever is ticked, so it is counted and never offered.
   const busy = (n.disks || []).filter(d => !d.system && d.mounted);
   const used = (n.disks || []).filter(d => !d.system && !d.mounted && !free.includes(d));
   const diskLine = d => `${esc(d.name)}: ${esc(d.model || "unnamed")}, ${esc(humanBytes((d.size_mb || 0) * 1048576))}, serial ${esc(d.serial || "none")}`;
   const rows = pools.map(p => {
-    const pct = p.size_mb ? (p.alloc_mb || 0) / p.size_mb * 100 : 0;
+    // What can be stored, where the machine says: the raw size counts a
+    // raidz's parity and a mirror's copies, which nothing can be written to.
+    const room = typeof p.avail_mb === "number" && typeof p.used_mb === "number";
+    const usedMb = room ? p.used_mb : p.alloc_mb || 0, sizeMb = room ? p.used_mb + p.avail_mb : p.size_mb, freeMb = room ? p.avail_mb : p.free_mb;
+    const pct = sizeMb ? usedMb / sizeMb * 100 : 0;
     const bad = !["online", ""].includes(p.health);
     return `<div class="row stack2 stpool${bad ? " bad" : ""}" data-pool="${esc(p.name)}"><div class="grow">
       <div class="name">${esc(p.name)} <span class="pill${bad ? " bad" : " ok"}">${esc(p.health || "unknown")}</span>${p.mount ? ` <span class="pill">${esc(p.mount)}</span>` : ""}${
@@ -379,7 +406,7 @@ function storagePools(n){
           formField(`stUnlock-${p.name}`.replace(/[^\w-]/g, "_"), "Passphrase", `<input type="password" id="${`stUnlock-${p.name}`.replace(/[^\w-]/g, "_")}" data-stunlock="${esc(p.name)}" autocomplete="off">`,
             {hint: "Its shares wait until it is unlocked; the passphrase goes to the machine once and is not kept."})],
         foot: [`<button type="button" data-stkey="unlock" data-name="${esc(p.name)}">Unlock</button>`]})}</div>` : ""}
-      <div class="ndmeters">${meter("used", pct, `${sgb(p.alloc_mb)} / ${sgb(p.size_mb)}`, `${sgb(p.free_mb)} free`)}</div>
+      <div class="ndmeters">${meter("used", pct, `${sgb(usedMb)} / ${sgb(sizeMb)}`, `${sgb(freeMb)} free`)}</div>
       ${(p.vdevs || []).map(v => `<div class="sub">${esc(v.type === "single" ? "disk" : v.type)}: ${v.disks.map(d => `<code>${esc(d.id.replace(/^\/dev\/disk\/by-id\//, ""))}</code>${d.state && d.state !== "online" ? ` <span class="pill bad">${esc(d.state)}</span>` : ""}`).join(", ")}</div>`).join("")}
       ${p.scrub ? `<div class="sub dim">${esc(p.scrub)}</div>` : ""}${p.errors && !/no known data errors/i.test(p.errors) ? `<div class="sub bad">${esc(p.errors)}</div>` : ""}
       </div>${admin && !why ? `<span class="acts"><button type="button" data-stpool="scrub" data-name="${esc(p.name)}">Scrub</button>${actMore([
@@ -396,7 +423,7 @@ function storagePools(n){
           <option value="raidz2">raidz2: four or more disks, any two may fail</option>
           <option value="raidz1">raidz1: three or more disks, one may fail</option>
           <option value="single">single: one disk, nothing protects it</option></select>`),
-        `<div class="fcell fwide">${lbl("stPoolDisks", "Disks")}<div class="lbox" id="stPoolDisks">${[...free, ...used].map(d => `<label class="ndcap"><input type="checkbox" data-stdiskpick="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? ` <span class="pill warn">holds ${esc((d.parts || []).find(p => p.holds && p.holds !== "nothing")?.holds || d.holds)}</span>` : ""}</label>`).join("") || `<div class="empty">No disk to make a pool from.</div>`}</div></div>`,
+        `<div class="fcell fwide">${lbl("stPoolDisks", "Disks")}<div class="lbox" id="stPoolDisks">${[...free, ...used].map(d => `<label class="ndcap"><input type="checkbox" data-stdiskpick="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? heldPill(d, old) : ""}</label>`).join("") || `<div class="empty">No disk to make a pool from.</div>`}</div></div>`,
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="stPoolWipe"> wipe disks that hold something (what is on them is gone)</label></div>`,
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="stPoolEncrypt"> encrypt it (ZFS native encryption, a passphrase)</label></div>`]},
       // Its passphrase slides in under the tick that asks for it.
@@ -415,9 +442,19 @@ function storagePools(n){
       ${p.said ? `<div class="sub dim">${esc(p.said)}</div>` : ""}</div>${admin && !why
         ? `<span class="acts"><button type="button" data-stpool="import" data-name="${esc(p.name)}"${p.elsewhere ? ` data-elsewhere="1"` : ""} title="imported as it is, never upgraded">${p.elsewhere ? "Import anyway" : "Import"}</button></span>` : ""}</div>`).join("");
   const importBox = found.length ? `<div class="field"><div class="hint">Found on the disks: an import keeps it as it is, so the system that made it can take it back; one never exported is imported with its name typed.</div><div class="rows">${importRows}</div></div>` : "";
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No pool yet${n.zfs ? ": the form below makes one" : ""}.</div>`}${importBox}${form}`;
+  // The old system's pools adopted here (a btrfs cache, a ZFS pool it
+  // made), each as it is mounted: theirs to release under The old
+  // system's disks, never this section's to scrub or destroy.
+  const own = ownMachine();
+  const adopted = own && own.id === n.node ? ((own.reported?.adopted || {}).mounts || [])
+    .filter(m => m.where && !/^\/mnt\/disk\d+$/.test(m.where) && !pools.some(p => p.name === String(m.where).split("/").pop())) : [];
+  const adoptedRows = adopted.map(m => `<div class="row stack2 stpooladopted" data-pooladopted="${esc(m.where)}"><div class="grow">
+      <div class="name">${esc(String(m.where).split("/").pop())} <span class="pill">${esc(m.fs || "pool")}</span>${m.mounted ? "" : ` <span class="pill warn">not mounted</span>`}</div>
+      <div class="sub dim">Adopted from the old system at ${esc(m.where)}${m.ro ? ", read only" : ""}: released with its disks under The old system's disks.</div></div></div>`).join("");
+  const body = `${stWhyHtml(why)}${rows || adoptedRows ? `<div class="rows">${rows}${adoptedRows}</div>` : `<div class="empty">No pool yet${n.zfs ? ": the form below makes one" : ""}.</div>`}${importBox}${form}`;
   const sick = pools.filter(p => !["online", ""].includes(p.health)).length;
-  return docSection("storage", "pools", "Pools", pools.length ? `${pools.length}${sick ? `, ${sick} not online` : ""}` : "", body, {cls: sick ? "bad" : ""});
+  const count = pools.length + adopted.length;
+  return docSection("storage", "pools", "Pools", count ? `${count}${sick ? `, ${sick} not online` : ""}` : "", body, {cls: sick ? "bad" : ""});
 }
 function wireStoragePools(root, n){
   const enc = $("stPoolEncrypt"), keyF = $("stPoolKeyF");
@@ -434,7 +471,7 @@ function wireStoragePools(root, n){
     } else if (!await askYes(`Stop keeping ${b.dataset.name}'s key here? It is asked for on this page after every boot from now on, and the pool and its shares wait until then.`, {title: "Forget the key here?", verb: "Forget", danger: true})) return;
     await sayPost(b, act === "unlock" ? "Unlocking" : "Saving", "/api/v1/nodes", body,
       {unlock: "the passphrase goes to the machine at its next check-in; the pool opens within a minute", keep: "kept: the pool unlocks at boot from now on", forget: "forgotten here: asked after every boot from now on"}[act],
-      () => refresh());
+      storageAgain);
   }));
   root.querySelectorAll("[data-stpool]").forEach(b => b.onclick = () => pressing(b, async () => {
     const act = b.dataset.stpool, body = {action: "storage-pool", id: n.node, pool: act, name: b.dataset.name || ""};
@@ -473,7 +510,7 @@ function wireStoragePools(root, n){
     // A pool exported cleanly is imported with no question (a press asks only where its yes costs something): it
     // is taken as it is, never upgraded, and Export lets it go again.
     busyFor(b, act);
-    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), () => refresh());
+    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), storageAgain);
   }));
 }
 
@@ -485,7 +522,7 @@ const SNAP_KINDS = [["hourly", "Hourly", "0 * * * *"], ["daily", "Daily, at 4:00
 function storageSnapshots(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.zfs ? `No zfs on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs it.`
+  const why = !n.zfs ? `No zfs on this machine yet: Storage on its Features section installs it.`
     : !n.live ? ND_UNREACHED : "";
   const pools = n.pools || [], snaps = n.snapshots || {}, scheds = storageScheds(n);
   const when = at => at ? fmtTime(at * 1000) : "";
@@ -512,7 +549,7 @@ function storageSnapshots(n){
       formField("stSnapKeep", "Keep", `<input type="number" id="stSnapKeep" min="1" max="200" value="7">`)]}],
     foot: [scheds.length ? actMore(scheds.map(x => `<button type="button" class="danger" data-stsnapsched="${esc(x.id)}">Remove ${esc(x.pool)} ${esc(x.kind)}</button>`), true) : "",
       `<button type="button" class="primary" data-stsnap="schedule">Save the schedule</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No pool yet: snapshots are a pool's.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No pool yet: snapshots are a pool's.</div>`}${form}`;
   const total = pools.reduce((a, p) => a + ((snaps[p.name] || {}).count || 0), 0);
   return docSection("storage", "snapshots", "Snapshots", pools.length ? `${total}${scheds.length ? `, ${scheds.filter(x => x.on).length} scheduled` : ""}` : "", body);
 }
@@ -526,7 +563,7 @@ function wireStorageSnapshots(root, n){
       const body = {action: "save", ...(was ? {id: was.id} : {}), name: `Snapshots of ${pool}, ${kind}`, cron: SNAP_KINDS.find(k => k[0] === kind)[2],
                     node: n.node, on: true, system: {apply: "storage-snapshot", config: {pool, kind, keep}}};
       await sayPost(b, "Saving", "/api/schedules", body,
-        j => `${pool}: ${kind} snapshots, ${keep} kept (${j.schedule?.words || ""}); the row is on the Schedules page too`, () => refresh());
+        j => `${pool}: ${kind} snapshots, ${keep} kept (${j.schedule?.words || ""}); the row is on the Schedules page too`, storageAgain);
       return;
     }
     const body = {action: "storage-snapshot", id: n.node, snapshot: act, pool: b.dataset.pool || "", name: b.dataset.name || "", dataset: b.dataset.pool || ""};
@@ -540,7 +577,7 @@ function wireStorageSnapshots(root, n){
       body.kind = "manual"; body.keep = 50;
     }
     busyFor(b, act);
-    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), () => refresh());
+    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), storageAgain);
   }));
   root.querySelectorAll("[data-stsnapsched]").forEach(b => b.onclick = () => pressing(b, async () => {
     const x = (n.snapshot_schedules || []).find(y => y.id === b.dataset.stsnapsched);
@@ -571,10 +608,11 @@ function arrayVerifyWord(v){
 function storageArray(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.mergerfs || !n.snapraid ? `No mergerfs or SnapRAID on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs them.`
+  const why = !n.mergerfs || !n.snapraid ? `No mergerfs or SnapRAID on this machine yet: Storage on its Features section installs them.`
     : !n.live ? ND_UNREACHED : "";
   const a = n.array || {}, has = (a.data || []).length > 0, scheds = storageScheds(n).filter(x => x.array);
-  const free = (n.disks || []).filter(d => !d.system && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
+  const old = oldParityDisks(n.disks || []);
+  const free = (n.disks || []).filter(d => !d.system && !old.includes(d) && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
   const used = (n.disks || []).filter(d => !d.system && !free.includes(d) && !(d.parts || []).some(p => /^(xfs|btrfs) at \/mnt\/(disks|parity)\//.test(p.holds || "")) && !/^(xfs|btrfs) at \/mnt\/(disks|parity)\//.test(d.holds || ""));
   const diskLine = d => `${esc(d.name)}: ${esc(d.model || "unnamed")}, ${esc(humanBytes((d.size_mb || 0) * 1048576))}, serial ${esc(d.serial || "none")}`;
   const when = t => t ? ago(t) : "never";
@@ -585,7 +623,7 @@ function storageArray(n){
       ${x.mounted ? `<div class="ndmeters">${meter("used", pct, `${sgb(x.used_mb)} / ${sgb(x.size_mb)}`, `${sgb((x.size_mb || 0) - (x.used_mb || 0))} free`)}</div>` : ""}
       </div>${admin && !why && free.length && !a.adopted ? `<span class="acts">${actMore([`<button type="button" data-starray="replace" data-which="${kind}${x.slot}" title="a new disk takes this slot; ${kind === "d" ? "its files are rebuilt from parity" : "parity is rebuilt on it"}">Replace</button>`], true)}</span>` : ""}</div>`;
   };
-  const pick = (id, held) => `<div class="lbox" id="${id}">${[...free, ...(held ? used : [])].map(d => `<label class="ndcap"><input type="checkbox" data-${id}="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? ` <span class="pill warn">holds ${esc((d.parts || []).find(p => p.holds && p.holds !== "nothing")?.holds || d.holds)}</span>` : ""}</label>`).join("") || `<div class="empty">No disk free for it.</div>`}</div>`;
+  const pick = (id, held) => `<div class="lbox" id="${id}">${[...free, ...(held ? used : [])].map(d => `<label class="ndcap"><input type="checkbox" data-${id}="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? heldPill(d, old) : ""}</label>`).join("") || `<div class="empty">No disk free for it.</div>`}</div>`;
   let body;
   if (has){
     // An array taken over has the mover beside its schedules;
@@ -631,7 +669,7 @@ function storageArray(n){
       foot: [`<button type="button" class="primary" data-starray="create">Make the array</button>`]})}</div>`;
     body = `<div class="empty">No array yet${n.mergerfs && n.snapraid ? ": the form below makes one" : ""}.</div>${form}`;
   }
-  return docSection("storage", "array", "Array", has ? `${(a.data || []).length} data, ${(a.parity || []).length} parity` : "", `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${body}`,
+  return docSection("storage", "array", "Array", has ? `${(a.data || []).length} data, ${(a.parity || []).length} parity` : "", `${stWhyHtml(why)}${body}`,
                     {cls: has && (!a.mounted || (a.data || []).some(x => !x.mounted)) ? "bad" : ""});
 }
 function wireStorageArray(root, n){
@@ -645,7 +683,7 @@ function wireStorageArray(root, n){
       const was = (n.snapshot_schedules || []).find(x => x.array === kind);
       const body = {action: "save", ...(was ? {id: was.id} : {}), name: `Array ${kind}`, cron: k[2], node: n.node, on: true, system: {apply: "storage-array", config: {array: kind}}};
       await sayPost(b, "Saving", "/api/schedules", body,
-        j => `the array's ${kind}: ${j.schedule?.words || ""}; the row is on the Schedules page too`, () => refresh());
+        j => `the array's ${kind}: ${j.schedule?.words || ""}; the row is on the Schedules page too`, storageAgain);
       return;
     }
     const body = {action: "storage-array", id: n.node, array: act};
@@ -680,7 +718,7 @@ function wireStorageArray(root, n){
       body.confirm = "array";
     }
     busyFor(b, act);
-    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; its log is on the Jobs page and the page follows the next check-in"), () => refresh());
+    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; its log is on the Jobs page and the page follows the next check-in"), storageAgain);
   }));
 }
 
@@ -698,7 +736,10 @@ function storageOther(n){
   const rows = recs.map(r => {
     const st = live.find(x => x.id === r.id) || {};
     const src = r.kind === "disk" ? r.source : r.kind === "smb" ? `\\\\${r.host}\\${r.path}` : `${r.host}:${r.path}`;
-    const pill = !r.on ? `<span class="pill">unmounted${r.kind === "disk" ? ", safe to pull" : ""}</span>` : st.mounted ? `<span class="pill ok">mounted</span>`
+    // Off in the record and still mounted on the machine is not unmounted
+    // yet: safe to pull is said only once the machine says it let go.
+    const pill = !r.on && st.mounted ? `<span class="pill note">unmounting</span>`
+      : !r.on ? `<span class="pill">unmounted${r.kind === "disk" ? ", safe to pull" : ""}</span>` : st.mounted ? `<span class="pill ok">mounted</span>`
       : r.kind === "disk" && st.present === false ? `<span class="pill warn">not plugged in</span>` : `<span class="pill warn">not mounted yet</span>`;
     const pct = st.size_mb ? (st.used_mb || 0) / st.size_mb * 100 : 0;
     return `<div class="row stack2 stother${st.error && r.on ? " bad" : ""}" data-extmount="${esc(r.id)}"><div class="grow">
@@ -720,7 +761,7 @@ function storageOther(n){
       formField("stOtherPass", "Password", `<input type="password" id="stOtherPass" autocomplete="new-password">`, {hidden: true, attrs: `data-stotherk="smb"`}),
       `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="stOtherRo"> read-only</label></div>`]}],
     foot: [`<button type="button" class="primary" data-stother="set">Mount it</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">Nothing else mounted${admin ? ": the form below mounts a disk or a share" : ""}.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">Nothing else mounted${admin ? ": the form below mounts a disk or a share" : ""}.</div>`}${form}`;
   return docSection("storage", "other", "Other disks and shares", recs.length ? `${recs.length}, ${recs.filter(r => (live.find(x => x.id === r.id) || {}).mounted).length} mounted` : "", body);
 }
 function wireStorageOther(root, n){
@@ -751,7 +792,7 @@ function wireStorageOther(root, n){
     busyFor(b, act);
     await sayPost(null, "", "/api/extmounts", body,
       {set: "recorded: the machine mounts it within a minute", remove: "forgotten", off: "unmounted within a minute: the row says when it is safe to pull", on: "mounted within a minute"}[act],
-      () => refresh());
+      storageAgain);
   }));
 }
 
@@ -796,7 +837,7 @@ function storageBackups(n){
       formField("stBackupDest", "To", `<input type="text" id="stBackupDest" list="stBackupPlaces" placeholder="/mnt/other/backup" autocomplete="off" spellcheck="false">
         <datalist id="stBackupPlaces">${places.map(([v, w]) => `<option value="${esc(v)}">${esc(w)}</option>`).join("")}</datalist>`)]}],
     foot: [`<button type="button" class="primary" data-stbackup="set">Add the backup</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No backup yet${admin ? ": the form below adds one" : ""}.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No backup yet${admin ? ": the form below adds one" : ""}.</div>`}${form}`;
   const bad = recs.filter(r => { const st = live.find(x => x.name === r.name) || {}; return st.last_at && !st.ok; }).length;
   return docSection("storage", "backups", "Backups", recs.length ? `${recs.length}${bad ? `, ${bad} failed` : ""}` : "", body, {cls: bad ? "bad" : ""});
 }
@@ -806,7 +847,7 @@ function wireStorageBackups(root, n){
     if (act === "set"){
       const body = {action: "set", name: ($("stBackupName")?.value || "").trim(), source: ($("stBackupSrc")?.value || "").trim(), dest: ($("stBackupDest")?.value || "").trim(), keep: parseInt($("stBackupKeep")?.value || "7", 10)};
       if (!body.name || !body.source || !body.dest){ notify("a backup takes a name, a folder to copy and where its runs go", true); return; }
-      await sayPost(b, "Adding", "/api/storebackups", body, "added: Run now copies it, or give it a schedule", () => refresh());
+      await sayPost(b, "Adding", "/api/storebackups", body, "added: Run now copies it, or give it a schedule", storageAgain);
       return;
     }
     if (act === "remove"){
@@ -831,11 +872,11 @@ function wireStorageBackups(root, n){
       const body = {action: "save", ...(was ? {id: was.id} : {}), name: `Backup ${b.dataset.name}`, cron: act === "daily" ? "0 4 * * *" : "0 4 * * 0", node: n.node, on: true,
                     system: {apply: "storage-backup", config: {name: b.dataset.name}}};
       await sayPost(b, "Saving", "/api/schedules", body,
-        j => `${b.dataset.name}: ${j.schedule?.words || act}; the row is on the Schedules page too`, () => refresh());
+        j => `${b.dataset.name}: ${j.schedule?.words || act}; the row is on the Schedules page too`, storageAgain);
       return;
     }
     await sayPost(b, "Copying", "/api/v1/nodes", {action: "storage-backup", id: n.node, name: b.dataset.name},
-      storageJobSaid(n, "copying", "the job runs on the machine; its log is on the Jobs page and the row follows the next check-in"), () => refresh());
+      storageJobSaid(n, "copying", "the job runs on the machine; its log is on the Jobs page and the row follows the next check-in"), storageAgain);
   }));
 }
 

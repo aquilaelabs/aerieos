@@ -4,7 +4,7 @@
 // the DOCKER_HOST mirror are seeded, work stamps the node it belongs to,
 // every mutation grows an audit row, and the page the operator sees is
 // exactly the page it was.
-import { URL, launch, newPage, ok, done, ready, sleep, DIR, tmuxNew, animatedDuring, openFold, openArchived, closeFold, patience, saveDialog, sectSave, openSection, splitPick, refreshUntil, prefsOf, until, OWNER, api, usersPy, section, libraryShow, libraryFront, libraryRowsWrong, REPO , holdsAgents } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, sleep, DIR, tmuxNew, animatedDuring, openFold, openArchived, closeFold, patience, saveDialog, sectSave, openSection, splitPick, refreshUntil, prefsOf, until, OWNER, api, usersPy, section, libraryShow, libraryFront, libraryRowsWrong, REPO , holdsAgents, spaceSettings } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 
@@ -500,7 +500,7 @@ m._exec("UPDATE nodes SET agent = ? WHERE id = ?", (json.dumps(ag), "${added.id}
   await page.waitForFunction(id =>
     nodesList.find(n => n.id === id)?.state === 'draining', added.id,
     { timeout: 10000 });
-  ok(true, 'Drain marks it draining');
+  ok(true, 'Pause new work marks it draining, the word it is stored under');
   // the audit trail followed
   const acts = readStore(
     `m.db._rows("SELECT action, principal FROM audit WHERE target = ?", ("${added.id}",))`);
@@ -513,14 +513,14 @@ m._exec("UPDATE nodes SET agent = ? WHERE id = ?", (json.dumps(ag), "${added.id}
 // ---- phase 2: the docker manager's picker ----------------------------------
 // A group header says its node's state as a pill beside the picker, so the
 // node on show is its name alone in the picker
-// ("draconis (qui..." beside NOT ANSWERING); the others in its list still say
+// ("orion (qui..." beside NOT ANSWERING); the others in its list still say
 // they are quiet, where it helps the choice, and a picker with no pill says
 // it for every node.
 await section("a group header's picker leaves the quiet word to its pill", async () => {
   await page.evaluate(() => openNodesTab());
   await page.waitForSelector('.pane .bar #ndPick', { timeout: 15000 });
   const opts = await page.evaluate(() => {
-    const nodes = [{ id: 'a', name: 'draconis', live: false }, { id: 'b', name: 'vega', live: false }];
+    const nodes = [{ id: 'a', name: 'orion', live: false }, { id: 'b', name: 'vega', live: false }];
     const read = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
     const names = d => [...d.querySelectorAll('option')].map(o => o.textContent).join('|');
     // The Nodes page's own header drawn with its node gone quiet, and put
@@ -533,7 +533,7 @@ await section("a group header's picker leaves the quiet word to its pill", async
     return { stated: names(read(nodePick('x', nodes, 'a', undefined, { stated: true }))), plain: names(read(nodePick('x', nodes, 'a'))),
              picked: head.querySelector('#ndPick')?.selectedOptions[0]?.textContent || '', pill: head.querySelector('.ndstate')?.textContent.trim() || '' };
   });
-  ok(opts.stated === 'draconis|vega (quiet)' && opts.plain === 'draconis (quiet)|vega (quiet)' && !/quiet/.test(opts.picked) && /not answering/.test(opts.pill),
+  ok(opts.stated === 'orion|vega (quiet)' && opts.plain === 'orion (quiet)|vega (quiet)' && !/quiet/.test(opts.picked) && /not answering/.test(opts.pill),
      `a group header's picker names its node alone beside the pill, the others quiet as they are (${JSON.stringify(opts)})`);
   // ...and is as wide as the name it shows, measured rather than left to
   // the browser, which cut it short with room beside it (bb-sand… on a
@@ -1623,14 +1623,9 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     ok(/primary/.test(repoRow.text) && repoRow.link && repoRow.btn === 'Settings' && repoRow.head === 'Spaces',
        `the node's Spaces section lists gamma as its primary, its name a link, with Settings and no Remove (${JSON.stringify(repoRow)})`);
     await page.click(projBtn);
-    // The dialog shows its sections open under a jump bar: at Nodes is that
-    // section open and scrolled to the top of the box, as its jump does.
-    const onNodes = () => {
-      const d = document.querySelector('#rnmodal:not([hidden]) details[data-sect="rn:runs"]'), box = d?.closest('.box');
-      if (!d?.open || !box) return false;
-      const top = d.getBoundingClientRect().top - box.getBoundingClientRect().top;
-      return top >= -2 && top < box.clientHeight / 2;
-    };
+    // The space's page opens with Nodes picked from its list of sections.
+    const onNodes = () => !!document.querySelector('.doc.on .spsettings details.scur[data-sect="rn:runs"]')
+      && location.hash.startsWith('#/spaces/space/');
     await page.waitForFunction(onNodes, null, { timeout: 15000 }).catch(() => {});
     ok(await page.evaluate(onNodes), '...and Settings opens the space\'s own settings at its Nodes, in one press');
     await page.evaluate(() => closeRename());
@@ -1653,15 +1648,14 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     // Oct): it is a row under Also works on, marked Hosting only, and
     // nothing else.
     await page.evaluate(async () => { nodesList = null; await loadNodes(); });
-    await page.evaluate(n => renameProject(n, 'project'), 'gamma');   // Also works on is the space's
-    await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+    await spaceSettings(page, 'gamma');   // Also works on is the space's
     await page.waitForFunction(id => [...document.querySelectorAll('#rnNodesMore [data-moreadd] option')].some(o => o.value === id), minted.id, { timeout: 10000 })
       .catch(async e => { console.log('[diag] Also works on: ' + JSON.stringify(await page.evaluate(() => ({ space: rnSpaceOn, node: state?.can?.node, mode: rnMode,
         html: $('rnNodesMore')?.outerHTML.slice(0, 600), primary: $('rnNode')?.value })))); throw e; });
     ok(!(await page.$$eval('#rnNode option', (os, id) => os.some(o => o.value === id), minted.id))
        && await page.$eval(`#rnNodesMore [data-moreadd] option[value="${minted.id}"]`, o => /\(Hosting only\)$/.test(o.textContent)),
        'a hosting-only node is not offered as a space\'s primary, only under Also works on\'s Add a node, marked Hosting only');
-    await page.click('#rnCancel');
+    await page.evaluate(() => { closeRename(); openNodesTab(); });   // the space's page left for the Nodes page again
     // Nothing on it runs Claude Code: no section on
     // its row, and no Claude Code among its coding agents (the Library's
     // cards and the Installed page's rows).
@@ -1759,7 +1753,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
        `...and its row says so under the box, in the color of a thing switched off, with the limit on a node that runs containers (${JSON.stringify(offLine)})`);
     // The limit is said wherever the node runs containers, by what the
     // census reports of Docker or the capability it was enrolled with, and
-    // not only on a hosting-only node (walked on the dev pair, 15 Nov: a
+    // not only on a hosting-only node (walked on a test install, 15 Nov: a
     // node reporting Docker 29.8.1 was not told it).
     const lines = await page.evaluate(() => [
       nodeRootOffLine({ reported: { root_off: true, docker: '29.8.1' }, config: {}, capabilities: [] }),
@@ -1812,9 +1806,9 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     if (dps.job) await napi('/api/v1/jobs', { action: 'cancel', id: dps.job });
     const bind = await napi('/api/prefs', { project: 'gamma', nodes: [minted.id] });
     ok(/hosts containers only/.test(bind.error || ''), `and no space may list it (${bind.error})`);
-    // Disable: kept and configured, off every picker
-    // and refused to a project's set until Enable; Un-enroll is the one
-    // way off, cleaning the machine where it can.
+    // Pause new work: kept and configured, still listed in every picker,
+    // marked paused, and starting nothing new until it takes work again;
+    // Un-enroll is the one way off, cleaning the machine where it can.
     await page.click(`${ROW} [data-nd="host-off"]`);
     await page.waitForSelector(`${ROW} [data-nd="host-only"]`, { timeout: 10000 });
     // Neither while anything runs there: a session
@@ -1823,27 +1817,44 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ sample: { cpu_pct: 1, mem_mb: 4096, mem_used_mb: 512, ...s }, running: [], wait: 0 }) });
     await beatIn({ sessions: [{ name: 'u_0000abcd~claude-beta' }, { name: 'somebody-else' }], published: { 'beta-web': [8080] } });
-    const inUse = await napi('/api/v1/nodes', { action: 'disable', id: minted.id });
     const inUseUn = await napi('/api/v1/nodes', { action: 'uninstall', id: minted.id });
-    ok(/in use: 1 session running there .* and 1 container running there \(beta-web/.test(inUse.error || '')
-       && /in use: 1 session/.test(inUseUn.error || ''),
-       `Disable and Un-enroll refuse while a session or a container runs there, naming them (${inUse.error} | ${inUseUn.error})`);
-    await beatIn({ sessions: [], published: {} });
+    ok(/in use: 1 session/.test(inUseUn.error || ''), `Un-enroll refuses while a session or a container runs there, naming them (${inUseUn.error})`);
+    // Pause asks nothing and refuses nothing: what runs there goes on.
     page.dialogs.length = 0;
-    await page.click(`${ROW} [data-nd="disable"]`);
-    await page.waitForSelector(`${ROW} [data-nd="enable"]`, { timeout: 10000 });
-    const dis = await napi('/api/prefs', { project: 'gamma', nodes: [minted.id] });
-    ok(page.dialogs.length === 0
-       && /disabled/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent))
-       && /disabled on the Nodes page/.test(dis.error || ''),
-       `Disable asks nothing (it costs nothing: Enable is on the same row), says the node is disabled in its header's pill, and a space may not add it until Enable (${dis.error})`);
-    await page.evaluate(n => renameProject(n, 'project'), 'gamma');   // Also works on is the space's
-    await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
-    ok(!(await page.$$eval('#rnNode option', (os, id) => os.some(o => o.value === id), minted.id)),
-       '...and the space settings\' node picker does not offer it');
-    await page.click('#rnCancel');
+    await page.click(`${ROW} [data-nd="drain"]`);
+    await page.waitForSelector(`${ROW} [data-nd="online"]`, { timeout: 10000 });
+    await beatIn({ sessions: [], published: {} });
+    const paused = await page.evaluate(sel => { const b = document.querySelector(sel + ' [data-nd="online"]');
+      return { text: b.textContent.trim(), says: b.closest('.ndact').querySelector('.sub').textContent, name: b.closest('.ndact').querySelector('.name').textContent,
+               gone: !document.querySelector(sel + ' [data-nd="disable"], ' + sel + ' [data-nd="enable"]') }; }, ROW);
+    const old = await napi('/api/v1/nodes', { action: 'disable', id: minted.id });
+    ok(page.dialogs.length === 0 && paused.text === 'Take work again' && paused.name === 'Take work again' && paused.gone
+       && /no new job and no new session/.test(paused.says) && /its jobs, its sessions, its containers and its VMs/.test(paused.says)
+       && /paused/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent))
+       && old.ok,
+       `Pause new work asks nothing, says what goes on and what does not, reads paused in the header's pill, and Disable is no button (its old action pauses) (${JSON.stringify({ paused, old })})`);
+    // The design's order for a machine's Advanced actions: availability,
+    // then protection (the lock that is undone beside itself before the one
+    // that is not), upkeep, and removal last. The two locks stood above
+    // Pause, and Lock down above Lock system changes.
+    const order = await page.evaluate(sel => {
+      const kind = v => ({ drain: 'availability', online: 'availability', lock: 'protection', unlock: 'protection', lockdown: 'protection2',
+                           'cache-clear': 'upkeep', 'hold-next': 'upkeep', unenroll: 'removal' })[v] || v;
+      return [...document.querySelectorAll(sel + ' .ndacts .ndact [data-nd]')].map(b => kind(b.dataset.nd));
+    }, ROW);
+    const want = ['availability', 'protection', 'protection2', 'upkeep', 'removal'];
+    const seen = order.filter((k, i) => want.includes(k) && order.indexOf(k) === i);
+    ok(seen.join() === want.filter(k => seen.includes(k)).join() && seen[0] === 'availability' && seen.at(-1) === 'removal',
+       `a machine's Advanced actions stand in the design's order: availability, protection, upkeep, removal (${order.join(', ')})`);
+    await spaceSettings(page, 'gamma');   // Also works on is the space's
+    const opt = await page.$$eval('#rnNode option', (os, id) => (os.find(o => o.value === id)?.textContent || ''), minted.id);
+    ok(/paused: takes no new work/.test(opt), `...and the space settings' node picker lists it, marked paused (${opt})`);
+    await page.evaluate(() => { closeRename(); openNodesTab(); });   // the space's page left for the Nodes page again
     // What it does is said on its row (Advanced's
     // actions a row each, the words beside the button, not in a tooltip).
+    // (once the row has heard that nothing runs there any more)
+    await page.waitForFunction(sel => /Takes AerieOS off the machine/.test(document.querySelector(sel + ' [data-nd="unenroll"]')?.closest('.ndact')?.querySelector('.sub')?.textContent || ''),
+      ROW, { timeout: 15000 }).catch(() => {});
     const unro = await page.$eval(`${ROW} [data-nd="unenroll"]`, b => ({ text: b.textContent, title: b.closest('.ndact')?.querySelector('.sub')?.textContent || '' }));
     ok(/Un-enroll/.test(unro.text) && /Takes AerieOS off the machine/.test(unro.title) && !(await page.$(`${ROW} [data-nd="retire"]`)),
        'Un-enroll is the one way off, cleaning the machine where it can; Remove and Uninstall are gone');
@@ -1861,10 +1872,10 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
        `Un-enroll asks whether you are sure and says what goes and what stays, three rings to tick, none ticked (${JSON.stringify(dlg.ticks)})`);
     await page.click('#ndBody #ndUnCancel');
     await page.waitForFunction(() => document.getElementById('ndmodal').hidden, null, { timeout: 5000 });
-    await page.click(`${ROW} [data-nd="enable"]`);
-    await page.waitForSelector(`${ROW} [data-nd="disable"]`, { timeout: 10000 });
+    await page.click(`${ROW} [data-nd="online"]`);
+    await page.waitForSelector(`${ROW} [data-nd="drain"]`, { timeout: 10000 });
     // Its state is the header's pill over the row.
-    ok(/online/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent)), '...and Enable puts it back online');
+    ok(/online/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent)), '...and Take work again puts it back online');
     await page.click(`${ROW} [data-nd="host-only"]`);
     await page.waitForSelector(`${ROW} [data-nd="host-off"]`, { timeout: 10000 });
     // ...except as where its containers may also go (prefs.hosts),
@@ -1883,7 +1894,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     const hostsNow = await gammaHosts(minted.id);
     ok(!hosted.error && hostsNow.join() === minted.id,
        `...but a space may name it under Hosts its containers on (${hosted.error || hostsNow.join()})`);
-    await page.evaluate(n => renameProject(n, 'project'), 'gamma');   // Also works on is the space's
+    await spaceSettings(page, 'gamma');   // Also works on is the space's
     await page.waitForSelector(`#rnNodesMore:not([hidden]) .rnmore[data-id="${minted.id}"]`, { timeout: 10000 });
     ok(/Hosting only/.test(await page.$eval(`#rnNodesMore .rnmore[data-id="${minted.id}"]`, r => r.textContent))
        && await page.$eval('.rnbar[data-rnbar="runs"] [data-rnsave]', b => b.disabled),
@@ -1892,7 +1903,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     await page.click(`#rnNodesMore .rnmore[data-id="${minted.id}"] [data-morerm]`);
     const left = await until(async () => (await gammaHosts('')).length === 0 || null, 15000, 300);
     ok(left === true, `...and its bin there takes it off at once (${left})`);
-    await page.click('#rnCancel');
+    await page.evaluate(() => { closeRename(); openNodesTab(); });   // the space's page left for the Nodes page again
     await napi('/api/prefs', { project: 'gamma', hosts: [] });
     await page.click(`${ROW} [data-nd="host-off"]`);
     await page.waitForSelector(`${ROW} [data-nd="host-only"]`, { timeout: 10000 });
@@ -1968,7 +1979,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     // Said as the Sessions section's facts: how it
     // reaches the controller, and its door, the machine's own way in.
     const facts = await page.$eval(`${ROW} .ndsessfacts`, e => e.textContent.replace(/\s+/g, ' '));
-    ok(/Reaches the controller ?(over the LAN|over WireGuard|through )/.test(facts),
+    ok(/Reaches the controller ?(over the LAN|through )/.test(facts),
        `the Sessions section says how the node reaches the controller, as it was enrolled (${facts.slice(0, 120)})`);
     const doorRow = await page.$eval(`${ROW} .nddoor`, e => ({ text: e.textContent, on: e.querySelector('[data-nd="door"]').dataset.on,
       cmd: e.querySelector('.ndcmd')?.textContent || '' }));
@@ -2032,9 +2043,21 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       await page.waitForFunction(sel => /host-passthrough/.test(document.querySelector(sel)?.textContent || ''), VM, { timeout: 10000 });
       ok(!(await page.$(`${VM} [data-nd="feature"]`)),
          '...a machine with no /dev/kvm says why on the row and offers no Install');
+      // A stick's boot before its system pool: the row says what it waits for, with the Storage page's link.
+      await hello({ ...CENSUS, features: feats({ waits: 'pool' }) });
+      await page.evaluate(async () => { await refresh(); await loadNodes(); });
+      await page.waitForFunction(sel => /waits for this machine's system pool/.test(document.querySelector(sel)?.textContent || ''), VM, { timeout: 10000 }).catch(() => {});
+      const waits = await page.$eval(VM, e => ({ said: /waits for this machine's system pool/.test(e.textContent), link: !!e.querySelector('a.pagelink'), live: !!e.querySelector('[data-nd="feature"]') }));
+      ok(waits.said && waits.link && !waits.live, `...one started from the USB edition without its system pool says VM host waits for it, links Storage and offers no Install (${JSON.stringify(waits)})`);
       await hello({ ...CENSUS, features: feats({ installed: true }) });
       await page.evaluate(async () => { await refresh(); await loadNodes(); });
       await page.waitForFunction(sel => document.querySelector(sel + ' [data-nd="feature"]')?.textContent === 'Uninstall', VM, { timeout: 10000 });
+      // Its settings are VM host's own, on the VMs page for this node (vms.mjs walks them): the row links there
+      // and carries no setting of its own.
+      const link = await page.$eval(VM, e => ({ href: e.querySelector('a.pagelink[href^="#/containers/vms/"]')?.getAttribute('href') || '',
+        ticks: e.querySelectorAll('input[type=checkbox]').length }));
+      ok(link.href === `#/containers/vms/${encodeURIComponent(minted.id)}` && link.ticks === 0,
+         `...and once installed its settings are a link to the VMs page for this node, with no tick on the row (${JSON.stringify(link)})`);
       page.dialogs.length = 0;
       await page.click(`${VM} [data-nd="feature"]`);
       const rm = await featJob();
@@ -2596,7 +2619,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
       await hello({ ...ANDROID, system: 'darwin', arch: 'arm64', os: 'macOS 15.1' });
       const mac = await emuApi();
       ok(mac.wrong_platform === 'linux/*' && mac.missing.length === 0,
-         `a Mac node says the tools are packaged for linux, rather than offering an install (${
+         `a node of another system says the tools are packaged for linux, rather than offering an install (${
            mac.wrong_platform} / ${JSON.stringify(mac.missing)})`);
       const no = await napi('/api/emulator', { action: 'add', node: minted.id,
         image: 'system-images;android-31;google_apis;x86_64' });
@@ -2667,8 +2690,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   await page.evaluate(() => { nodesList = null; });
   // The node is the space's: its own dialog, the card's door; the
   // build command and outputs are the repository's, in its settings after.
-  await page.evaluate(n => renameProject(n, 'project'), 'alpha');
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha');
   await page.waitForSelector('#rnNodeField:not([hidden])', { timeout: 10000 });
   ok(true, 'the node picker appears on the first opening after a load, when the list arrives, not on the next one');
   await page.waitForFunction(id => [...document.querySelectorAll('#rnNode option')].some(o => o.value === id),
@@ -2858,19 +2880,19 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(/refuses this controller's \S+: it trusts a different key than the one this build is signed under; its Enroll script, run again on that machine, pins this controller's key$/.test(keyRow.lead || '')
      && keyRow.dead && keyRow.enroll,
      `...and its row says the same, with Update agent dead and the Enroll script live beside it (${JSON.stringify(keyRow).slice(0, 260)})`);
-  // A node draining or disabled is handed nothing, its update included:
+  // A paused node is handed nothing, its update included:
   // neither its bell row nor its own promises one, and Update agent is dead.
   const pausedRow = await page.evaluate(id => { const d = document.createElement('div');
     d.innerHTML = attRow({ kind: 'agent', node: 'box', id: 'n_paused', from: '0.9.1', to: '0.9.2', window: false, auto: false, back: '', failed: '',
-      projects: [], held: '', way: '', paused: 'draining' });
+      projects: [], held: '', way: '', paused: 'paused' });
     const bell = d.textContent.replace(/\s+/g, ' ');
     const n = nodesList.find(x => x.id === id); if (!n) return { bell };
-    d.innerHTML = ndRowHtml({ ...n, state: 'disabled' });
+    d.innerHTML = ndRowHtml({ ...n, state: 'draining' });
     const upd = [...d.querySelectorAll('.ndagent button')].find(b => b.textContent === 'Update agent');
     return { bell, lead: d.querySelector('.ndagent .lead')?.textContent || '', dead: !!upd?.disabled && !upd.dataset.nd }; }, minted.id);
-  ok(/no update is sent while it is draining/.test(pausedRow.bell) && !/updates itself/.test(pausedRow.bell)
-     && /: no update is sent while it is disabled$/.test(pausedRow.lead || '') && !/press Update agent/.test(pausedRow.lead || '') && pausedRow.dead,
-     `a draining or disabled node behind is promised no update on its bell row or its own, with Update agent dead (${JSON.stringify(pausedRow).slice(0, 260)})`);
+  ok(/no update is sent while it is paused/.test(pausedRow.bell) && !/updates itself/.test(pausedRow.bell)
+     && /: no update is sent while it is paused$/.test(pausedRow.lead || '') && !/press Update agent/.test(pausedRow.lead || '') && pausedRow.dead,
+     `a paused node behind is promised no update on its bell row or its own, with Update agent dead (${JSON.stringify(pausedRow).slice(0, 260)})`);
   // A node that refused this controller's bundle keeps the one it had, and
   // that is said: a row of its own in the same voice, with
   // what was wrong as one phrase and nothing of the keys that node takes
@@ -2905,6 +2927,14 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(heldNote && heldNote.note === "Refused this controller's bundle: scripts/aerie is changed: its bytes are not the ones the release signed. Its terminals and jobs run the one it had."
      && !heldNote.plain,
      `the node's Sessions section says it refused the bundle, what was wrong, and that it runs the one it had, and says nothing without the refusal (${heldNote?.note})`);
+  // One with no bundle from before runs nothing: said in place of that.
+  const bareNote = await page.evaluate(id => { const n = nodesList.find(x => x.id === id); if (!n) return null;
+    const d = document.createElement('div');
+    d.innerHTML = nodeSessionsSection({ ...n, config: { ...(n.config || {}), host_only: false }, bundle_held: 'the controller sent no signature with it', bundle_bare: 'box refused' });
+    return [...d.querySelectorAll('.sub.warn')].map(e => e.textContent).find(t => /Refused this controller's bundle/.test(t)) || ''; }, minted.id);
+  ok(/the controller sent no signature with it\. It has none from before, so no toolchain or coding agent installs here and no session starts: its console can allow a build nobody signed/.test(bareNote || '')
+     && !/run the one it had/.test(bareNote || ''),
+     `...and one with no bundle from before is said to install nothing and start no session, with what its console can do (${bareNote})`);
   // A node that would refuse this build (it checks signatures, this build is
   // unsigned) is not told to press Update agent: the row says what
   // keeps it, once, and the button is dead; the Updates fact says only what
@@ -2972,7 +3002,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
      `...and the server refuses the same jobs, not only the buttons (${(refused.error || 'no error').slice(0, 60)})`);
   // The same number and a different file: the agent moved without its
   // version constant, and the row said "runs 0.6.92 and ships 0.6.92" on a
-  // walk (docs/journeys.md, 23 Sep). It names the files now.
+  // walk (23 Sep). It names the files now.
   await fetch(base + '/api/v1/agent/hello', { method: 'POST',
     headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ census: CENSUS, version: shipped.version, digest: 'sha256:' + '0'.repeat(64) }) });
@@ -2993,6 +3023,15 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(/Nothing installs here until it is/.test(await page.$eval('.doc .librarytab .libstale', e => e.textContent))
      && await page.$eval('.doc .librarytab [data-libcheck]', b => b.disabled),
      'the Library says so too over its cards, its Check held, and the server installs nothing onto a node that is behind');
+  // A node that refused the bundle and has none: the Library says it over its cards.
+  const bareLib = await page.evaluate(id => { const n = nodesList.find(x => x.id === id);
+    n.bundle_bare = "agentbox refused this controller's bundle (the controller sent no signature with it) and has none from before, so no toolchain or coding agent installs there and no session starts";
+    readMoved('library'); drawPanes();
+    const out = document.querySelector('.doc .librarytab .libbare')?.textContent || '';
+    delete n.bundle_bare; readMoved('library'); drawPanes();
+    return { out, after: !!document.querySelector('.doc .librarytab .libbare') }; }, minted.id);
+  ok(/^Agentbox refused this controller's bundle .* has none from before, so no toolchain or coding agent installs there and no session starts\.$/.test(bareLib.out) && !bareLib.after,
+     `...and one that refused the bundle with none from before is said over the cards, only while it is so (${bareLib.out.slice(0, 80)})`);
   // Its own update is the way out and is never held.
   const upd = await napi('/api/v1/nodes', { action: 'update-agent', id: minted.id });
   const uj = upd.job ? await napi(`/api/v1/jobs?id=${upd.job}`) : null;
@@ -3105,8 +3144,8 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   await fetch(base + '/api/v1/agent/hello', { method: 'POST',
     headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ census: { ...CENSUS, session: SE, mounts: [...CENSUS.mounts,
-      { path: '/devdata', source: 'nas:/mnt/user/bb-sandbox/devdata', type: 'nfs', ro: false, mounted: true,
-        real: 'nas:/mnt/user/bb-sandbox/devdata', stale: true,
+      { path: '/devdata', source: 'nas:/mnt/user/node-1/devdata', type: 'nfs', ro: false, mounted: true,
+        real: 'nas:/mnt/user/node-1/devdata', stale: true,
         error: 'mounted, but the handle is stale: the export was re-created under it on the host; re-export it there, then Apply storage here' }] },
       version: shipped.version, digest: shipped.digest }) });
   await page.evaluate(() => { nodesList = null; openNodesTab(); });
@@ -3126,7 +3165,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   const staleMounts = [{ path: '/mnt/old', source: 'nas:/mnt/user/old', type: 'nfs', ro: false },
                        { path: '/mnt/new2', source: 'nas:/mnt/user/new2', type: 'nfs', ro: false }];
   await napi('/api/v1/nodes', { action: 'config', id: minted.id, config: {
-    mounts: [...staleMounts, { path: '/devdata', source: 'nas:/mnt/user/bb-sandbox/devdata', type: 'nfs', ro: false }],
+    mounts: [...staleMounts, { path: '/devdata', source: 'nas:/mnt/user/node-1/devdata', type: 'nfs', ro: false }],
     stores: {}, network: { mode: 'dhcp' } } });
   await page.evaluate(async id => { await loadNodes(); delete nodesConf[id]; readMoved('nodes'); drawPanes(); }, minted.id);
   await page.waitForFunction(id => [...document.querySelectorAll(`.nodestab .ndrow[data-node="${id}"] .ndmount .ndmwhy`)]
@@ -3308,8 +3347,8 @@ await page.waitForSelector('.pane .bar #ndVm', { timeout: 20000 });
 // somebody having to remember the flag.
 await page.click('.pane .bar #ndEnroll');
 await page.waitForSelector('#ndBody #ndEnUser', { timeout: 10000 });
-// The machine's system: the vetted ones by name, nothing tagged dev
-// while Offer dev features is off, Ubuntu first as the default.
+// The machine's system: the vetted ones by name, nothing tagged dev,
+// Ubuntu first as the default.
 const sysOpts = await page.$$eval('#ndBody #ndEnSystem option', os => os.map(o => `${o.value}:${o.textContent}`));
 ok(sysOpts.length >= 2 && sysOpts[0].startsWith('ubuntu:') && sysOpts.some(o => o.startsWith('rocky:')) && !sysOpts.some(o => /\(dev\)/.test(o)),
    `the dialog asks which system the machine runs, the walked ones only (${sysOpts.join(', ')})`);
@@ -3362,21 +3401,6 @@ await section("and the route hands the enroll token the provisioner itself", asy
      `...and the route hands the enroll token the provisioner itself (${r.status}, ${body.length} bytes)`);
   const no = await fetch(URL.replace(/\/$/, '') + '/api/v1/agent/download?what=provisioner');
   ok(no.status === 401, '...and nobody else');
-  // A Mac is a dev feature until one is proven: with
-  // dev features off the dialog names no Mac and the route serves no Mac
-  // provisioner; on, the route serves it.
-  const macAt = URL.replace(/\/$/, '') + '/api/v1/agent/download?what=provisioner-macos';
-  const off = await fetch(macAt, { headers: { Authorization: 'Bearer ' + tok } });
-  ok(!(await page.$eval('#ndBody .ndtoken', el => /provision-macos/.test(el.textContent))) && off.status === 404,
-     `...and with dev features off, no Mac is offered and its provisioner is not served (${off.status})`);
-  const dev = on => page.evaluate(async v => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: v } }) }); }, on);
-  await dev(true);
-  const mac = await fetch(macAt, { headers: { Authorization: 'Bearer ' + tok } });
-  const macBody = await mac.text();
-  await dev(false);
-  ok(mac.status === 200 && /launchd|LaunchAgents/.test(macBody) && !/BBSANDBOX/.test(macBody),
-     `...and with them on, the same route serves the macOS provisioner (${mac.status}, ${macBody.length} bytes)`);
 });
 ok(await page.evaluate(async () => { await loadNodes();
      return (nodesList.find(n => n.name === 'joesbox')?.config || {}).user; }) === 'joe',
@@ -3388,64 +3412,35 @@ await page.evaluate(async () => {
 });
 
 // Enroll node asks its questions and answers with one script: the
-// provisioner, the answers and the token inside, and behind WireGuard the
-// router's config narrowed to the controller, with the router's one-way
-// rules on the dialog. A config that cannot be used is refused before a
-// pending row is made.
+// provisioner, the answers and the token inside. The ways in it offers are
+// the LAN and a public hostname, and the one SSH door cloudflared; a
+// tunnel the node brings up itself, or a Tailscale door, is refused by the
+// server before a pending row is made.
 await section("Enroll node asks its questions and answers with one script", async () => {
-  const WG = ['[Interface]', 'PrivateKey = cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA=',
-    'Address = 10.6.0.5/32', 'DNS = 192.168.1.1', '', '[Peer]',
-    'PublicKey = cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA=', 'AllowedIPs = 0.0.0.0/0',
-    'Endpoint = home.example.net:51820', ''].join('\n');
   const rows = async () => (await page.evaluate(async () => { await loadNodes(); return nodesList.length; }));
-  // WireGuard and the Tailscale door have no walk on record: with dev
-  // features off they are not offered, and the server refuses them.
-  const devSet = v => page.evaluate(async on => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: on } }) });
-    await refresh(); }, v);
-  await devSet(false);
   await page.click('.pane .bar #ndEnroll');
   await page.waitForSelector('#ndBody #ndEnReach', { timeout: 10000 });
-  const offeredOff = await page.evaluate(() => ({ reach: [...$('ndEnReach').options].map(o => o.value),
+  const offered = await page.evaluate(() => ({ reach: [...$('ndEnReach').options].map(o => o.value),
     door: [...$('ndEnDoor').options].map(o => o.value) }));
   // What a person can see or open: the shown text and the help of shown
-  // rows (Tailscale Funnel, a tunnel of one's own at home, is not the door).
-  const namedOff = await page.evaluate(() => {
+  // rows (Tailscale Funnel, a tunnel of one's own at home, is not a door).
+  const named = await page.evaluate(() => {
     const seen = [$('ndBody').innerText, ...[...$('ndBody').querySelectorAll('[data-help]')]
       .filter(e => e.offsetParent).map(e => e.dataset.help)].join(' ');
     return seen.match(/WireGuard|Tailscale(?! Funnel)|tailnet/g) || [];
   });
-  ok(!namedOff.length, `...and nothing shown in the dialog, its help included, names them (${namedOff.join(', ')})`);
-  const refusedOff = await page.evaluate(wg => nodeAct({ action: 'enroll', script: true, name: 'wgoff', reach: 'wireguard',
-    controller: location.origin, wg_conf: wg }), WG);
-  ok(offeredOff.reach.join() === 'lan,public' && offeredOff.door.join() === ',cloudflared'
-     && /WireGuard, and a Tailscale SSH door, are dev features/.test(refusedOff.error || ''),
-     `with dev features off, Enroll node offers the LAN, a public hostname and the cloudflared door, and the server refuses WireGuard and Tailscale (${JSON.stringify(offeredOff)}; ${refusedOff.error})`);
-  await page.click('#ndBody #ndEnCancel');
-  await devSet(true);
-  await page.click('.pane .bar #ndEnroll');
-  await page.waitForSelector('#ndBody #ndEnReach', { timeout: 10000 });
-  ok(await page.$eval('#ndBody #ndEnWgRow', r => r.hidden) && await page.$eval('#ndBody #ndEnCtl', i => i.value) === new globalThis.URL(URL).origin,
-     'Enroll node asks how the machine reaches the controller, at this page\'s address, with no config to choose on the LAN');
-  await fillHeld(page, '#ndBody #ndEnName', 'cloudbox');
-  await page.selectOption('#ndBody #ndEnReach', 'wireguard');
-  ok(!await page.$eval('#ndBody #ndEnWgRow', r => r.hidden), '...and asks for the router\'s config once WireGuard is picked');
-  // A name, not an address: nothing resolves names through the tunnel.
   const before = await rows();
-  await fillHeld(page, '#ndBody #ndEnCtl', 'http://aerieos.lan:7680');
-  await page.setInputFiles('#ndBody #ndEnWg', { name: 'cloudbox.conf', mimeType: 'text/plain', buffer: Buffer.from(WG) });
-  await page.waitForFunction(w => document.querySelector('#ndBody #ndEnWgText')?.value === w, WG, { timeout: 5000 });
-  ok(true, 'a chosen config file lands in the box beside it, to read or change before it is sent');
-  await page.click('#ndBody #ndEnGo');
-  await page.waitForFunction(() => document.querySelector('#ndBody #ndEnGo') && !document.querySelector('#ndBody #ndEnGo').disabled
-    && document.querySelector('#ndBody #ndEnName')?.value === 'cloudbox', null, { timeout: 15000 });
-  ok(await rows() === before && await page.$eval('#ndBody #ndEnReach', s => s.value) === 'wireguard'
-     && await page.$eval('#ndBody #ndEnCtl', i => i.value) === 'http://aerieos.lan:7680',
-     'a controller named rather than addressed is refused, no pending row made, and the answers are still there');
-  await fillHeld(page, '#ndBody #ndEnCtl', 'http://192.168.1.16:7680');
-  // Pasted this time, into the box the refusal kept filled.
-  ok(await page.$eval('#ndBody #ndEnWgText', t => t.value) === WG, '...and a refusal keeps it there');
-  await fillHeld(page, '#ndBody #ndEnWgText', WG);
+  const refused = await page.evaluate(async () => ({
+    wg: (await nodeAct({ action: 'enroll', script: true, name: 'wgoff', reach: 'wireguard', controller: location.origin })).error || '',
+    ts: (await nodeAct({ action: 'enroll', script: true, name: 'tsoff', reach: 'lan', controller: location.origin,
+                         door: 'tailscale', door_secret: 'tskey-auth-x' })).error || '' }));
+  ok(offered.reach.join() === 'lan,public' && offered.door.join() === ',cloudflared' && !named.length
+     && /no such way/.test(refused.wg) && /no such door/.test(refused.ts) && await rows() === before,
+     `Enroll node offers the LAN, a public hostname and the cloudflared door, names no other, and the server refuses the rest with no row made (${JSON.stringify({ offered, named, refused })})`);
+  ok(await page.$eval('#ndBody #ndEnCtl', i => i.value) === new globalThis.URL(URL).origin,
+     'Enroll node asks how the machine reaches the controller, at this page\'s address');
+  await fillHeld(page, '#ndBody #ndEnName', 'cloudbox');
+  await fillHeld(page, '#ndBody #ndEnCtl', 'http://192.168.1.77:7680');
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#ndBody #ndEnGo')]);
   const file = dl.suggestedFilename();
   const script = readFileSync(await dl.path(), 'utf8');
@@ -3458,19 +3453,14 @@ await section("Enroll node asks its questions and answers with one script", asyn
   // Debian family's, sourced by the core from $dir/provision-family.sh.
   ok(part('FAMILY') === readFileSync(`${REPO}/nodes/families/deb.sh`, 'utf8') && /base64 -d > "\$dir\/provision-family\.sh"/.test(script),
      'the script carries the picked system\'s provisioner family beside the core');
-  const conf = part('WGCONF');
-  ok(/AllowedIPs = 192\.168\.1\.16\/32/.test(conf) && !/0\.0\.0\.0\/0|DNS/.test(conf) && /PersistentKeepalive = 25/.test(conf),
-     `...with the router's config routing the controller alone (${conf.split('\n').filter(l => /Allowed|Keep/.test(l)).join('; ')})`);
   const run = script.split('\n').find(l => l.startsWith('bash "$dir/provision-linux.sh"')) || '';
-  ok(/--controller 'http:\/\/192\.168\.1\.16:7680' --token-file "\$dir\/token"/.test(run) && !/bbe_/.test(run)
-     && /printf '%s\\n' 'bbe_[^']+' > "\$dir\/token"/.test(script) && /--wg-conf "\$dir\/bb\.conf"/.test(run),
-     `...and runs it with the controller, the token and the tunnel (${run.replace(/bbe_[^']+/, 'bbe_…').slice(0, 140)})`);
-  const home = await page.$eval('#ndBody #ndHome', e => e.textContent);
-  ok(/ip saddr 10\.6\.0\.5 ip daddr 192\.168\.1\.16 tcp dport 7680 accept/.test(home) && /ip saddr 10\.6\.0\.5 drop/.test(home),
-     'the dialog gives the router\'s half: the node may open the controller\'s port and nothing else');
+  ok(/--controller '[^']*192\.168\.1\.77:7680' --token-file "\$dir\/token"/.test(run) && !/bbe_/.test(run)
+     && /printf '%s\\n' 'bbe_[^']+' > "\$dir\/token"/.test(script) && !/wg-conf/.test(script),
+     `...and runs it with the controller and the token (${run.replace(/bbe_[^']+/, 'bbe_…').slice(0, 140)})`);
+  ok(!await page.$('#ndBody #ndHome'), 'on the LAN nothing at home changes, so the dialog names no rule for it');
   const row = await page.evaluate(async () => { await loadNodes(); return nodesList.find(n => n.name === 'cloudbox'); });
-  ok(row?.state === 'pending' && row.config?.tunnel?.addr === '10.6.0.5',
-     `...and the pending row knows its tunnel address before the machine exists (${JSON.stringify(row?.config)})`);
+  ok(row?.state === 'pending' && !row.config?.tunnel,
+     `...and the pending row is made, reaching the controller on the LAN (${JSON.stringify(row?.config)})`);
   await page.click('#ndBody #ndTokDone');
   if (row) await page.evaluate(id => nodeAct({ action: 'retire', id }), row.id);
   // Through a public hostname: the dialog holds Hosting only on,
@@ -3483,11 +3473,11 @@ await section("Enroll node asks its questions and answers with one script", asyn
   await fillHeld(page, '#ndBody #ndEnName', 'vpsbox');
   await page.selectOption('#ndBody #ndEnReach', 'public');
   const cf = await page.evaluate(() => ({ host: $('ndEnHost').checked, held: $('ndEnHost').disabled,
-    sess: $('ndEnSess').checked, ctl: $('ndEnCtl').value, hint: !$('ndEnCfHint').hidden, wg: $('ndEnWgRow').hidden,
+    sess: $('ndEnSess').checked, ctl: $('ndEnCtl').value, hint: !$('ndEnCfHint').hidden,
     fw: !$('ndEnFwRow').hidden && $('ndEnFw').checked }));
-  ok(cf.host && cf.held && !cf.sess && cf.ctl === 'https://' && cf.hint && cf.wg && cf.fw,
+  ok(cf.host && cf.held && !cf.sess && cf.ctl === 'https://' && cf.hint && cf.fw,
      `a public hostname holds Hosting only on, takes sessions off, offers the firewall ticked, and asks for the name (${JSON.stringify(cf)})`);
-  await fillHeld(page, '#ndBody #ndEnCtl', 'https://192.168.1.16');
+  await fillHeld(page, '#ndBody #ndEnCtl', 'https://192.168.1.77');
   await page.click('#ndBody #ndEnGo');
   await page.waitForFunction(() => document.querySelector('#ndBody #ndEnGo') && !document.querySelector('#ndBody #ndEnGo').disabled
                                    && document.querySelector('#ndBody #ndEnName'), null, { timeout: 10000 });
@@ -3511,7 +3501,7 @@ await section("Enroll node asks its questions and answers with one script", asyn
   // refused rather than a second waiting row; the row shows what its
   // script was made with, its id, and offers the script again or Discard.
   const napi = api;
-  const dup = await napi('/api/v1/nodes', { action: 'enroll', script: true, name: 'vpsbox', user: 'bb', reach: 'lan', controller: 'http://192.168.1.16:7680' });
+  const dup = await napi('/api/v1/nodes', { action: 'enroll', script: true, name: 'vpsbox', user: 'bb', reach: 'lan', controller: 'http://192.168.1.77:7680' });
   ok(/already a node called vpsbox/.test(dup.error || '') && /Discard/.test(dup.error || ''),
      `a second script with a waiting row's name is refused, pointing at the row (${dup.error})`);
   await page.click('#ndBody #ndTokDone');
@@ -3581,25 +3571,17 @@ await section("Enroll node asks its questions and answers with one script", asyn
      `...and the pending row knows the door (${JSON.stringify(row3?.config?.door)})`);
   await page.click('#ndBody #ndTokDone');
   if (row3) await page.evaluate(id => nodeAct({ action: 'retire', id }), row3.id);
-  // Off again, for what follows: dev features were on for WireGuard above.
-  await devSet(false);
 });
 
-// What is offered: with unvetted features off the
-// generator knows one hypervisor, the one every sandbox here was made on,
-// and refuses the rest with the sentence that names the switch. The rest
-// of this section runs with the switch on, as a dev instance does.
+// What is offered: the generator knows one hypervisor, the one a node has
+// been made on, and refuses the rest in a sentence.
 await section("What is offered", async () => {
   const probe = await page.evaluate(() => nodeAct({ action: 'vm-xml', name: 'probe' }));
-  ok((probe.catalog || []).map(h => h.id).join() === 'unraid' && !probe.catalog[0].dev,
-     `with unvetted features off the generator offers Unraid alone (${(probe.catalog || []).map(h => h.id).join(', ')})`);
-  await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: false } }) }); });
+  ok((probe.catalog || []).map(h => h.id).join() === 'unraid' && !('dev' in probe.catalog[0]),
+     `the generator offers Unraid alone (${(probe.catalog || []).map(h => h.id).join(', ')})`);
   const no = await page.evaluate(() => nodeAct({ action: 'vm-xml', name: 'probe', hv: 'proxmox' }));
-  ok(/Proxmox VE is dev, not yet vetted/.test(no.error || '') && /Offer dev features/.test(no.error || ''),
-     `...and refuses another, naming the switch (${no.error})`);
-  await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: true } }) }); });
+  ok(/Proxmox VE is not yet vetted, so it is not offered here/.test(no.error || ''),
+     `...and refuses another, saying why (${no.error})`);
 });
 // A VM catalog that lands after its dialog closed paints over nothing else:
 // Render a VM, closed before the answer, Enroll opened in the same
@@ -3630,16 +3612,12 @@ await page.click('.pane .bar #ndVm');
 await page.waitForSelector('#ndBody .vmform', { timeout: 10000 });
 ok(await page.$eval('#ndBody', b => !b.querySelector('.vmmade')),
    'New VM opens on the machine\'s sizes, with nothing rendered yet');
-// Every hypervisor with a template here is offered, and the list is the
-// server's: the templates that actually ship, not a copy of them in the page.
-await page.waitForFunction(() => (document.querySelectorAll('#ndBody #vm_hv option') || []).length > 1,
+// The picker's list is the server's: what is vetted, with no mark on it.
+await page.waitForFunction(() => (document.querySelectorAll('#ndBody #vm_hv option') || []).length > 0,
                            null, { timeout: 15000 });
-const kinds = await page.$$eval('#ndBody #vm_hv option', os => os.map(o => o.value));
-ok(kinds.includes('unraid') && kinds.includes('proxmox') && kinds.length >= 5,
-   `the picker offers every hypervisor a template ships for (${kinds.join(', ')})`);
-ok(await page.$$eval('#ndBody #vm_hv option', os => os.filter(o => o.value !== 'unraid').every(o => / \(dev\)$/.test(o.textContent))
-                                                     && !/dev/.test(os.find(o => o.value === 'unraid').textContent)),
-   '...the unproven ones tagged dev and Unraid not');
+const kinds = await page.$$eval('#ndBody #vm_hv option', os => os.map(o => [o.value, o.textContent]));
+ok(kinds.map(k => k[0]).join() === 'unraid' && !/dev/.test(kinds[0][1]),
+   `the picker offers the vetted hypervisor, unmarked (${kinds.map(k => k[1]).join(', ')})`);
 await fillHeld(page, '#ndBody #vm_name', 'bb-sandbox-2');
 await fillHeld(page, '#ndBody #vm_memory_gb', '24');
 await page.click('#ndBody #vmGo');
@@ -3694,111 +3672,36 @@ ok(/<uuid>b091db01-cbdd-07b7-c797-79ca40d31a00<\/uuid>/.test(kept)
 const badId = await page.evaluate(() => nodeAct({ action: 'vm-xml', uuid: 'nope' }));
 ok(!!badId.error && !badId.text, '...and something that is not a uuid is refused');
 
-// ---- and the same machine on somebody else's hypervisor ---------------------
-// A node is a machine, not an Unraid machine. The picker switches template,
-// and what changes with it is the artifact, the steps, and the MAC range.
-// The last is the one nobody gets right by hand: VMware refuses a static
-// address outside its own, Hyper-V and VirtualBox hand out their own, and a
-// machine wearing the wrong prefix is the one that collides.
-await page.selectOption('#ndBody #vm_hv', 'proxmox');
-await page.waitForFunction(() => !!document.querySelector('#ndBody #vm_vmid'),
-                           null, { timeout: 10000 });
-ok(true, 'switching to Proxmox asks for the VM id it numbers machines with');
-await page.click('#ndBody #vmGo');
-await page.waitForFunction(() => /qm create/.test(document.querySelector('#ndBody .vmxml')?.textContent || ''),
-                           null, { timeout: 15000 });
-await section("Proxmox comes back as a qm create with the same machine in it", async () => {
-  const pve = await page.$eval('#ndBody .vmxml', p => p.textContent);
-  ok(/qm create 9000/.test(pve) && /--cores 6/.test(pve) && /--memory 24576/.test(pve)
-     && /--smbios1 uuid=[0-9a-f-]{36}/.test(pve),
-     'Proxmox comes back as a qm create with the same machine in it');
-  ok(/virtio=52:54:00:/.test(pve), '...on QEMU\'s MAC range, which is what Proxmox is');
-  ok(await page.$eval('#ndBody .vmsteps', ol => /Proxmox host as root/.test(ol.textContent)),
-     '...and the steps are that manager\'s, not Unraid\'s');
-});
-for (const [hv, want, mark] of [['vmware', /^00:50:56:/, /ethernet0\.address/],
-                                ['hyperv', /^00:15:5d:/, /Set-VMNetworkAdapter/],
-                                ['virtualbox', /^08:00:27:/, /VBoxManage createvm/]]){
-  const r = await page.evaluate(h => nodeAct({ action: 'vm-xml', hv: h, name: 'bb-node' }), hv);
-  ok(!r.error && mark.test(r.text) && want.test(r.mac),
-     `${hv} renders its own kind of file, with a MAC in its own range (${r.mac})`);
-  const wrong = await page.evaluate(h => nodeAct({ action: 'vm-xml', hv: h, mac: '52:54:00:11:22:33' }), hv);
-  ok(!!wrong.error && /MAC in/.test(wrong.error),
-     `...and refuses one from another vendor's range rather than writing a machine that collides`);
-}
 ok(!!(await page.evaluate(() => nodeAct({ action: 'vm-xml', hv: 'bhyve' }))).error,
    'a hypervisor with no template here says so rather than guessing');
-await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST',
-  headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: false } }) }); });
 page.errors = [];
 await page.click('#ndBody #vmCancel');
 
-// ---- debug: whose machine logs a node's sessions may read -------------------
+// ---- a machine's own log --------------------------------------------------
 // A session on a node reads the logs of its own WORK (its project's CI runs,
-// what its test runs left) and nothing of the machine. The agent's journal
-// is root's there: the enrolled account is in neither adm nor
-// systemd-journal, so journalctl from a session answers "insufficient
-// permissions". This opens that deliberately, per node, and only while the
-// controller's debug switch is on.
-await section("debug: whose machine logs a node's sessions may read", async () => {
+// what its test runs left) and nothing of the machine: the agent's journal
+// is root's there. A person whose role holds the Debug grant reads one from
+// the node's row, and what can be read is a table: nothing else is run. No
+// space is granted one (diag.mjs holds a session's refusal).
+await section("a machine's own log", async () => {
   const n = (await page.evaluate(async () =>
     (await (await fetch('/api/v1/nodes')).json()).nodes))
     .find(x => x.kind === 'agent');
-  // The asking node is derived from the session's PROJECT, never from the
-  // request and never from a node session's AERIE_NODE, which is a variable a
-  // session can set. So alpha has to be on this node for the question to
-  // have an asker at all.
-  await page.evaluate(async id => {
-    await fetch('/api/prefs', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: 'alpha', node: id }) });
-  }, n.id);
   const read = (node, extra = {}) => page.evaluate(async ([nd, ex]) => {
     const r = await fetch('/api/nodelog', { method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ node: nd, ...ex }) });
     return { status: r.status, ...(await r.json()) };
   }, [node, extra]);
-
-  // Debug mode is on here: the harness starts the controller with
-  // DEBUG_MODE=1, which is what turns it on; off is a
-  // controller started without it, which reset_debug's unit test holds.
-  let r;
-
-  // On, and still refused: the switch grants nothing. The grant is the
-  // PROJECT's since 6 Oct (its settings' Debug), not the node's, so another
-  // project on the same node is not handed it.
-  r = await read(n.name, { project: 'alpha' });
-  ok(r.status === 403 && /alpha has not been granted/.test(r.error || ''),
-     `...and on, a space still reads nothing until it is granted it (${
-       (r.error || '').slice(0, 56)})`);
-
-  const grant = from => page.evaluate(async f => (await (await fetch('/api/prefs', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: 'alpha', log_from: f }) })).json()), from);
-  ok(!(await grant([n.id])).error, 'a space can be granted a node\'s machine logs');
-  const back = (await page.evaluate(async () =>
-    (await (await fetch('/api/status')).json()).projects)).find(x => x.name === 'alpha');
-  ok((back?.prefs?.log_from || []).join() === n.id,
-     '...and the grant is on the space\'s settings, where its dialog reads it');
-  ok(!(await grant([])).error
-     && !((await page.evaluate(async () =>
-          (await (await fetch('/api/status')).json()).projects))
-          .find(x => x.name === 'alpha')?.prefs?.log_from || []).length,
-     'and the grant comes back off, which is the way out');
-
-  // A stream this table does not have is not reachable however it is asked
-  // for: what can be read is a lookup, like everything else the web can run.
-  await grant([n.id]);
-  r = await read(n.name, { project: 'alpha', stream: 'passwd' });
+  let r = await read(n.name, { stream: 'passwd' });
   ok(!!r.error && /no such log/.test(r.error),
      `a log this table does not name is refused, not run (${(r.error || '').slice(0, 40)})`);
-  await grant([]);
-  await page.evaluate(async () => {
-    await fetch('/api/prefs', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: 'alpha', node: '' }) });
-  });
+  r = await read('no-such-node', { stream: 'agent' });
+  ok(r.status === 403 && /no such node/.test(r.error || ''), `...and a node that is not there is said (${r.error})`);
+  const back = (await page.evaluate(async () =>
+    (await (await fetch('/api/status')).json()).projects)).find(x => x.name === 'alpha');
+  ok(!('log_from' in (back?.prefs || {})) && !('diag' in (back?.prefs || {})),
+     'a space\'s settings carry no grant of machine logs or diagnostics');
   page.errors = [];
 });
 
@@ -3832,8 +3735,7 @@ await section("Uninstall from the row", async () => {
     const rj = await napi(`/api/v1/jobs?id=${rb.job}`);
     ok(rj.spec?.apply === 'reboot' && rj.node === plain.id, 'the job asks the agent for the reboot');
     const twice = await napi('/api/v1/nodes', { action: 'poweroff', id: plain.id });
-    ok(twice.ok && /^j_/.test(twice.job || ''), `...and a shutdown pressed meanwhile is queued behind it (${twice.error || twice.job})`);
-    if (twice.job) await napi('/api/v1/jobs', { action: 'cancel', id: twice.job });
+    ok(/already on its way/.test(twice.error || ''), `...and a shutdown pressed meanwhile is told one is on its way (${twice.error || twice.job})`);
     // The tab shows one node at a time, the picker's; laptop is picked
     // for the row, and the controller's own after it.
     await page.evaluate(() => openNodesTab());
@@ -3850,6 +3752,25 @@ await section("Uninstall from the row", async () => {
     // In flight, Reboot keeps its word and wears the ring, saying so (runAttr).
     ok(drawn && drawn[0] && drawn[1] && /Rebooting/.test(drawn[2]) && drawn[3] === 'Reboot' && drawn[4],
        `the row carries Reboot and Shut down, and says the reboot is in flight (${JSON.stringify(drawn)})`);
+    // Restart and shut down are a section of their own: the wait said with
+    // Go now beside it, and Force shut down the one press in the danger
+    // color, asked first.
+    const onoff = await page.evaluate(id => { const sec = document.querySelector(`.ndrow[data-node="${CSS.escape(id)}"] details[data-sect="nodes:onoff"]`);
+      const force = sec?.querySelector('[data-nd="poweroff-force"]');
+      return sec ? { title: sec.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim(), waits: sec.querySelector('.notice')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        now: !!sec.querySelector('[data-nd="power-now"]'), force: !!force, red: force?.classList.contains('danger'), off: sec.querySelector('[data-nd="poweroff"]')?.disabled,
+        caution: sec.querySelector('[data-nd="reboot"]')?.classList.contains('caution'),
+        advanced: !!document.querySelector(`.ndrow[data-node="${CSS.escape(id)}"] details[data-sect="nodes:advanced"] [data-nd="reboot"]`) } : null; }, plain.id);
+    ok(onoff && /Restart and shut down/.test(onoff.title) && /takes no new work and will restart/.test(onoff.waits) && onoff.now && onoff.force && onoff.red
+       && onoff.caution && onoff.off && !onoff.advanced,
+       `Restart and shut down is its own section: the wait with Go now, Shut down held while a reboot is on its way, Force shut down in the danger color, none of it under Advanced (${JSON.stringify(onoff)})`);
+    const went = await napi('/api/v1/nodes', { action: 'power-now', id: plain.id });
+    const rj2 = await napi(`/api/v1/jobs?id=${rb.job}`);
+    ok(went.ok && rj2.spec?.config?.now === true, `Go now ends the wait (${JSON.stringify(went)})`);
+    const forced = await napi('/api/v1/nodes', { action: 'poweroff-force', id: plain.id });
+    const fj = forced.job ? await napi(`/api/v1/jobs?id=${forced.job}`) : {};
+    ok(forced.ok && fj.spec?.apply === 'poweroff' && fj.spec?.config?.force === true, `a forced shut down is a power-off that waits for nothing (${forced.error || forced.job})`);
+    if (forced.job) await napi('/api/v1/jobs', { action: 'cancel', id: forced.job });
     await napi('/api/v1/jobs', { action: 'cancel', id: rb.job });
     // The controller's own row, drawn as the tab draws it: neither verb.
     const local = await page.evaluate(() => /data-nd="(reboot|poweroff)"/.test(
@@ -3888,13 +3809,13 @@ await section("Uninstall from the row", async () => {
       why: r.querySelector('[data-nd="reboot"]')?.closest('.ndact')?.querySelector('.sub')?.textContent || '' }));
     ok(held.dead.every(d => !d) && /A change to this node \(gpu\) is running here: one pressed now waits for it to end/.test(held.why),
        `while a change is applying on the node, Reboot and Shut down say a press waits for it (${held.why})`);
-    // A node with sessions or containers running: Disable and Un-enroll are
-    // ghosted, the row saying what to end first, as the server refuses them.
+    // A node with sessions or containers running: Un-enroll is ghosted, the
+    // row saying what to end first, as the server refuses it.
     const inUse = await page.evaluate(() => ndInUse({ reported: {
       sessions: [{ name: 'u_0123abcd~claude-web' }, { name: 'harness-own' }], published: { 'web-main': [80] } } }));
     ok(inUse === 'end its 1 session on the Sessions card and bring down its 1 container on the Containers page'
        && await page.evaluate(() => ndInUse({ reported: {} })) === '',
-       `a node in use says what to end before Disable and Un-enroll (${inUse})`);
+       `a node in use says what to end before Un-enroll (${inUse})`);
     await napi('/api/v1/jobs', { action: 'cancel', id: g.job });
     // ...and the tab read again, so the canceled set-up is not what the
     // section below is drawn from.

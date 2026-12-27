@@ -29,31 +29,10 @@ await page.waitForSelector('.settingstab .snav [data-spick="idle"]', { timeout: 
 // The section on show, pressed again at a desk, is no change: no fade.
 await page.click('.settingstab .snav [data-spick="idle"]');
 ok(await page.evaluate(() => !document.querySelector('.fghost')), 'the section on show, pressed again, fades nothing');
-// One tree, two products: the switch that offers the
-// unvetted git hosts, hypervisors and OS families is a developer's (on the
-// Debug page, below), off by default, and the header carries the word while
-// it is on.
-ok(!(await read()).offer_unvetted && await page.$eval('#devtag', e => e.hidden), 'dev features start off, and the header says nothing while they are');
-await post('/api/settings', { set: { offer_unvetted: true } });
-await page.waitForFunction(() => !document.querySelector('#devtag')?.hidden, null, { timeout: 30000 });
-ok(await page.$eval('#devtag', e => e.textContent.trim() === 'dev'),
-   '...and says dev once it is on, so two dashboards are never confused');
-// ...and each dev feature it offers says so where it is offered
-// (a page hid two of them with it off and nothing said
-// why): the two dev apps' cards in the Library's For you and their
-// switches, never the Android app.
-await page.evaluate(() => { openLibrary(); loadLibrary(); });
-await page.waitForSelector('.pane .doc.on .librarytab .lcard[data-lrow="companion:vscode"]', { timeout: 15000 });
-const marked = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.pane .doc.on .librarytab .lcard[data-lrow^="companion:"]')]
-  .map(c => [c.dataset.lrow.slice('companion:'.length), !!c.querySelector('.lcmeta .pill.devmark')])));
-await page.evaluate(() => openSettingsTab());
-await page.waitForSelector('.settingstab [data-set="apps_vscode"]', { state: 'attached', timeout: 15000 });
-const switches = await page.evaluate(() => ['apps_android', 'apps_vscode', 'apps_companion']
-  .map(k => !!document.querySelector(`.settingstab [data-set="${k}"]`)?.closest('label')?.querySelector('.pill.devmark')));
-ok(marked.vscode && marked.companion && !marked.android && switches.join() === 'false,true,true',
-   `...and a dev feature says dev where it is offered: the VS Code and companion cards and switches, not Android's (${JSON.stringify({ marked, switches })})`);
-await post('/api/settings', { set: { offer_unvetted: false } });
-await page.waitForFunction(() => document.querySelector('#devtag')?.hidden, null, { timeout: 30000 });
+// One product: no header pill tells two dashboards apart, and no card or
+// switch carries a dev mark.
+ok(await page.evaluate(() => !document.querySelector('#devtag') && !document.querySelector('.pill.devmark')),
+   'the header carries no dev pill, and nothing on the page is marked dev');
 // Reset AerieOS: a red verb at the foot of the tab behind a typed word,
 // refused without it, and never pressed here, since it re-executes the
 // server this whole suite is talking to. The move itself is proved at the
@@ -95,8 +74,8 @@ print(json.dumps({"left": sorted(p.name for p in d.iterdir()), "moved": sorted(p
 });
 const groups = await page.$$eval('.settingstab [data-group]', gs => gs.map(g => g.dataset.group));
 // No Update window here: the fixture is the container edition, which cannot apply a release to itself.
-ok(groups.join('|') === 'Logs|Idle sessions|Storage|Update checks|Vetted catalog|Apps|Mail|Room on the nodes|Backup|Backup copies|Maintenance|Move|Reset',
-   `the tab's groups are the ones that survived the question "does this need to exist": the logs, the idle rule, where what grows is kept (the operator, 10 Oct), how often each update check runs (R176), the vetted catalog's address and its mirror (R169), the apps offered (R272), the mail server the bell goes out through (R149), the room a node keeps (R110), the terminal tabs open in (R133), maintenance mode (the owner's), and the reset (${groups.join(', ')})`);
+ok(groups.join('|') === 'Logs|Idle sessions|Storage|Update checks|Vetted catalog|Apps|Room on the nodes|Conversations|Backup|Backup copies|Maintenance|Move|Reset',
+   `the tab's groups are the ones that survived the question "does this need to exist": the logs, the idle rule, where what grows is kept (the operator, 10 Oct), how often each update check runs (R176), the vetted catalog's address and its mirror (R169), the apps offered (R272), the room a node keeps (R110), how big each account's conversation archive grows, the terminal tabs open in (R133), maintenance mode (the owner's), and the reset (${groups.join(', ')})`);
 await section("The room a node keeps", async () => {
   // The room a node keeps: whole numbers held to their
   // range by the server, the browser's own min and max beside them.
@@ -122,11 +101,11 @@ await section("The vetted catalog", async () => {
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({set: b})})).json(), v));
   const good = await set({catalog_url: 'https://example.com/catalog/'});
   const bad = await set({catalog_url: 'ftp://example.com/catalog/'});
-  const mail = await set({smtp_port: '587', smtp_from: 'AerieOS <bb@example.com>', tls_email: 'me@example.com'});
+  const mail = await set({tls_email: 'me@example.com'});
   const home = `https://${DOMAIN}/cgi-bin/at/catalog/`;
-  await set({catalog_url: home, smtp_port: '', smtp_from: '', tls_email: ''});
+  await set({catalog_url: home, tls_email: ''});
   ok(drawn.url === home && /No mirror imported/.test(drawn.said) && good.ok && /an address like/.test(bad.error || '') && mail.ok,
-     `Vetted catalog draws the catalog's address and says no mirror is held; an address saves, a port, a From line and an email too, and ftp is refused (${drawn.url}; ${bad.error}; ${mail.error || 'mail saved'})`);
+     `Vetted catalog draws the catalog's address and says no mirror is held; an address saves, an email too, and ftp is refused (${drawn.url}; ${bad.error}; ${mail.error || 'email saved'})`);
   // When the index in use was made, and a mirror held, are the status read's
   // own keys: drawn from there, where the groups are handed its settings part.
   const lines = await page.evaluate(() => {
@@ -138,18 +117,17 @@ await section("The vetted catalog", async () => {
     state.catalog_index = { made: '2026-10-29T00:00:00Z', read: Math.floor(Date.now() / 1000) - 7200 };
     state.catalog_mirror = { packs: 3, repos: 2, generated: '2026-10-28T00:00:00Z' };
     const some = read();
-    // One read under the install's test key: said in the section, and on its line in the list before it is opened.
+    // No index is a test catalog's: nothing in the section or on its line says one.
     const head = () => SETTING_GROUPS.find(g => g.key === 'catalog').heading({ settings: { catalog_url: { value: 'http://192.0.2.1/c/' } } });
     const plain = [!!d.querySelector('[data-catalogtest]'), head()];
     state.catalog_index = { ...state.catalog_index, test: true };
     read();
-    const test = [d.querySelector('[data-catalogtest]')?.textContent || '', head()];
+    const test = [!!d.querySelector('[data-catalogtest]'), head()];
     [state.catalog_index, state.catalog_mirror] = keep;
     return { none, some, plain, test };
   });
-  ok(lines.plain[0] === false && /^another catalog/.test(lines.plain[1]) && /test catalog, signed with this install's test key and not the maintainers'/.test(lines.test[0])
-     && /^a test catalog, under this install's test key/.test(lines.test[1]),
-     `an index read under the install's test key is said in the section and on its line in the list, and no other is (${lines.plain[1]} | ${lines.test[1]})`);
+  ok(lines.plain[0] === false && /^another catalog/.test(lines.plain[1]) && lines.test[0] === false && /^another catalog/.test(lines.test[1]),
+     `no index is said to be a test catalog's, in the section or on its line in the list (${lines.plain[1]} | ${lines.test[1]})`);
   ok(lines.none[0] === 'No index has been read yet.' && /No mirror imported/.test(lines.none[1]) && lines.none[2] === 'applies at once'
      && /^The index in use was made 2026-10-29T00:00:00Z, read 2 ?h/.test(lines.some[0]) && /3 entries from 2 repositories, made 2026-10-28/.test(lines.some[1])
      && /a mirror made 2026-10-28T00:00:00Z answers/.test(lines.some[2]),
@@ -272,54 +250,37 @@ await section("The home tunnel", async () => {
 ok(await page.$('.settingstab [data-set="claude_autoupdate"]') === null,
    'no switch updates Claude Code before a session starts');
 
-// ---- the Debug page -------------------------------------------------
-// Beside Controller settings on a controller started with DEBUG_MODE=1 (the
-// harness's), for an account with the debug grant: debug mode said as on,
-// Offer dev features, and every project's grants, which a project's settings
-// held before. Not advertised: it has no tour.
-await post('/api/settings', { set: { offer_unvetted: false } });
-await page.evaluate(() => openDebugTab());
-await page.waitForSelector('.debugtab #dbgDev', { timeout: 15000 });
-await page.waitForSelector('.debugtab [data-dbgproj] input[value="@diag"]', { timeout: 15000 });
-const dbg = await page.evaluate(() => ({ head: document.querySelector('.debugtab .pghead')?.textContent.replace(/\s+/g, ' ') || '',
-  group: groupOf('debug')?.key, hash: location.hash, tour: !!TOUR_STEPS.debug, dev: $('dbgDev').checked,
-  settings: SETTING_GROUPS.some(g => g.key === 'debug'), projSettings: !!document.getElementById('rnDebugField') }));
-ok(/Debug mode on/.test(dbg.head) && /DEBUG_MODE=1/.test(dbg.head) && dbg.group === 'controller' && dbg.hash === '#/controller/debug'
-   && !dbg.tour && !dbg.dev && !dbg.settings && !dbg.projSettings,
-   `the Debug page is the Controller group's beside Settings, saying debug mode is on from DEBUG_MODE, with no tour, Settings and a space's settings carrying none of it (${JSON.stringify(dbg)})`);
+// ---- no Debug page ---------------------------------------------------
+// Nothing beside Controller settings for debugging: no page, no rail entry,
+// no switch a save could turn on.
+const dbg = await page.evaluate(() => ({ kind: !!TABKINDS.debug, rail: !!groupOf('debug'), opens: typeof openDebugTab !== 'undefined',
+  settings: SETTING_GROUPS.some(g => g.key === 'debug' || g.key === 'drafts'), said: 'debug_available' in (state?.settings || {}) }));
+ok(!dbg.kind && !dbg.rail && !dbg.opens && !dbg.settings && !dbg.said,
+   `there is no Debug page, on the rail or among the tabs, and Controller settings has no group for it (${JSON.stringify(dbg)})`);
+for (const gone of ['debug_mode', 'offer_unvetted', 'release_token', 'catalog_test_key']){
+  const r = await post('/api/settings', { set: { [gone]: true } });
+  ok(r.status === 400 && /not a setting/.test(r.body?.error || JSON.stringify(r)), `${gone} is no setting: a save of it is refused (${r.status})`);
+}
 
 // ---- saving ----------------------------------------------------------------
-await page.check('.debugtab #dbgDev');
-await page.click('.debugtab #dbgDevSave');
-await page.waitForFunction(() => state?.settings?.settings?.offer_unvetted?.value === true, null, { timeout: 30000 });
-ok(read().offer_unvetted === true,
-   'Save writes Offer dev features under /config and the poll carries it');
-// A project's grant, ticked on its row and saved with the section's Save, is
-// the project's own setting, as its settings saved it.
-const alphaRow = '.debugtab [data-dbgproj] input[value="@diag"]';
-const key = await page.$eval(alphaRow, i => i.closest('[data-dbgproj]').dataset.dbgproj);
-const was = await page.$eval(alphaRow, i => i.checked);
-await page.click(alphaRow);
-await page.click('.debugtab #dbgSave');
-await page.waitForFunction(([k, w]) => !!projectList().find(c => c.key === k)?.first?.prefs?.diag === !w, [key, was], { timeout: 30000 });
-ok(true, `...and a space's grant ticked on its row is saved with the section's Save (${key}: diagnostics ${!was})`);
-await page.click(alphaRow);
-await page.click('.debugtab #dbgSave');
-await page.waitForFunction(([k, w]) => !!projectList().find(c => c.key === k)?.first?.prefs?.diag === w, [key, was], { timeout: 30000 });
-const bad = await post('/api/settings', { set: { offer_unvetted: 'maybe' } });
+await post('/api/settings', { set: { count_install: false } });
+await page.waitForFunction(() => state?.settings?.settings?.count_install?.value === false, null, { timeout: 30000 });
+ok(read().count_install === false,
+   'a save writes the switch under /config and the poll carries it');
+const bad = await post('/api/settings', { set: { count_install: 'maybe' } });
 ok(bad.status === 400, 'a value that is not the setting\'s shape is refused');
 ok((await post('/api/settings', { set: { claude_channel: 'stable' } })).status === 400
    && (await post('/api/settings', { set: { claude_autoupdate: true } })).status === 400,
    '...and a key that stopped being a setting is refused too');
-// Back off: the rest of this file reads the settings as they started.
-await post('/api/settings', { set: { offer_unvetted: false } });
 
 // ---- what the boot script reads ------------------------------------------------
 const setting = (key, dflt) => execFileSync('bash', ['-c',
   `. ${JSON.stringify(join(HERE, '..', '..', 'lib', 'common.sh'))}; bb_setting ${key} ${JSON.stringify(dflt)}`],
   { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state` } });
-ok(setting('offer_unvetted', 'true') === 'false',
+ok(setting('count_install', 'true') === 'false',
    'bb_setting hands a boot hook the saved value, a false as the word false so is_true reads it');
+// Back on: the rest of this file reads the settings as they started.
+await post('/api/settings', { set: { count_install: true } });
 ok(setting('nothing_saved', 'dflt') === 'dflt', '...and the default when nothing is saved; no environment variable is read any more');
 
 // ---- the commit identity is the account's ----------------------------------
@@ -591,6 +552,18 @@ await section("a project's settings live in its notebook", async () => {
       bar: [...document.querySelectorAll('.nbsettings details[data-sect="rn:repo"] .rnbar')].some(b => b.checkVisibility()) }));
     ok(!blank.length && /Linked to GitHub/.test(repo.say) && !repo.go && repo.fields === 'rnAuthField,rnTestField,rnAddrField,rnUnlink' && repo.bar,
        `...every section listed opens on something, Repository saying what its remote is over its credentials, its Save and Unlink (${blank.join(', ') || 'none blank'}; ${JSON.stringify(repo)})`);
+    // A link of this repository says what it is doing, and why it stopped, in this section, where Link is pressed.
+    const job = await page.evaluate(() => { const was = state.project_job, say = () => { rnRepoJob(); const e = $('rnRepoJob'); return [e.checkVisibility(), e.textContent, e.classList.contains('bad')]; };
+      const out = {};
+      state.project_job = { running: true, kind: 'link', name: rnFor, step: 'reading what the repository holds' }; out.going = say();
+      state.project_job = { running: false, kind: 'link', name: rnFor, error: 'GitHub has no repository at lab/alpha, and this cannot create one there' }; out.failed = say();
+      state.project_job = { running: false, kind: 'link', name: 'another-space', error: 'not this one' }; out.other = say();
+      state.project_job = was; out.after = say();
+      return out; });
+    ok(job.going[0] && /^Linking: reading what the repository holds/.test(job.going[1]) && !job.going[2]
+       && job.failed[0] && job.failed[1] === 'The link did not finish: GitHub has no repository at lab/alpha, and this cannot create one there' && job.failed[2]
+       && !job.other[0] && !job.after[0],
+       `...a link under way says its step there, one that failed says why in the error voice, and another space's says nothing (${JSON.stringify(job)})`);
   }
   await rnSect(page, 'yours');
   const one = await page.evaluate(() => [...document.querySelectorAll('.nbsettings details.rngroup')]
@@ -949,24 +922,39 @@ await section("a split page's head on a phone", async () => {
 // Every credential the install holds for an outside service, on Controller
 // settings, with who added it; Open goes where it lives, and Forget, an
 // administrator's, takes it away at once.
+await section("A backup password set turns Back up now on at once", async () => {
+  // The copies' section read its own record once: with a password applied
+  // it went on saying none was set, and Back up now stayed dead until the
+  // page was opened again.
+  await page.evaluate(() => { document.querySelectorAll('.modal:not(.inline)').forEach(m => { m.hidden = true; }); openSettingsTab(); });
+  await page.waitForSelector('.settingstab .snav [data-spick="backup"]', { timeout: 15000 });
+  await splitPick(page, 'backup');
+  const was = await page.evaluate(() => { const b = document.querySelector('.settingstab [data-backupnow]'); return b ? b.disabled : null; });
+  await page.fill('.settingstab input[data-set="backup_password"]', 'a backup password here');
+  await page.evaluate(() => [...document.querySelectorAll('.settingstab button')].find(b => b.textContent.trim() === 'Apply' && b.closest('[data-sect="backup"], details')?.querySelector('input[data-set="backup_password"]'))?.click());
+  const live = await until(() => page.evaluate(() => { const b = document.querySelector('.settingstab [data-backupnow]'); return !!b && !b.disabled; }), 8000);
+  ok(was === true && !!live, `Back up now comes alive once a backup password is applied, without the page opened again (${JSON.stringify({ was, live })})`);
+  await post('/api/settings', { set: { backup_password: '' } });
+});
+
 await section("Connected services", async () => {
-  const set = await post('/api/settings', { set: { smtp_password: 'hunter2-not-real' } });
+  const set = await post('/api/settings', { set: { cf_api_token: 'hunter2-not-real' } });
   await page.evaluate(() => { connData = null; connAsked = false; openSettingsTab(); });
   await page.waitForSelector('.settingstab .snav [data-spick="connections"]', { timeout: 15000 });
   await page.click('.settingstab .snav [data-spick="connections"]');
   const R = 'details[data-sect="settings:connections"] .conntbl .row';
-  await page.waitForFunction(sel => [...document.querySelectorAll(sel)].some(r => /Mail server password/.test(r.textContent)), R, { timeout: 15000 });
+  await page.waitForFunction(sel => [...document.querySelectorAll(sel)].some(r => /Cloudflare API token/.test(r.textContent)), R, { timeout: 15000 });
   const row = await page.$$eval(R, rs => rs.map(r => ({ text: r.textContent.replace(/\s+/g, ' '), forget: !!r.querySelector('[data-connforget]'), open: !!r.querySelector('[data-conngo]') }))
-    .find(r => /Mail server password/.test(r.text)));
+    .find(r => /Cloudflare API token/.test(r.text)));
   const hidden = !/hunter2/.test(await page.$eval('details[data-sect="settings:connections"]', e => e.innerHTML));
   ok(!set.error && row && /this install's/.test(row.text) && /by /.test(row.text) && row.open && row.forget && hidden,
-     `a mail password set is listed as this install's, with who added it, Open and Forget, and never its value (${JSON.stringify(row)})`);
+     `an API token set is listed as this install's, with who added it, Open and Forget, and never its value (${JSON.stringify(row)})`);
   page.dialogs.length = 0;
-  await page.$$eval(R, rs => rs.find(r => /Mail server password/.test(r.textContent))?.querySelector('[data-connforget]')?.click());
+  await page.$$eval(R, rs => rs.find(r => /Cloudflare API token/.test(r.textContent))?.querySelector('[data-connforget]')?.click());
   const gone = await until(async () => !(await page.evaluate(async () => (await (await fetch('/api/connections')).json()).rows || []))
-    .some(r => r.kind === 'setting' && r.ref === 'smtp_password'), 10000, 200);
-  const cleared = await page.evaluate(async () => !(await (await fetch('/api/status')).json()).settings?.smtp_password?.set);
-  ok(page.dialogs.some(d => /Forget Mail server password\?/.test(d)) && gone && cleared,
+    .some(r => r.kind === 'setting' && r.ref === 'cf_api_token'), 10000, 200);
+  const cleared = await page.evaluate(async () => !(await (await fetch('/api/status')).json()).settings?.cf_api_token?.set);
+  ok(page.dialogs.some(d => /Forget Cloudflare API token\?/.test(d)) && gone && cleared,
      `Forget asks, then takes it away where it was kept (${JSON.stringify({ asked: page.dialogs.slice(-1), gone, cleared })})`);
 });
 

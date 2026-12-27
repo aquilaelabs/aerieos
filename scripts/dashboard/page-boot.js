@@ -260,7 +260,11 @@ function bootMoreMenus(){
   // A menu with a box to type in (the Git view's branch picker) keeps a press
   // in its box, and its opener ([data-menuopen]) opens and shuts it itself.
   document.addEventListener("click", e => {
-    if (!e.target.closest(".actbar .more > button, [data-menuopen], .actmenu input")) closeMore();
+    // The buttons wireMore opens a menu from, a row's (.acts) as well as a
+    // bar's: left out, a row's ⋯ opened its menu and this shut it on the
+    // same press (a snapshot's Roll back could not be reached).
+    // ...and a page's gear card (pageGear) keeps every press inside it.
+    if (!e.target.closest(".actbar .more > button, .acts .more > button, [data-menuopen], .actmenu input, .pgearpop")) closeMore();
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMore(); });
   document.addEventListener("scroll", floatSoon, {capture: true, passive: true});
@@ -659,9 +663,14 @@ function bootWatches(){
   // shell or a session ran docker): read again in place, the rows kept on
   // screen until the answer replaces them. This is why the page has no
   // Refresh.
-  onRev("containers", () => {
-    if (shown("docker") && !readBusy("docker")) loadDocker();
-  });
+  // A change that lands while a read is out is read once that one is in:
+  // dropped, the page kept the older answer until the next change.
+  const dockerAgain = () => {
+    if (!shown("docker")) return;
+    if (readBusy("docker")) return void setTimeout(dockerAgain, 400);
+    loadDocker();
+  };
+  onRev("containers", dockerAgain);
   // Coming back to the tab is the common case, so it is the one that must be
   // instant: read immediately, before any timer has a chance to fire.
   document.addEventListener("visibilitychange", () => {
@@ -688,8 +697,6 @@ function bootAway(){
   onRev("prefs", () => refresh());
   // Pull to refresh on a touch screen (page-pull.js): the header's ↻ it replaced.
   wirePull();
-  // A lent phone, live: a session's screenshot reaches the Phone tab.
-  onRev("phone.lease", () => { if (shown("phone")) phFetch(); });
   // Who has a session where, and whether it is working: the light fetch, so
   // the dot beside a name follows a session within seconds.
   onRev("live", () => liveRefresh());
@@ -778,6 +785,10 @@ function bootAway(){
     // ...and the jobs a toast is following.
     if (jobToasts.size) jobToastsCheck();
     if (shown("emulator")) loadEmulator();
+    // ...and the Scanners page while a node's deploy or run is going, so
+    // its section says done (and its reports, and Run now live again) when
+    // the job ends, as its header promises; quiet otherwise.
+    if (shown("scanners") && scannersGoing()) loadScanners();
     // ...and a page whose rows are a node's installs while one runs (the
     // Library, an entry's page, Installed, the node's store): each kept a
     // three-second timer of its own, which went on reading after the page

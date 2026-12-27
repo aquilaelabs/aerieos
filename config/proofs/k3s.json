@@ -2,8 +2,8 @@
  "walk": "service-walk",
  "rev": 1,
  "agent": "k3s",
- "at": "2026-12-15T04:05:40.303Z",
- "aerieos": "0.9.0-dev.7446+a941a73",
+ "at": "2026-12-23T12:17:11.275Z",
+ "aerieos": "0.9.0-dev.7823+f551df5",
  "ok": true,
  "steps": [
   {
@@ -34,6 +34,6 @@
   "url": "",
   "commit": "",
   "path": "",
-  "bundled": "4a83e4ee82c013de27326cd651a70f5730627fcd40bfaefe9e151a175e864c22"
+  "bundled": "1985688ead8b006374472f6373dcb6f750969385a04785a98d426f6805cbdd0e"
  }
 }

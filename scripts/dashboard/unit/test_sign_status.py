@@ -46,7 +46,7 @@ def status():
     are read against the clock then."""
     now = int(time.time())
     return {"release": {
-        "wanted": True, "node": "bb-sandbox", "why": "", "looking": False,
+        "wanted": True, "node": "node-1", "why": "", "looking": False,
         "keys": [{"package": "dev.example.app", "key": "release", "sha256": "DE:66:E7"}],
         "signed": [{"tag": "v0.7.0", "at": now - 120, "files": ["app-0.7.0.apk"], "key": "release",
                     "cert": "DE:66:E7", "url": "https://example.test/releases/v0.7.0"}],
@@ -108,7 +108,7 @@ class Clients(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(GOT[0][1], {"action": "release", "project": "app"})
         self.assertIn("dev.example.app: releases sign with release  DE:66:E7", r.stdout)
-        self.assertIn("signed on bb-sandbox", r.stdout)
+        self.assertIn("signed on node-1", r.stdout)
         self.assertIn("ready: a release's APK can be signed", r.stdout)
         self.assertIn("v0.7.0: signed 2 min ago, app-0.7.0.apk with release (DE:66:E7)", r.stdout)
         self.assertIn("v0.6.9: FAILED 2 h ago: no sideload key", r.stdout)

@@ -48,6 +48,20 @@ class PushAsk(unittest.TestCase):
         self.assertEqual(o["apply"], {"upstream": [["topic", "origin", "refs/heads/topic"]]})
         self.assertIn("no such request", phone.outcome(r["id"], "beta")["error"], "another space cannot read it")
 
+    def test_the_ask_keeps_what_was_read_for_the_push_it_approves(self):
+        # The pusher is handed the commits the hold read, so the push it runs
+        # is of those and of no later ones (gitrelay.run's `only`).
+        seen = []
+        phone.pusher = lambda rec, by: seen.append(rec.get("read")) or {"code": 0, "out": "", "err": ""}
+        read = {"refs/heads/topic": "a" * 40}
+        r = phone.ask_push("alpha", "/workspace/alpha", ["origin", "topic"], FOUND, asker_uid="u_00000002", asker_name="ada", read=read)
+        self.assertTrue(phone.decide(r["id"], True, "u_00000002", name="ada", admin=False).get("ok"))
+        self.assertEqual(seen, [read])
+        # One asked with none (an ask an earlier build kept) carries none.
+        r = phone.ask_push("alpha", "/workspace/alpha", ["origin", "topic"], FOUND, asker_uid="u_00000002", asker_name="ada")
+        phone.decide(r["id"], True, "u_00000002", name="ada", admin=False)
+        self.assertEqual(seen, [read, None])
+
     def test_deny_runs_nothing(self):
         r = phone.ask_push("alpha", "/workspace/alpha", [], FOUND, asker_uid="u_00000002", asker_name="ada")
         phone.decide(r["id"], False, "u_00000002", name="ada", admin=False)
@@ -72,9 +86,8 @@ class PushAsk(unittest.TestCase):
         self.assertFalse([x for x in phone.requests_open("u_00000002", False) if x["id"] in ended], "none of them waits any more")
         self.assertFalse([x for x in phone.requests_ended("u_00000009", False) if x["id"] in ended], "another user's list has none")
 
-    def test_a_deploy_and_a_discord_apply_wait_on_the_owner_and_any_administrator(self):
-        asks = (phone.ask_deploy("the fix for testers", "alpha", "deploy", {"name": "staging"}, "v1", "u_00000002", "ada"),
-                phone.ask_discord("the channels for the launch", "alpha", "layout", [{"said": "add #launch", "asks": True}], "u_00000002", "ada"))
+    def test_a_deploy_waits_on_the_owner_and_any_administrator(self):
+        asks = (phone.ask_deploy("the fix for testers", "alpha", "deploy", {"name": "staging"}, "v1", "u_00000002", "ada"),)
         for r in asks:
             self.assertTrue(r.get("ok"), r)
             self.addCleanup(phone.decide, r["id"], False, "u_00000002", "ada")

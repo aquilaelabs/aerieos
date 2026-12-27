@@ -4,6 +4,7 @@ its page does not name and the dispatcher dropped it, so lint printed FAIL
 and was clean; and the checks that compare against the newest release took
 git's version sort, which puts v0.9.0-dev.5341 above v0.9.0."""
 import importlib.util
+import inspect
 import os
 import shutil
 import subprocess
@@ -220,7 +221,7 @@ class Verdicts(unittest.TestCase):
         # item's or bug's number in a Markdown file or a text file under
         # docs/, the commands' samples and the changelog aside.
         os.makedirs(os.path.join(self.d, "scripts"))
-        os.makedirs(os.path.join(self.d, "apps", "windows"))
+        os.makedirs(os.path.join(self.d, "apps", "android"))
         self.put("README.md", "Run `aerie roadmap show R4`, or `aerie bug fix B7 B8 \"...\"`; N is R12 or 12.\n")
         self.put("docs/storage.md", "A cloud store (S3, R2 or B2) is a share. A step is R4.2.\n")
         self.put("docs/notes.txt", "plain words\n")
@@ -232,12 +233,12 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(rc, 0, said)
         self.put("docs/security.md", "Written before it ships (R158), so each step\nnames B340's line and R56.9.\n")
         self.put("docs/notes.txt", "see R90 step 12\n")
-        self.put("apps/windows/README.md", "the companion (R319)\n")
+        self.put("apps/android/README.md", "the phone app (R319)\n")
         self.git("add", "-A")
         rc, said = self.run_check("docids")
         self.assertEqual(rc, 1, said)
         for line in ("docs/security.md:1: R158 is a number of the notebook's", "docs/security.md:2: B340", "docs/security.md:2: R56.9",
-                     "docs/notes.txt:1: R90", "apps/windows/README.md:1: R319"):
+                     "docs/notes.txt:1: R90", "apps/android/README.md:1: R319"):
             self.assertIn(line, said)
         self.assertNotIn("CHANGELOG.md", said)
         self.assertEqual(checks.doc_ids_in("an R2 bucket, RFC 2119, #B12, a path/R12x and `R4`"), [])
@@ -270,9 +271,9 @@ class Verdicts(unittest.TestCase):
         # What one agent or toolchain needs is a field of its manifest: its
         # name as a quoted word in code is counted per file against a
         # baseline that falls. The names are read from what the tree ships.
-        for d in ("scripts/dashboard/unit", "scripts/lib", "tools", "packs/agents/kite", "packs/official/zag", "packs/services/router", "config"):
+        for d in ("scripts/dashboard/unit", "scripts/lib", "tools", "test/agent-packs/kite", "packs/official/zag", "packs/services/router", "config"):
             os.makedirs(os.path.join(self.d, d), exist_ok=True)
-        self.put("packs/agents/kite/bbtool.json", '{"name": "kite", "agent": {"command": "kitecli"}}\n')
+        self.put("test/agent-packs/kite/bbtool.json", '{"name": "kite", "agent": {"command": "kitecli"}}\n')
         self.put("packs/official/zag/bbtool.json", '{"name": "zag", "shipped": {}}\n')
         self.put("packs/services/router/bbtool.json", '{"name": "router", "service": {"kind": "router"}}\n')
         self.put("config/toolchains.json", '{"toolchains": [{"name": "zag"}, {"name": "node"}, {"name": "android:ndk"}]}\n')
@@ -317,6 +318,19 @@ class Verdicts(unittest.TestCase):
         rc, said = self.run_check("unsaid")
         self.assertEqual(rc, 0, said)
         self.assertIn("no file names another project", said)
+
+    def test_an_address_the_repository_does_not_say_is_found_as_a_name_is(self):
+        # A machine's address is held as a name is, its numbers run
+        # together: found in a URL, a fixture's tuple or a config line, and
+        # not in an address that only begins the same.
+        tight = {checks.said_hash("198.51.100.23")}
+        found = lambda line: checks.unsaid_in(line, tight, set(), {len("1985110023")})   # noqa: E731
+        for line in ('nodes = [("far", "198.51.100.23")]', "http://198.51.100.23:7680/", "Address=198.51.100.23/24", "at 198.51.100.23."):
+            self.assertEqual(found(line), ["198.51.100.23"], line)
+        for line in ("198.51.100.230", "198.51.100.2", "198 51 100 23", "1.198.51.100", ""):
+            self.assertEqual(found(line), [], line)
+        # The tree's own check says which kind it found.
+        self.assertIn("is an address this repository does not say", inspect.getsource(checks.unsaid))
 
     def test_a_has_inside_a_has_is_refused_and_one_beside_another_is_not(self):
         # A browser drops a rule whose selector nests :has, every

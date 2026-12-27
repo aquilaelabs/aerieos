@@ -229,7 +229,6 @@ await section("a machine log off the node, which is the same root job", async ()
   // output only says what the command happened to print.
   const ranArgv = async r => ((((await api(`/api/v1/jobs?n=20`)).body.jobs || [])
     .find(j => j.id === r.body.job) || {}).spec?.config?.argv || []).join(' ');
-  await api('/api/prefs', { project: 'alpha', log_from: [sandbox.id] });
 
   // THE RUNNER'S OUTPUT GOES TO ONE OF TWO PLACES and only the node knows
   // which: the journal when svc.sh made it a service, runner.log under the
@@ -300,7 +299,6 @@ await section("a machine log off the node, which is the same root job", async ()
      "...and the crash stream the previous boot's last lines");
 
   await census(null);
-  await api('/api/prefs', { project: 'alpha', log_from: [] });
 });
 
 ok(page.errors.length === 0, `zero console errors${page.errors.length ? ': ' + page.errors[0] : ''}`);

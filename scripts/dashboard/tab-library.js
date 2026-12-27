@@ -38,6 +38,8 @@ const LIB_PAGE = 30;
 // once every catalog entry was Packaged by Aerie).
 let libHadTiers = false;
 const libSeen = {};            // what a pack's Look brought back, by row key ("looking" while it is asked)
+// The node's version check picked and not saved yet: {node, value}.
+let libCheckStaged = null;
 let libWantAgent = "";         // the agent whose card a door asked to open, until the rows land
 // The sections, in the page's order: what a session runs first, then what
 // it builds with, then what a person adds, then what the box hosts, then
@@ -107,7 +109,9 @@ async function libSkillPress(name, pack = ""){
 // its maintainers wrote, a verified vendor's own pack, anybody's pack the
 // maintainers reviewed, and what a person added themselves.
 const LIB_TIERS = [["official", "Packaged by Aerie"], ["verified", "Verified"], ["vetted", "Vetted"], ["sideloaded", "Sideloaded"]];
-function libTierWord(t){ return (LIB_TIERS.find(([k]) => k === t) || [t, t])[1]; }
+// ...and the catalog's stored word for the first, aerie (a kept short tag),
+// as an app's record from the server carries it, says the same.
+function libTierWord(t){ const k = t === "aerie" ? "official" : t; return (LIB_TIERS.find(([x]) => x === k) || [t, t])[1]; }
 // Every row the page holds now: a list's page so far, or the front page's
 // shelves and what is on the node, and the entry page's own.
 function libKnown(){
@@ -139,6 +143,12 @@ function libFromAddr(query){
 
 function openLibrary(){
   openTab({kind: "library", arg: "__library", label: "Library"});
+}
+// ...on its coding agents alone: where a person who wants one is sent
+// (first run, an empty Spaces page). None comes with AerieOS.
+function openLibraryAgents(){
+  libFromAddr("kind=agent");
+  openLibrary();
 }
 // ...on a node somebody named (the bell's rows, a node's page): read for
 // first when the page has not listed it yet.
@@ -241,11 +251,7 @@ function libPills(r){
   const by = r.maker ? `<span class="lcby" title="who ${esc(r.label)} is by">${esc(r.maker)}</span>` : "";
   const tier = `${by}<span class="pill${r.tier === "vetted" || r.tier === "verified" ? " ok" : ""}">${esc(libTierWord(r.tier).toLowerCase())}</span>`;
   const pill = packVersionPill(r), ver = pill && ` ${pill}`;
-  const dev = r.dev ? devMark() : "";
-  // One the catalog keeps no proof for yet, listed because this install
-  // has dev features on: no other install is offered it.
-  const unproven = r.unproven ? ` <span class="pill warn" title="No proof is recorded for this version yet: only an install with dev features on lists it">unproven</span>` : "";
-  return `${tier}${ver}${packOutPill(r)}${unproven}${dev}`;
+  return `${tier}${ver}${packOutPill(r)}`;
 }
 
 // Where the row stands on the node, in a few words at its right.
@@ -262,7 +268,10 @@ function libState(r){
   if (r.builtin) return w("comes with this AerieOS");
   // An app runs where Docker does: said when this node has none.
   // ...and a sideloaded one whose own repository has moved on says so, as a pack's card does.
-  if (r.kind === "app") return lib && !lib.docker ? w("this node runs no Docker: New container picks another", "warn")
+  // (With one node there is no other to pick: its Features is where Docker is put on it.)
+  if (r.kind === "app") return lib && !lib.docker
+    ? w((nodesList || []).filter(n => n.kind !== "local" && n.state !== "retired").length > 1
+        ? "this node runs no Docker: New container picks another" : "this node runs no Docker: its Features on the Nodes page installs it", "warn")
     : r.newer ? w("a newer commit is in its repository", "warn") : w("");
   if (r.kind === "service") return r.installed ? w("deployed", "ok") : r.ready ? w(esc(r.ready), "warn") : w("");
   if (r.kind === "companion") return r.download ? w(esc(r.version ? `held, ${r.version}` : "held")) : w(esc(r.absent ? `not in ${r.absent}` : "not fetched yet"), "warn");
@@ -341,7 +350,7 @@ function libActs(r, may){
   // Gemini's card), and its kept copy is reached from its Details page.
   // ...which, where its repository has a newer commit, is the way to it:
   // the dialog shows what that commit fetches and runs before it is kept.
-  const edit = r.pack && r.tier === "sideloaded" && !r.pack.bundled ? a("edit", r.newer ? "Manifest update" : "Edit", r.newer && !verb ? "primary" : "") : "";
+  const edit = r.pack && r.tier === "sideloaded" ? a("edit", r.newer ? "Manifest update" : "Edit", r.newer && !verb ? "primary" : "") : "";
   return `${verb}${edit}`;
 }
 
@@ -355,10 +364,13 @@ function devHow(name){
   const at = `<code>${esc(location.origin)}</code>`;
   return {
     android: `Install it, open it and sign in at ${at} with your name and password.`,
-    vscode: `In VS Code: Extensions, the ⋯ menu, Install from VSIX; then AerieOS: Connect, at ${at}.`,
-    companion: `Run it, sign in at ${at} with your name and password, and pick a space and a folder.`,
   }[name] || "";
 }
+
+// The questions an entry's page answers, in the order it answers them; each
+// of libDetail's lines stands under one.
+const LIB_DETAIL = [["made", "Made by"], ["adds", "In a session"], ["runs", "Where it runs"], ["asks", "What it asks for"],
+                    ["terms", "Terms"], ["from", "Where it comes from"]];
 
 function libDetail(r){
   // The entry's metadata alone (the Library is the
@@ -366,79 +378,93 @@ function libDetail(r){
   // Machines): what it is in full, its platforms, terms, size and source, a
   // pack's Look, an app's compose with its blanks, a companion's files.
   const key = `${r.kind}:${r.name}`;
-  const lines = [];
-  if (makerLine(r)) lines.push(makerLine(r));
+  // Each line under the question it answers, the questions in one order on
+  // every entry's page: a run of two dozen sentences in one column read as
+  // none of them.
+  const groups = Object.fromEntries(LIB_DETAIL.map(([k]) => [k, []]));
+  const put = (g, html) => { if (html) groups[g].push(html); };
+  put("made", makerLine(r));
   // Written for a later framework than this AerieOS reads: taken, with what
   // is newer left out, said so nobody wonders where a part of it is.
-  if (r.ahead) lines.push(`<span class="sub warn">It is ${esc(r.ahead)}.</span>`);
-  if (r.platforms?.length) lines.push(`<span class="sub">Platforms: ${esc(r.platforms.join(", "))}</span>`);
+  if (r.ahead) put("from", `<span class="sub warn">It is ${esc(r.ahead)}.</span>`);
+  if (r.platforms?.length) put("runs", `<span class="sub">Platforms: ${esc(r.platforms.join(", "))}</span>`);
   if (libStored(r)){
-    if (r.unoffered) lines.push(`<span class="sub warn">${esc(r.unoffered)}</span>`);
-    if (libSkillsLine(r)) lines.push(libSkillsLine(r));
-    if (r.tool && r.kind !== "agent" && r.kind !== "skills") lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
-    if (r.needs?.length) lines.push(`<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.</span>`);
-    lines.push(tcTermsLine(r));
-    if (tcHeldLine(r)) lines.push(tcHeldLine(r));
-    if (r.size) lines.push(`<span class="sub">About ${esc(r.size)} on the store.</span>`);
-    if (r.machine) lines.push(`<span class="sub">${r.name === TC_DRIVER ? "Built for the machine's kernel, installed as root, taking the card at the next restart." : "From NVIDIA's own package source, which installing adds and removing takes away."} Its state and Remove are on the Installed page.</span>`);
-    if (r.pack?.removed) lines.push(`<span class="sub warn">Its recipe was removed from the Library: this copy stays and goes on working, nothing installs or updates it, and Remove on the Installed page takes it off this node for good.</span>`);
-    if (r.pack) lines.push(`<span class="sub">${r.pack.bundled ? "Comes with this AerieOS" : r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by && !r.pack.bundled ? `, added by ${esc(r.pack.by)}` : ""}.${
-      r.kind === "agent" || r.kind === "skills" ? "" : ` A session has <code>aerie tool ${esc(r.name)}</code>.`}${
-      r.tier !== "sideloaded" && !r.pack.bundled && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
-    if (r.catalog) lines.push(`<span class="sub">From <code>${esc(r.catalog.url)}</code>${r.catalog.path ? ` (${esc(r.catalog.path)})` : ""} at ${esc((r.catalog.commit || "").slice(0, 12))}, its archive's sha256 checked on the way in. Install opens the Add tool pack dialog on that commit, and Add keeps exactly that.</span>`);
-    if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: ${r.installed ? "Software update shows what it changes before it is kept" : "Install takes it"}.</span>`);
-    if (r.newer) lines.push(`<span class="sub warn" data-libnewer>Its repository has a newer commit, ${esc(r.newer.slice(0, 12))}: Manifest update shows what it fetches and runs, and what changed, before it is kept. Nobody checked that commit.</span>`);
-    if (libSubmitUrl(r)) lines.push(`<span class="sub" data-libsubmit>Kept from a public repository: <a href="${esc(libSubmitUrl(r))}" target="_blank" rel="noopener">Submit to the catalog ↗</a> opens the catalog's form with its repository${
+    if (r.unoffered) put("runs", `<span class="sub warn">${esc(r.unoffered)}</span>`);
+    if (libSkillsLine(r)) put("adds", libSkillsLine(r));
+    if (r.tool && r.kind !== "agent" && r.kind !== "skills") put("adds", `<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
+    if (r.needs?.length) put("runs", `<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.</span>`);
+    put("terms", tcTermsLine(r));
+    if (tcHeldLine(r)) put("from", tcHeldLine(r));
+    if (r.size) put("runs", `<span class="sub">About ${esc(r.size)} on the store.</span>`);
+    if (r.machine) put("runs", `<span class="sub">${r.name === TC_DRIVER ? "Built for the machine's kernel, installed as root, taking the card at the next restart." : "From NVIDIA's own package source, which installing adds and removing takes away."} Its state and Remove are on the Installed page.</span>`);
+    if (r.pack?.removed) put("from", `<span class="sub warn">Its recipe was removed from the Library: this copy stays and goes on working, nothing installs or updates it, and Remove on the Installed page takes it off this node for good.</span>`);
+    // Where it came from, where it came from anywhere: one AerieOS carries
+    // has no repository to name, and "From at ." stood in the sentence's place.
+    const from = r.pack?.here ? "Made here" : r.pack?.url ? `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}` : "";
+    const pin = r.pack && r.tier !== "sideloaded" && lib?.may?.install && !r.running
+      ? `<button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : "";
+    if (r.pack && (from || pin)) put("from", `<span class="sub">${from ? `${from}${r.pack.by ? `, added by ${esc(r.pack.by)}` : ""}. ` : ""}${pin}</span>`);
+    // Its verb in a session, said once (a toolchain's own says it above).
+    if (r.pack && r.kind !== "agent" && r.kind !== "skills" && !(r.tool && r.kind !== "agent"))
+      put("adds", `<span class="sub">A session has <code>aerie tool ${esc(r.name)}</code>.</span>`);
+    if (r.catalog) put("from", `<span class="sub">From <code>${esc(r.catalog.url)}</code>${r.catalog.path ? ` (${esc(r.catalog.path)})` : ""} at ${esc((r.catalog.commit || "").slice(0, 12))}, its archive's sha256 checked on the way in. Install opens the Add tool pack dialog on that commit, and Add keeps exactly that.</span>`);
+    if (r.repin) put("from", `<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: ${r.installed ? "Software update shows what it changes before it is kept" : "Install takes it"}.</span>`);
+    if (r.newer) put("from", `<span class="sub warn" data-libnewer>Its repository has a newer commit, ${esc(r.newer.slice(0, 12))}: Manifest update shows what it fetches and runs, and what changed, before it is kept. Nobody checked that commit.</span>`);
+    if (libSubmitUrl(r)) put("from", `<span class="sub" data-libsubmit>Kept from a public repository: <a href="${esc(libSubmitUrl(r))}" target="_blank" rel="noopener">Submit to the catalog ↗</a> opens the catalog's form with its repository${
       r.pack.path ? " and its folder" : ""} filled in, and <button type="button" class="link" data-libpointer="${esc(r.name)}">Download the pointer</button> gives the file to attach there.</span>`);
-    if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))} on each node, set on the Installed page once it is there.</span>`);
-    if (r.wrong_platform) lines.push(`<span class="sub warn">${esc(r.wrong_platform)}</span>`);
-    if (r.pack?.disabled) lines.push(`<span class="sub warn">It is ${esc(r.pack.disabled)}. No session uses it, and it offers no agent, until a version that names this AerieOS is kept; where it is installed it stays.</span>`);
-    if (r.too_new) lines.push(`<span class="sub">This one ${esc(r.too_new)}. Nothing is fetched or added until then.</span>`);
-    if (r.unproven) lines.push(`<span class="sub warn">No proof is recorded for this version yet: a walk that installs it, uses it and reads the result back has not been kept for it in the catalog. It is listed here because this install has dev features on; an install without them stays on the last proven version, or does not list it.</span>`);
+    if (r.config?.length) put("asks", `<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))} on each node, set on the Installed page once it is there.</span>`);
+    if (r.wrong_platform) put("runs", `<span class="sub warn">${esc(r.wrong_platform)}</span>`);
+    if (r.pack?.disabled) put("from", `<span class="sub warn">It is ${esc(r.pack.disabled)}. No session uses it, and it offers no agent, until a version that names this AerieOS is kept; where it is installed it stays.</span>`);
+    if (r.too_new) put("runs", `<span class="sub">This one ${esc(r.too_new)}. Nothing is fetched or added until then.</span>`);
     if (r.pack && !r.pack.here || r.catalog){
       const seen = libSeen[key];
-      lines.push(seen === "looking" ? `<span class="sub">Looking at the repository<span class="dots"></span></span>`
+      put("from", seen === "looking" ? `<span class="sub">Looking at the repository<span class="dots"></span></span>`
         : seen?.error ? `<span class="sub bad">${esc(seen.error)}</span>`
         : seen ? tpSeen(seen, null, false)
         : `<span class="sub"><button type="button" class="link" data-liblook="${esc(key)}">Look</button> at what it fetches and runs, before anything is installed.</span>`);
     }
   }
   if (r.kind === "service"){
-    lines.push(`<span class="sub">Deployed on the node as a written container; configured, read and removed on the Installed page under Machines.</span>`);
-    lines.push(tcTermsLine(r));
-    if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: Manifest update shows what it changes before it is kept.</span>`);
-    if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))}.</span>`);
+    put("runs", `<span class="sub">Deployed on the node as a written container; configured, read and removed on the Installed page under Machines.</span>`);
+    // A service that is a stored pack too has said its terms, its newer pin
+    // and what it asks for above: each once.
+    if (!libStored(r)){
+      put("terms", tcTermsLine(r));
+      if (r.repin) put("from", `<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: Manifest update shows what it changes before it is kept.</span>`);
+      if (r.config?.length) put("asks", `<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))}.</span>`);
+    }
   }
   // A coding agent, whoever packed it, once this install lists it: the
   // program a session runs, and how each person signs in to it.
   const ag = r.kind === "agent" ? agentById(r.name) : null;
-  if (ag) lines.push(`<span class="sub">${esc(ag.product)}, installed once per node for every session there${ag.provider ? `; each person signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(ag.provider) ? "an" : "a"} ${esc(ag.provider)} account${ag.signin ? " on the Installed page" : ", in its own session's terminal"}` : ""}.</span>`);
+  if (ag) put("made", `<span class="sub">${esc(ag.product)}, installed once per node for every session there${ag.provider ? `; each person signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(ag.provider) ? "an" : "a"} ${esc(ag.provider)} account${ag.signin ? " on the Installed page" : ", in its own session's terminal"}` : ""}.</span>`);
   if (r.kind === "app"){
     // Whether every image it runs is named by its digest (pack format 5),
     // in one line, as a toolchain's Details says of its downloads.
-    if (r.held?.word) lines.push(`<span class="sub tcheld">${r.held.word === "pinned"
+    if (r.held?.word) put("from", `<span class="sub tcheld">${r.held.word === "pinned"
       ? "Every image it runs is named by its digest."
       : "Its images are named by tag alone: a tag is whatever was last pushed under it."}</span>`);
-    if (r.tier === "sideloaded" && r.from) lines.push(`<span class="sub">From <code>${esc(r.from.url)}</code>${r.from.path ? ` (${esc(r.from.path)})` : ""} at ${esc((r.from.commit || "").slice(0, 12))}, added${
+    if (r.tier === "sideloaded" && r.from) put("from", `<span class="sub">From <code>${esc(r.from.url)}</code>${r.from.path ? ` (${esc(r.from.path)})` : ""} at ${esc((r.from.commit || "").slice(0, 12))}, added${
       r.by ? ` by ${esc(r.by)}` : ""}${r.at ? ` ${ago(r.at)}` : ""}, kept as Sideloaded: Edit looks at its repository's newest commit, and Remove in there takes it off the catalog.</span>`);
-    else if (r.tier === "sideloaded") lines.push(`<span class="sub">Added${r.by ? ` by ${esc(r.by)}` : ""}${r.at ? ` ${ago(r.at)}` : ""}, kept as sideloaded: Edit changes it, and Remove in there takes it off the catalog.</span>`);
-    if (r.newer) lines.push(`<span class="sub warn" data-libnewer>Its repository has a newer commit, ${esc(r.newer.slice(0, 12))}: Manifest update shows what it runs and asks for before it is kept. Nobody checked that commit.</span>`);
-    if (libSubmitUrl(r)) lines.push(`<span class="sub" data-libsubmit>Kept from a public repository: <a href="${esc(libSubmitUrl(r))}" target="_blank" rel="noopener">Submit to the catalog ↗</a> opens the catalog's form with its repository${
+    else if (r.tier === "sideloaded") put("from", `<span class="sub">Added${r.by ? ` by ${esc(r.by)}` : ""}${r.at ? ` ${ago(r.at)}` : ""}, kept as sideloaded: Edit changes it, and Remove in there takes it off the catalog.</span>`);
+    if (r.newer) put("from", `<span class="sub warn" data-libnewer>Its repository has a newer commit, ${esc(r.newer.slice(0, 12))}: Manifest update shows what it runs and asks for before it is kept. Nobody checked that commit.</span>`);
+    if (libSubmitUrl(r)) put("from", `<span class="sub" data-libsubmit>Kept from a public repository: <a href="${esc(libSubmitUrl(r))}" target="_blank" rel="noopener">Submit to the catalog ↗</a> opens the catalog's form with its repository${
       r.from.path ? " and its folder" : ""} filled in, and <button type="button" class="link" data-libpointer="${esc(r.name)}" data-libkind="app">Download the pointer</button> gives the file to attach there.</span>`);
-    if (r.going) lines.push(`<span class="sub warn">${esc(r.going)}</span>`);
-    lines.push(`<span class="sub">New container opens the Containers page's dialog on ${esc(r.label)}'s panel, and Create makes it a container there${
+    if (r.going) put("runs", `<span class="sub warn">${esc(r.going)}</span>`);
+    put("runs", `<span class="sub">New container opens the Containers page's dialog on ${esc(r.label)}'s panel, and Create makes it a container there${
       r.network === "host" ? `, on the machine's own network, answering on ${esc(String(r.port))}` : r.port ? `, on port ${esc(String(r.port))} unless you pick another` : ""}. Each press makes another, under its own name.</span>`);
     // What its panel asks for: its own fields, then AerieOS's.
     const asks = [...(r.fields || []).map(f => f.kind === "secret" ? `${f.label} (made for it)` : f.label),
       ...(r.own || []).includes("PUID") ? ["who it runs as"] : [], ...(r.own || []).includes("TZ") ? ["the time zone"] : []];
-    if (asks.length) lines.push(`<span class="sub">Asks for ${esc(asks.join(", "))}.</span>`);
-    if (r.compose) lines.push(`<pre class="libcompose mono">${esc(r.compose.trim())}</pre>`);
+    if (asks.length) put("asks", `<span class="sub">Asks for ${esc(asks.join(", "))}.</span>`);
+    if (r.compose) put("asks", `<pre class="libcompose mono">${esc(r.compose.trim())}</pre>`);
   }
   if (r.kind === "companion"){
-    lines.push(`<span class="sub">${devHow(r.name)}</span>`);
-    if ((r.files || []).length > 1) lines.push(`<span class="sub">Also: ${r.files.slice(1).map(f => `<a href="${esc(f.url)}" download>${esc(f.file)}</a>`).join(", ")}</span>`);
+    put("runs", `<span class="sub">${devHow(r.name)}</span>`);
+    if ((r.files || []).length > 1) put("from", `<span class="sub">Also: ${r.files.slice(1).map(f => `<a href="${esc(f.url)}" download>${esc(f.file)}</a>`).join(", ")}</span>`);
   }
-  return lines.filter(Boolean).join("");
+  return LIB_DETAIL.filter(([k]) => groups[k].length).map(([k, head]) =>
+    `<div class="ldgroup" data-ldgroup="${k}"><h4 class="ldhead">${esc(head)}</h4>${groups[k].join("")}</div>`).join("");
 }
 
 // Where a sideloaded pack kept from a public https repository is submitted,
@@ -451,7 +477,7 @@ function libDetail(r){
 const LIB_SUBMIT_KINDS = {pack: "A tool pack", toolchain: "A tool pack", skills: "A tool pack", agent: "A coding agent", app: "A Docker app"};
 function libSubmitUrl(r){
   const p = r.kind === "app" ? r.from : r.pack, repo = lib?.catalog_repo || "";
-  if (!p || r.tier !== "sideloaded" || p.here || p.bundled || p.removed || !lib?.may?.packs) return "";
+  if (!p || r.tier !== "sideloaded" || p.here || p.removed || !lib?.may?.packs) return "";
   if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repo) || !/^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/[A-Za-z0-9._~\/+-]+$/.test(p.url || "")) return "";
   const q = new URLSearchParams({template: "submit-a-pack.yml", title: `Submit: ${r.name}`, repository: p.url, folder: p.path || "",
                                  kind: LIB_SUBMIT_KINDS[r.kind] || LIB_SUBMIT_KINDS.pack});
@@ -591,8 +617,7 @@ function libPackNote(may){
   const submit = lib.catalog_repo && may.packs
     ? `<div class="hint">Made a pack worth sharing? <a href="${esc(lib.catalog_repo)}" target="_blank" rel="noopener">Submit it to the vetted catalog ↗</a>: a pull request there, reviewed and signed by the maintainers.</div>` : "";
   const past = lib.catalog_past ? `<div class="hint warn">The catalog lists ${lib.catalog_past.toLocaleString()} more than this AerieOS reads; a newer AerieOS reads them all.</div>` : "";
-  const test = lib.catalog_test ? `<div class="hint warn" data-libtest>This is a test catalog, signed with this install's test key and not the maintainers': nobody reviewed what it offers.</div>` : "";
-  return (lib.catalog_error ? `<div class="hint warn">${esc(lib.catalog_error)}</div>` : "") + test + past + submit;
+  return (lib.catalog_error ? `<div class="hint warn">${esc(lib.catalog_error)}</div>` : "") + past + submit;
 }
 
 // A hosting-only node: its Library offers the
@@ -608,8 +633,17 @@ function libMakersNote(){
   return `<div class="hint libmakers">Entries install other makers' software from each maker's own source, and are not affiliated with or endorsed by those makers.</div>`;
 }
 
-function libCards(rows, may){
-  return `<div class="lgrid${libViewNow() === "list" ? " lrows" : ""}">${rows.map(r => libRow(r, may)).join("")}</div>`;
+// `groups` (a list's, {kind: how many}): each kind's cards under its
+// heading, as the front page's shelves are, in the one grid the list pages.
+function libCards(rows, may, groups = null){
+  let kind = null;
+  const cards = rows.map(r => {
+    const head = groups && r.kind !== kind
+      ? `<h3 class="libgname libsep" data-libsep="${esc(r.kind)}">${esc((LIB_KINDS.find(([k]) => k === r.kind) || [r.kind, r.kind])[1])} <span class="dim">${esc(String(groups[r.kind] ?? ""))}</span></h3>` : "";
+    kind = r.kind;
+    return head + libRow(r, may);
+  }).join("");
+  return `<div class="lgrid${libViewNow() === "list" ? " lrows" : ""}">${cards}</div>`;
 }
 
 // The front page (shelves, never the whole
@@ -634,7 +668,10 @@ function libShelves(may){
   // install that read no catalog and keeps none says so in a line.
   const appsSaid = !(lib.shelves || []).some(sh => sh.kind === "app") && lib.apps_note
     ? `<div class="libgroup" data-libgroup="app"><h3 class="libgname">Apps</h3><div class="hint warn">${esc(lib.apps_note)}</div></div>` : "";
-  return libHostNote() + (mine + kinds + packsSaid + appsSaid || `<div class="empty">Nothing here yet.</div>`);
+  // ...and the same of the coding agents, none of which comes with AerieOS.
+  const agentsSaid = !(lib.shelves || []).some(sh => sh.kind === "agent") && lib.agents_note
+    ? `<div class="libgroup" data-libgroup="agent"><h3 class="libgname">Coding agents</h3><div class="hint warn">${esc(lib.agents_note)}</div></div>` : "";
+  return libHostNote() + (agentsSaid + mine + kinds + packsSaid + appsSaid || `<div class="empty">Nothing here yet.</div>`);
 }
 
 // A card in the page's placeholder, as a card is laid out.
@@ -655,8 +692,9 @@ function libList(may){
   const noun = libKind && !LIB_STANDS[libKind] ? (LIB_KINDS.find(([k]) => k === libKind) || ["", "entries"])[1].toLowerCase() : "entries";
   const hidden = lib.hidden ? `<div class="hint libhidden">${lib.hidden} more ${lib.hidden === 1 ? "runs" : "run"} only on other systems than ${esc(lib.name || "this node")}'s. <button type="button" class="link" data-liball="1">Show ${lib.hidden === 1 ? "it" : "them"}</button></div>`
     : libAll ? `<div class="hint libhidden">Showing what runs on other systems too, each marked. <button type="button" class="link" data-liball="0">Hide them</button></div>` : "";
-  const note = libKind === "pack" ? libPackNote(may) : libKind === "app" && lib.apps_note ? `<div class="hint warn">${esc(lib.apps_note)}</div>` : "";
-  const body = rows.length ? libCards(rows, may)
+  const note = libKind === "pack" ? libPackNote(may) : libKind === "app" && lib.apps_note ? `<div class="hint warn">${esc(lib.apps_note)}</div>`
+    : libKind === "agent" && lib.agents_note ? `<div class="hint warn">${esc(lib.agents_note)}</div>` : "";
+  const body = rows.length ? libCards(rows, may, lib.groups || {})
     : `<div class="empty">${libQ.trim() ? `Nothing ${kindWord ? kindWord + " " : ""}matches ${esc(libQ.trim())}.` : "Nothing here matches."}</div>`;
   return `${libHostNote()}<div class="libgroup libone" data-libgroup="list">${note}${hidden}${body}</div>`;
 }
@@ -684,6 +722,9 @@ function renderLibraryInto(i){
   // read-only are read off it.
   const node = (nodesList || []).find(x => x.id === libNode) || {};
   const stale = nodeStale(node), pro = node.reported?.store_ro === true;
+  // A node that refused this controller's bundle and has none from before:
+  // a job there has nothing to run it.
+  const bare = node.bundle_bare || "";
   // The node is the Build group's header's, and the buttons sit on
   // the search's line under the head, so the bar carries nothing.
   d.setBar("");
@@ -721,12 +762,13 @@ function renderLibraryInto(i){
   // held recipes lack, with the one press that installs them.
   const unmet = Object.entries(lib.sysdeps?.unmet || {});
   const notes = `${stale ? `<div class="field"><div class="notice warn libstale">${esc(staleWhy(node))}. Nothing installs here until it is.</div></div>` : ""}${
+    bare ? `<div class="field"><div class="notice warn libbare">${esc(bare[0].toUpperCase() + bare.slice(1))}.</div></div>` : ""}${
     pro ? `<div class="field"><div class="notice warn libro">${esc(lib.name || "This node")}'s toolchain store is read-only to it, so nothing installs here: what is in it is what it has. Make it writable on the machine to install.</div></div>` : ""}${
     unmet.length ? `<div class="field"><div class="notice warn libsys">System packages ${esc(lib.name || "this node")} lacks for what its store holds (${esc(lib.sysdeps.family || "")}): ${
       unmet.map(([r, ps]) => `${esc(r)}: ${esc(ps.join(" "))}`).join("; ")}. ${lib.sandbox && may.install
         ? `<button type="button" data-libsysdeps${stale ? " disabled" : ""} title="install these on ${esc(lib.name || "the node")} without reinstalling the toolchains">Install system packages</button>`
         : "This node's owner installs them: the agent does not administer the machine."}</div></div>` : ""}`;
-  libHold = stale ? "this node is not reporting" : pro ? "this node's store is read-only to it" : "";
+  libHold = stale ? "this node is not reporting" : pro ? "this node's store is read-only to it" : bare ? "this node refused this controller's bundle and has none" : "";
   // Patched into what is there: the search being typed in keeps its
   // focus and its caret through the redraw its own key brings. A narrowing
   // whose read is out is its placeholder.
@@ -735,7 +777,7 @@ function renderLibraryInto(i){
   // anew, one installed joins On this node) sliding there (reflow), named
   // by its shelf and its entry, since one entry stands on two shelves.
   reflow(d.list, ".lcard[data-lrow]", e => `${e.closest("[data-libgroup]")?.dataset.libgroup || ""}:${e.dataset.lrow}`,
-    () => patch(d.list, `<div data-libnode="${esc(libNode)}">${notes}${head}${libFilterBand(acts)}<div class="field libgroups">${
+    () => patch(d.list, `<div data-libnode="${esc(libNode)}">${notes}${head}${libFilterBand(libCheckGear(node, may) + (acts || ""))}<div class="field libgroups">${
       waiting ? libListSkel() : libNarrowed() || !lib.shelves ? libList(may) : libShelves(may)}${libMakersNote()}</div></div>`));
   // A list a page at a time (the long-lists rule): its foot says how much
   // of how many, and the next page comes as the foot scrolls into view. The
@@ -754,6 +796,48 @@ function renderLibraryInto(i){
   wireLibrary(d.el);
 }
 
+// How often the Library asks what is newer for what this node holds: the
+// Library's own setting for the node, so it is here and not among the
+// machine's on its Advanced section, behind the page's gear (pageGear) in
+// the control row. The pick stages, Apply writes it, and the card shut
+// without Apply drops it.
+const LIB_CHECKS = [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off"]];
+function libCheckGear(node, may){
+  if (!may.install || node.kind !== "agent") return "";
+  const saved = node.config?.check_versions || "weekly";
+  const staged = libCheckStaged?.node === node.id && libCheckStaged.value !== saved ? libCheckStaged.value : null;
+  return pageGear("libcheck", {title: `The Library on ${node.name || "this node"}`, staged: staged !== null,
+    body: `<div class="libcheckset" data-libcheckset="${esc(node.id)}" data-saved="${esc(saved)}">${
+      formField("libCheckEvery", "Version check", `<select id="libCheckEvery">${optionList(LIB_CHECKS, staged ?? saved)}</select>`,
+        {help: `How often the Library asks what is newer for what ${node.name || "this node"} holds. Check for updates asks at once`})}</div>`});
+}
+function wireLibCheck(root){
+  const box = root.querySelector("[data-libcheckset]"), sel = root.querySelector("#libCheckEvery");
+  if (!box || !sel) return;
+  const id = box.dataset.libcheckset, saved = box.dataset.saved;
+  const ok = () => root.querySelector('[data-pgear="libcheck"] [data-pgapply]');
+  sel.onchange = () => {
+    libCheckStaged = sel.value === saved ? null : {node: id, value: sel.value};
+    ok().disabled = !libCheckStaged;
+  };
+  wirePageGear(root, "libcheck", {
+    drop: () => { libCheckStaged = null; sel.value = saved; const b = ok(); if (b) b.disabled = true; },
+    apply: async b => {
+      const now = libCheckStaged?.node === id ? libCheckStaged.value : "";
+      if (!now) return false;
+      busy(b, "Applying");
+      const j = await postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}});
+      unbusy(b);
+      if (j.error){ notify(j.error, true); return false; }
+      const n = (nodesList || []).find(x => x.id === id);
+      if (n) n.config = {...(n.config || {}), check_versions: now};
+      libCheckStaged = null;
+      notify(`Applied: its versions are checked ${now === "off" ? "only when asked" : now}`);
+      readMoved("library"); drawPanes();
+      return true;
+    }});
+}
+
 // A card's glyph, or the pack's or app's own icon in its square, drawn
 // as an image alone; one that does not load shows the kind's glyph instead.
 function libIcon(r){
@@ -770,6 +854,7 @@ function wireLibrary(root){
   });
   wireSections(root);
   wireSignin(root);
+  wireLibCheck(root);
   // Each narrowing asks the server again, the address following it,
   // and a list starts from its first page.
   // The list under it becomes its placeholder on the press, and the read is
@@ -856,10 +941,31 @@ async function libAct(b, act, kind, name){
   // Add, Edit and Update a pin open the pack's dialog once the store's rows
   // are read, which is a round trip where they are not held: awaited, so
   // the press wears its ring until the dialog is up (pressHold).
-  if (act === "add"){ await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, tier: r.tier, about: r.about, platforms: r.platforms})); return; }
+  // (its dialog's press installs it on this node too, where there is one to
+  // install on: the card's word is Install, and one press is one install)
+  if (act === "add"){
+    const node = libNode, on = (nodesList || []).find(x => x.id === node)?.name || lib?.name || "";
+    const then = node && r.kind !== "app" ? async () => {
+      if (libNode !== node) return;
+      await libWithToolchains(() => {});
+      await tcOn(node);
+      await tcAct("install", [r.name], {asked: true, ...(tcBehind() ? {now: () => libQueuedNow(kind, name)} : {})});
+      await libReload();
+    } : null;
+    await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, label: r.label || r.name, tier: r.tier, about: r.about, platforms: r.platforms}, {then, on}));
+    return;
+  }
   // (on the pin the catalog serves, where the row knows a newer one: the
   // dialog's own copy of the index may be from before it moved)
   if (act === "edit"){ await libWithToolchains(() => tpOpen(r.name, r.repin || undefined)); return; }
+  // A first install is asked, whatever the entry: one the catalog offers
+  // opens its dialog (add, above), and one already kept here said nothing
+  // and started, so two cards side by side answered the same press two ways.
+  let asked = false;
+  if (act === "install" && !r.installed){
+    if (!await libInstallAsk(r)) return;
+    asked = true;
+  }
   // One kept here and not on this node is installed from the pin the
   // catalog serves: its newer manifest is kept first.
   if (act === "install" && r.pack && r.repin && !r.installed){
@@ -875,12 +981,33 @@ async function libAct(b, act, kind, name){
   // behind what, and its toast says it too (tcAct).
   await tcOn(libNode);
   if (tcBehind()){
-    await tcAct("install", [r.name], {now: () => libQueuedNow(kind, name)});
+    await tcAct("install", [r.name], {now: () => libQueuedNow(kind, name), asked});
   } else {
     busy(b, r.installed ? "Updating" : "Installing");
-    await tcAct("install", [r.name]);
+    await tcAct("install", [r.name], {asked});
   }
   await libReload();
+}
+
+// What a first install of `r` on this node is, said before it starts: what
+// it is, who it is by, and what installing does here. True for Install.
+// The driver's and the toolkit's own cautions are in it, so the store's
+// job does not ask them again (tcAct's `asked`).
+function libInstallAsk(r){
+  const node = (nodesList || []).find(n => n.id === libNode)?.name || "this node";
+  const what = r.kind === "agent" ? "A coding agent" : r.kind === "skills" ? "Skills for coding agents" : r.kind === "toolchain" ? "A toolchain" : "A tool pack";
+  const from = [r.maker ? `By ${r.maker}.` : "", `${libTierWord(r.tier)}.`,
+                r.version ? `Version ${r.version}.` : ""].filter(Boolean);
+  const does = [`It is installed on ${node} alone, for every space whose sessions run there.`,
+                r.needs?.length ? `Needs ${r.needs.join(", ")}, installed with it.` : "",
+                r.size ? `About ${r.size} on the store.` : "",
+                r.kind === "agent" ? "Each person signs in to it themselves, on the Installed page, before starting a session with it." : "",
+                r.name === TC_DRIVER ? "It takes the card only when the machine restarts, which ends every session on it." : "",
+                r.name === TC_TOOLKIT ? "It adds NVIDIA's own package source to the machine. Running containers keep running." : ""].filter(Boolean);
+  return askYes("", {title: `Install ${r.label || r.name} on ${node}?`, verb: "Install", parts: [
+    {head: what, lines: r.about ? [r.about] : []},
+    {head: "Where it comes from", lines: from},
+    {head: "What installing does", lines: does}]});
 }
 
 // A card pressed while a job runs, drawn queued behind it at once, every

@@ -31,7 +31,7 @@
     {"case": "a stable release signed by the release key", "tag": "v0.9.0", "signers": ["dev", "release"], "sign_with": "release",
      "listed": ["aerieos-os-0.9.0.stick.raw.xz"], "file": "aerieos-os-0.9.0.stick.raw.xz", "why": ""},
     {"case": "a list that does not name the file", "tag": "v0.9.0-dev.7", "signers": ["dev"], "sign_with": "dev",
-     "listed": ["aerieos-companion-0.9.0-dev.7.exe"], "file": "aerieos-os-0.9.0-dev.7.stick.raw.xz", "why": "is not in the list of files"}
+     "listed": ["aerieos-usb-maker-0.9.0-dev.7.exe"], "file": "aerieos-os-0.9.0-dev.7.stick.raw.xz", "why": "is not in the list of files"}
   ],
   "disk": [
     {"case": "a removable stick", "system": false, "removable": true, "why": ""},

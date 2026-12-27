@@ -32,7 +32,7 @@
 // that cannot be picked for this tab says why in its option, and a quiet one
 // says so. `why(n)` is "" for one that can. `stated`: the page says the
 // node's state beside the picker (a group header's pill), so the node on
-// show is its name alone there, where "draconis (qui..." was cut off beside
+// show is its name alone there, where "orion (qui..." was cut off beside
 // a pill already saying NOT ANSWERING; the others in
 // the list still say so, which is where it helps the choice.
 // `nodes` null is the page's placeholder (a
@@ -467,7 +467,7 @@ function comboWire(box, inp, options){
 // page answers at, so a press goes there as the rail does and Back returns.
 const PAGE_AT = {nodes: "#/machines/nodes", installed: "#/machines/installed", storage: "#/machines/storage", docker: "#/containers", jobs: "#/jobs",
   library: "#/build/library", users: "#/people/users", roles: "#/people/roles", machine: "#/controller/machine",
-  clusters: "#/machines/clusters"};
+  clusters: "#/containers/clusters"};
 // A page this account may not open is its words and no link: the
 // address of one a grant forbids landed on the group's first page instead.
 function pageLink(page, words, hash = PAGE_AT[page]){
@@ -818,7 +818,7 @@ function sectJump(g){
   // chips for what changes, small pills for what does not).
   const titleOf = o => o.querySelector(":scope > summary .t")?.textContent || "";
   // Drawn again when one of its sections shows or goes: a section that
-  // shows once its read lands (a space's People, Nodes, Discord, Running
+  // shows once its read lands (a space's People, Nodes, Running
   // sessions) had no chip, the bar having been drawn at the door's opening.
   // A draw that changes nothing writes nothing, so this is quiet.
   if (!g._jumpObs && window.MutationObserver){
@@ -1025,13 +1025,13 @@ function actMore(items, always = false, {glyph = DOTS, said = "More", title = "t
       title="${esc(title)}"${dead ? " disabled" : ""}>${glyph}</button>
     <div class="actmenu" hidden role="menu">${have.join("")}</div></span>`;
 }
-function wireMore(root){
-  root.querySelectorAll(".actbar .more > button, .acts .more > button").forEach(b => b.onclick = () => {
+function wireMore(root, unwired = false){
+  root.querySelectorAll(".actbar .more:not(.pgear) > button, .acts .more > button").forEach(b => (unwired && b.onclick) || (b.onclick = () => {
     const m = b.nextElementSibling;
     const open = m.hidden;
     closeMore();
     if (open){ m.hidden = false; b.setAttribute("aria-expanded", "true"); floatAt(m, b); }
-  });
+  }));
 }
 // A menu over the page, never inside what holds its button
 // (a card's ⋯ in Archived was cut off at the fold's foot): at a desk
@@ -1144,6 +1144,54 @@ function closeMore(){
     m.hidden = true;
     m.previousElementSibling?.setAttribute("aria-expanded", "false");
   });
+  // A gear's card shut with it, and what it had staged dropped.
+  const drops = [...pageGearOpen.values()];
+  pageGearOpen.clear();
+  drops.forEach(d => d?.());
+}
+
+// ---- a page's own settings, behind its gear ----------------------------
+// The few settings a page of things has for the whole page (what a VM host
+// lets its VMs reach, how often the Library checks for versions) are behind
+// a gear in the page's control row, with its view switch and its upkeep
+// buttons, never a section under the list: on a page of many rows nobody
+// reached the foot to find one. The gear opens a small card under itself,
+// the page's menu and not a dialog: the settings, and Apply, which is dead
+// until one of them differs from what is saved. There is no Revert: a
+// press elsewhere or Escape shuts the card, and what was not applied is
+// dropped (`drop`). `body` is the page's own fields; `staged` whether one
+// differs. wirePageGear wires it after each draw, and an open card stays
+// open through a redraw (pageGearOpen).
+const pageGearOpen = new Map();
+function pageGear(id, {title, body, staged = false, dead = false}){
+  const open = pageGearOpen.has(id);
+  return `<span class="more pgear" data-pgear="${esc(id)}"><button type="button" class="moreb" data-menuopen aria-haspopup="dialog"
+      aria-expanded="${open}" aria-label="${esc(title)}" title="${esc(title)}"${dead ? " disabled" : ""}>${GEAR}</button>
+    <div class="actmenu pgearpop"${open ? "" : " hidden"} role="dialog" aria-label="${esc(title)}"><div class="pgtitle">${esc(title)}</div>
+      ${body}<div class="pgfoot"><button type="button" class="primary" data-pgapply${staged ? "" : " disabled"}>Apply</button></div></div></span>`;
+}
+// `apply(button)` is the page's write, answering whether it went (the card
+// shuts then); `drop()` forgets what was staged when the card shuts unapplied.
+function wirePageGear(root, id, {apply, drop}){
+  const box = [...root.querySelectorAll("[data-pgear]")].find(x => x.dataset.pgear === id);
+  if (!box) return;
+  const b = box.querySelector(":scope > button"), m = box.querySelector(":scope > .pgearpop");
+  if (pageGearOpen.has(id)){ pageGearOpen.set(id, drop); m._anchor = b; floatPlace(m, b); }
+  b.onclick = () => {
+    const open = m.hidden;
+    closeMore();
+    if (!open) return;
+    pageGearOpen.set(id, drop);
+    m.hidden = false;
+    b.setAttribute("aria-expanded", "true");
+    floatAt(m, b);
+    popoutFocus(b, m, true);
+  };
+  const ok = box.querySelector("[data-pgapply]");
+  ok.onclick = async () => {
+    if (ok.disabled || ok.getAttribute("aria-busy")) return;
+    if (await apply(ok)){ pageGearOpen.delete(id); closeMore(); }
+  };
 }
 
 // A bar where the thing running reports an honest measure of its own

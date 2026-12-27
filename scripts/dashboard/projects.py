@@ -242,6 +242,18 @@ def _scope_to_token(dest, helper):
     gitview.config_set(dest, "credential.helper", "", helper)
 
 
+def _scope_kept(dest, project, helper):
+    """The helper a repository keeps once a token is given: the space's own
+    (token_helper), which is what says it authenticates by token
+    (scoped_to_token), with `helper` where the space has none. A token a
+    person gave hands the work at hand their own, in a file for the window
+    (gitcreds.keep_for), and that path was what the repository kept: its
+    Authentication then read Off and a session's push was refused, though
+    the link had just pushed with it. Git work is handed the person's
+    helper each time it runs (git.py), never from here."""
+    _scope_to_token(dest, token_helper(project) or helper)
+
+
 def keyname_ok(req):
     """Whether a deploy key was picked, read here because the push check runs
     before the key is resolved, and resolving it first would put a network
@@ -309,7 +321,8 @@ lock = None
 take_on = None
 set_prefs = None
 # brief.write: the brief a new project is made with, kept in its tree for the
-# first Claude session rather than written into CLAUDE.md.
+# first session, whichever agent's, rather than written into a file of
+# instructions (CLAUDE.md).
 brief_writer = None
 # What a create that never took leaves elsewhere, put away: its
 # settings, its owner and the owner role (server: prefs.forget,
@@ -519,8 +532,8 @@ def repo_path_of(url):
 def push_holder(host, repo):
     """The project that already holds push on this repository, or "".
 
-    Keyed on the host as well as the path, because `sean/app` on GitHub and
-    `sean/app` on the Gitea in the cupboard are two repositories: mirroring
+    Keyed on the host as well as the path, because `robin/app` on GitHub and
+    `robin/app` on the Gitea in the cupboard are two repositories: mirroring
     one to the other is a reason somebody links a second project, not a
     collision to refuse.
     """
@@ -1958,7 +1971,7 @@ def _clone(dest, url, helper="", may_push_=False):
         _unmade(dest.name)
         return r["out"].strip()[-2000:] or "git clone failed", ""
     if helper:
-        _scope_to_token(dest, helper)
+        _scope_kept(dest, dest.name, helper)
     set_push_hook(dest, may_push_)
     if after_create:
         after_create(dest.name)     # the map, in the background, from here on
@@ -2021,7 +2034,7 @@ def allow_push(req):
         if remote_auth(dest, name) == "ssh":
             gitview.config_set(dest, "remote.origin.url", f"{scheme}://{host}/{path}.git")
         if helper:
-            _scope_to_token(dest, helper)
+            _scope_kept(dest, name, helper)
         how, said = "token", "your access token"
     elif keyname:
         match = next((k for k in agent_keys() if k["name"] == keyname), None)
@@ -2387,7 +2400,7 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     if a["code"] != 0:
         return a["out"].strip() or "remote add failed", ""
     if helper:
-        _scope_to_token(dest, helper)
+        _scope_kept(dest, name, helper)
     # Linked is pushable: the push below is the proof, and the Git view's
     # Push and the Artifacts tab read this record.
     grant_push(name, host, path.lower(), "token" if token else "key")
@@ -2830,16 +2843,6 @@ def locked_out(name, uid):
 
 def _here(name):
     return _key(name) in _projects_here()
-
-
-def app_flags(name, uid):
-    """What an app's project list says of a project's archive and lock:
-    the Windows companion's device door and the VS Code extension's
-    Files API, which carry neither otherwise. `locked_why` is the refusal
-    when the lock holds this account out, "" when it does not."""
-    held = locked_out(name, uid)
-    return {"archived": _key(name) in set(load_archived(uid)), "locked": _key(name) in load_locks(),
-            "locked_why": (held or {}).get("error", "")}
 
 
 def lock_verb(name, on, by="", admin=False):

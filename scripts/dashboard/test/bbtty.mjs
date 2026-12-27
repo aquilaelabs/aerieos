@@ -14,7 +14,7 @@ import { ok, done, sleep, until, URL, DIR, tmuxKill, tmuxNew, tmuxFmt, takeOn, m
 // The folder a home keeps the accounts' cache in: today's slug on a new one.
 const cacheU = home => found(join(home, '.cache'), '{slug}/u');
 import { execFileSync, spawn } from 'child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsSync, lstatSync, readlinkSync, rmSync, statSync, symlinkSync, realpathSync, readdirSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsSync, lstatSync, readlinkSync, rmSync, statSync, symlinkSync, realpathSync, readdirSync, cpSync, copyFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 // The agents' rows as a node's bundle carries them, with the agents a
@@ -673,9 +673,34 @@ sleep 60
       // event a Claude session has them on, in the account's hooks file.
       const hk = existsSync(join(HOMEDIR, '.codex', 'hooks.json')) ? JSON.parse(readFileSync(join(HOMEDIR, '.codex', 'hooks.json'), 'utf8')) : {};
       const cmdOf = ev => (hk.hooks?.[ev] || []).flatMap(e => e.hooks || []).map(h => h.command).join(' ');
-      ok(/bb-agent-hook codex pre$/.test(cmdOf('PreToolUse')) && /bb-agent-hook codex prompt$/.test(cmdOf('UserPromptSubmit'))
+      // The hook before a tool refuses, as Codex takes a refusal (exit 2 and
+      // the reason), when the hook program itself cannot be run: an agent
+      // passes over a hook that could not start. Every other event calls it bare.
+      ok(/bb-agent-hook codex pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then echo .+ >&2; exit 2; fi; exit \$r$/.test(cmdOf('PreToolUse'))
+         && /bb-agent-hook codex prompt$/.test(cmdOf('UserPromptSubmit'))
          && /bb-agent-hook codex stop$/.test(cmdOf('Stop')) && /bb-agent-hook codex asking$/.test(cmdOf('PermissionRequest')),
          `...its guards are Codex's own hooks, written into the account's hooks.json (${Object.keys(hk.hooks || {}).join(', ')})`);
+      // The tools this script is one of with the hook program gone from
+      // them (a bundle damaged under a node that is running): an agent's
+      // tab says so, where the silence read as an agent nobody knows and
+      // the tab was told its session's name was invalid.
+      {
+        const gone = join(DIR, 'tools-gone', 'scripts');
+        mkdirSync(join(gone, 'dashboard'), { recursive: true });
+        cpSync(join(import.meta.dirname, '..', '..', 'lib'), join(gone, 'lib'), { recursive: true });
+        copyFileSync(BBTTY, join(gone, 'dashboard', 'bb-tty'));
+        const tab = arg => { try {
+          return execFileSync('bash', [join(gone, 'dashboard', 'bb-tty'), arg], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+            env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, WORKSPACE: join(DIR, 'ws'), HOME: HOMEDIR, BUILDER_HOME: HOMEDIR,
+                   DASHBOARD_STATE: join(DIR, 'state') } });
+        } catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; } };
+        const said = tab(`codex:${proj}`), odd = tab('not a name!');
+        ok(/AerieOS's tools on this node are gone or damaged, so an agent's session cannot be opened here\./.test(said)
+           && !/Invalid session name/.test(said) && /Invalid session name: not a name!/.test(odd),
+           `with the hook program gone from its tools, an agent's tab says the tools are gone, and a name that is none is still called one (${
+             said.trim().split('\n')[0].slice(0, 90)} | ${odd.trim().split('\n')[0].slice(0, 40)})`);
+        rmSync(join(DIR, 'tools-gone'), { recursive: true, force: true });
+      }
       // ...and what it need not ask about is its own rules file.
       const cxRules = existsSync(join(HOMEDIR, '.codex', 'rules', 'aerieos.rules')) ? readFileSync(join(HOMEDIR, '.codex', 'rules', 'aerieos.rules'), 'utf8') : '';
       ok(cxRules.includes('prefix_rule(pattern=["aerie", "version"], decision="allow")')
@@ -780,7 +805,9 @@ sleep 60
       ok(rcp.includes('--continue'), `...and a respawn continues Copilot's newest session (${rcp.slice(-3).join(' ')})`);
       const cph = existsSync(found(join(HOMEDIR, '.copilot', 'hooks'), '{slug}.json'))
         ? JSON.parse(readFileSync(found(join(HOMEDIR, '.copilot', 'hooks'), '{slug}.json'), 'utf8')) : {};
-      ok(cph.version === 1 && /bb-agent-hook copilot pre$/.test(cph.hooks?.preToolUse?.[0]?.bash || '')
+      ok(cph.version === 1
+         && /bb-agent-hook copilot pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then printf '%s\\n' '\{"permissionDecision": "deny", "permissionDecisionReason": ".+; exit 0; fi; exit \$r$/
+              .test(cph.hooks?.preToolUse?.[0]?.bash || '')
          && /bb-agent-hook copilot stop$/.test(cph.hooks?.agentStop?.[0]?.bash || ''),
          `...and its guards are Copilot's own hooks, in a file of AerieOS's in its hooks folder (${Object.keys(cph.hooks || {}).join(', ')})`);
       ok(dirs && existsSync(join(dirs, 'AGENTS.md')) && /THE HOUSE RULES/.test(readFileSync(join(dirs, 'AGENTS.md'), 'utf8'))
@@ -821,7 +848,7 @@ sleep 60
         ok(rgk.includes('-c'), `...and a respawn goes on with Grok's newest session (${rgk.slice(-2).join(' ')})`);
         const gkh = existsSync(found(join(HOMEDIR, '.grok', 'hooks'), '{slug}.json'))
           ? JSON.parse(readFileSync(found(join(HOMEDIR, '.grok', 'hooks'), '{slug}.json'), 'utf8')) : {};
-        ok(/bb-agent-hook grok pre$/.test(gkh.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
+        ok(/bb-agent-hook grok pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then echo .+ >&2; exit 2; fi; exit \$r$/.test(gkh.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
            && /bb-agent-hook grok stop$/.test(gkh.hooks?.Stop?.[0]?.hooks?.[0]?.command || '') && !gkh.hooks?.Notification,
            `...its guards Grok's own hooks in a file of AerieOS's, no asking mark among them (${Object.keys(gkh.hooks || {}).join(', ')})`);
         tmuxKill(`grok-${proj}`);
@@ -863,7 +890,10 @@ sleep 60
         const gmh = existsSync(gmHooks) ? JSON.parse(readFileSync(gmHooks, 'utf8')) : {};
         const mineOf = ev => gmh.aerieos?.[ev]?.[0] || {};
         ok(gmh.mine?.Stop?.[0]?.command === './bell.sh' && mineOf('PreToolUse').matcher === '*'
-           && /bb-agent-hook gemini pre$/.test(mineOf('PreToolUse').hooks?.[0]?.command || '')
+           // The hook before a tool refuses, in the agent's own answer, when the
+           // hook program itself cannot be run; every other event calls it bare.
+           && /bb-agent-hook gemini pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then printf '%s\\n' '\{"decision": "deny", "reason": ".+; exit 0; fi; exit \$r$/
+                .test(mineOf('PreToolUse').hooks?.[0]?.command || '')
            && /bb-agent-hook gemini prompt$/.test(mineOf('PreInvocation').command || '')
            && /bb-agent-hook gemini stop$/.test(mineOf('Stop').command || '')
            && /bb-agent-hook gemini start$/.test(mineOf('SessionStart').command || ''),
@@ -954,7 +984,10 @@ sleep 60
         const hooksFile = join(dnHome, JSON.parse(adapter).hooks.file);
         const hooks = existsSync(hooksFile) ? JSON.parse(readFileSync(hooksFile, 'utf8')) : {};
         const trust = existsSync(join(dnHome, 'config.toml')) ? readFileSync(join(dnHome, 'config.toml'), 'utf8') : '';
-        ok(/^off\|.*\/dunlin$/.test(dnEnv) && /bb-agent-hook dunlin pre$/.test(hooks.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
+        ok(/^off\|.*\/dunlin$/.test(dnEnv)
+           && /bb-agent-hook dunlin pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then echo .+ >&2; exit 2; fi; exit \$r$/
+                .test(hooks.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
+           && /bb-agent-hook dunlin stop$/.test(hooks.hooks?.Stop?.[0]?.hooks?.[0]?.command || '')
            && /\[folders\."[^"]*"\]\ntrusted = true/.test(trust),
            `...with its environment's words, its hooks file under its own home and its trust-this-folder question answered for the session's tree (${
              dnEnv}; ${Object.keys(hooks.hooks || {}).join(', ')}; ${trust.trim().split('\n')[0] || 'no trust written'})`);
@@ -1201,6 +1234,18 @@ print(uid)`);
     ok(existsSync(join(HOMEDIR, 'users', ownerUid)),
        '...and gets a home under users/ rather than the box\'s own');
     tmuxKill(`${ownerUid}~shell-wtproj-10`);
+    // The token handed in the environment, as bb-session tty and the node's
+    // agent hand it (a word of a command line is what ps shows and what sudo
+    // writes to the machine's log): the same terminal opens, and what is no
+    // token there opens none.
+    tmuxKill(`${ownerUid}~shell-wtproj-14`);
+    shell(`u:${ownerUid}:sh:14:wtproj`, { ...node, AERIE_TTY_TOKEN: ownerTok });
+    await until(() => alive(`${ownerUid}~shell-wtproj-14`));
+    ok(alive(`${ownerUid}~shell-wtproj-14`), 'a token handed in the environment opens the terminal the word opened');
+    tmuxKill(`${ownerUid}~shell-wtproj-14`);
+    const noTok = shell(`u:${ownerUid}:sh:14:wtproj`, { ...node, AERIE_TTY_TOKEN: 'bbs_not a token; id' });
+    ok(/without a session token/.test(noTok) && !alive(`${ownerUid}~shell-wtproj-14`),
+       `...and what is not a token's shape is no token (${noTok.trim().slice(0, 80)})`);
 
     // What the URL claims is not who the terminal is for. A session on
     // a node can start bb-tty itself with any words, so these are the URLs
@@ -1367,6 +1412,17 @@ print(uid)`);
       ok(envRaw.split('\0').includes(`AERIE_TOKEN=${viewTok}`) && (statSync(envf).mode & 0o777) === 0o600
          && /^check$/m.test(readFileSync(calls, 'utf8')) && new RegExp(`^plan --project ${vproj} `, 'm').test(readFileSync(calls, 'utf8')),
          '...having asked the helper whether this node builds one and planned it first, with the environment in a file only the account reads');
+      // ...and the token in that file alone: the helper loads the session's
+      // environment from it after sudo has reset what tmux handed it, so a
+      // token among tmux's own words was read by nothing and stood in the
+      // client's command line for as long as the client ran.
+      const ofSession = k => { try {
+        return execFileSync('tmux', ['show-environment', '-t', `${ownerUid}~claude-${vproj}`, k],
+          { encoding: 'utf8', env: process.env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch { return ''; } };
+      ok(ofSession('AERIE_TOKEN') === '' && ofSession('BB_TOKEN') === '' && ofSession('AERIE_PROJECT') === `AERIE_PROJECT=${vproj}`,
+         `...and the token is none of tmux's words there, under today's name or an earlier one, where the rest still is (${
+           ofSession('AERIE_TOKEN') || ofSession('BB_TOKEN') ? 'a token is among them' : 'no token among them'}; ${ofSession('AERIE_PROJECT')})`);
       // The file is what the session runs with, so the project's own Gradle
       // home has to be in it: tmux's -e is overridden by it (report #54).
       const gh = envRaw.split('\0').find(l => l.startsWith('GRADLE_USER_HOME=')) || '';
@@ -1600,7 +1656,7 @@ print(uid)`);
     // account's own, a launcher in the base home that reached its binary
     // through this account's .local is pointed at the base home's own copy
     // first, the crate cache is the account's, and Claude's updater
-    // is off. Staged the way bb-sandbox had it on 18 Sep.
+    // is off. Staged the way a node had it on 18 Sep.
     {
       const ah = join(HOMEDIR, 'users', otherUid);
       mkdirSync(join(HOMEDIR, '.gradle'), { recursive: true });

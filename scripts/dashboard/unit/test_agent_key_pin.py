@@ -222,6 +222,48 @@ class TheAgentsPin(Case):
         self.assertIn("controller key changed", r["error"])
         self.assertEqual(len(srv.asked), 1, "nothing was sent to a key that is not the pinned one: no token left this node")
 
+    def own_machine(self, cert_pem, mark=True):
+        """This machine as a controller's own: the installer's marker, its
+        settings naming its state, and the certificate it serves under."""
+        state = os.path.join(self.tmp, "ctl-state")
+        os.makedirs(os.path.join(state, "tls"), exist_ok=True)
+        with open(os.path.join(state, "tls", "cert.pem"), "w", encoding="ascii") as f:
+            f.write(cert_pem)
+        env = os.path.join(self.tmp, "controller.env")
+        with open(env, "w", encoding="utf-8") as f:
+            f.write(f"DASHBOARD_STATE={state}\n")
+        marker = os.path.join(self.tmp, "own-node")
+        if mark:
+            open(marker, "w").close()
+        elif os.path.exists(marker):
+            os.remove(marker)
+        return mock.patch.dict(os.environ, {"AERIE_OWN_MARK": marker, "AERIE_CONTROLLER_ENV": env})
+
+    def test_its_own_machines_controller_is_followed_to_the_key_its_state_came_with(self):
+        # A restore onto the machine: the controller presents the key its
+        # restored state carries, and this machine's agent, pinned to the
+        # fresh install's, refused it from then on.
+        srv = self.serve()
+        took = []
+        self.controller.on_repin = lambda url, pin: took.append((url, pin))
+        self.addCleanup(setattr, self.controller, "on_repin", None)
+        with self.own_machine(tls.certificate_pem()):
+            ctl, (st, r) = self.call(srv.server_port, self.another_key())
+        self.assertEqual((st, r), (200, {"ok": True, "tls": True}))
+        self.assertEqual((ctl.pin, took), (self.pin, [(f"https://127.0.0.1:{srv.server_port}", self.pin)]))
+        # Not its own machine (no marker), or a key that is not the one on
+        # its disk: refused as ever, nothing sent.
+        took.clear()
+        with self.own_machine(tls.certificate_pem(), mark=False):
+            st, r = self.call(srv.server_port, self.another_key())[1]
+        self.assertEqual(st, 0)
+        self.assertIn("controller key changed", r["error"])
+        with self.own_machine(tls.self_signed(["127.0.0.1"])[0]):
+            st, r = self.call(srv.server_port, self.another_key())[1]
+        self.assertEqual(st, 0)
+        self.assertIn("controller key changed", r["error"])
+        self.assertEqual(took, [])
+
     def test_a_remade_certificate_under_the_same_key_is_taken(self):
         srv = self.serve()
         cert_pin = "sha256:" + hashlib.sha256(der_of(tls.certificate_pem())).hexdigest()

@@ -20,7 +20,7 @@ class SignAsk(unittest.TestCase):
 
     def test_it_waits_on_the_projects_owner_alone(self):
         r = phone.ask_sign("for testers", "app", "app-release.apk", "sideload", "u_00000002", "ada",
-                           asker_name="sean", principal="session:app")
+                           asker_name="robin", principal="session:app")
         self.assertTrue(r.get("ok"), r)
         mine = [x for x in phone.requests_open("u_00000002", False) if x["id"] == r["id"]]
         self.assertEqual(mine[0]["kind"], "sign")

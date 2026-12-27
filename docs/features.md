@@ -52,7 +52,6 @@ works there ([notebook.md](notebook.md)).
 - **Docker**: the space's containers.
 - **VMs**: the space's virtual machines ([vms.md](vms.md)).
 - **Kubernetes**: its environments on a cluster, deployed from a chart in its tree ([kubernetes.md](kubernetes.md)).
-- **Discord**: a Discord server laid out from a file in its tree ([discord.md](discord.md)).
 - **Signing**: the keys its Android builds are signed with ([building.md](building.md#android-signing-keys)).
 - **Wiki** and **Design**: a wiki read like an encyclopedia, and the
   space's design language and pages, which sessions follow.
@@ -136,7 +135,7 @@ The machines that do the work ([machines.md](machines.md), [nodes.md](nodes.md))
 ([toolchains.md](toolchains.md), [companion-app.md](companion-app.md))
 
 - Android SDK versions, system images and an **emulator** per space.
-- A **real phone** lent to a space through the Android app.
+- A **real phone** connected to a node, each command a session sends it asked of its owner.
 - **Release signing** with keys a session never sees.
 - **The Android app**: your spaces, the bell and your sessions on a phone.
 
@@ -150,9 +149,8 @@ The machines that do the work ([machines.md](machines.md), [nodes.md](nodes.md))
 - **nginx** per node puts a hostname and a certificate in front of what runs
   there.
 - Image updates checked and applied from the Containers page.
-- A container given the machine's GPU from its settings: an NVIDIA card
-  through the container toolkit, an AMD card or APU through its render
-  devices.
+- A container given the machine's NVIDIA card from its settings, through
+  the container toolkit.
 
 ## Builds, CI and releases
 

@@ -26,7 +26,7 @@ does not, so test only on an install of your own.
 AerieOS has no stable release yet: the newest dev build is the one fixed.
 Everything this repository ships is in scope: the controller and its
 dashboard, the node agent and its provisioner, the installable OS and the
-USB edition, the Android app and the Windows companion. The coding agents a
+USB edition, the USB Maker and the Android app. The coding agents a
 node installs (Claude Code, Codex, Copilot, Grok) belong to their makers:
 report what is theirs to them.
 

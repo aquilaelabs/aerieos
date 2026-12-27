@@ -4,7 +4,7 @@
 // project on several nodes, and dialogs that scroll.
 import { launch, newPage, ok, done, ready, patience, openArchived, doctorFixture, animatedDuring, refreshUntil,
          holdPoll, freePoll, tmuxNew, tmuxKill, tmuxFmt, nbShown, URL, DIR, unfold, registerProject,
-         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG } from './lib.mjs';
+         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG, spaceSettings } from './lib.mjs';
 import { writeFileSync, readFileSync, existsSync, rmSync, utimesSync,
          mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -198,7 +198,7 @@ await section("the doctor: a dot in the top bar, its checks in a panel", async (
   // no tooltip says the rest.
   const long = await page.evaluate(() => {
     const keep = state.doctor.checks;
-    state.doctor.checks = [...keep, { level: 'warn', text: 'a node cannot run a session: bb-dev-sandbox, bb-dev-sandbox-rh, a third node with a long name and a fourth whose name is longer still' }];
+    state.doctor.checks = [...keep, { level: 'warn', text: 'a node cannot run a session: devbox, devbox-rh, a third node with a long name and a fourth whose name is longer still' }];
     drawDoctor();
     const lines = [...document.querySelectorAll('#doctor .probs .sub')];
     const panel = document.getElementById('docPanel').getBoundingClientRect();
@@ -1224,7 +1224,7 @@ print(json.dumps({"kept": [s["title"] for s in kept], "held": held, "series": se
 
   // ...and the panel says where they went, in a line rather than by stopping.
   await page.evaluate(() => abDrawLog({ present: true, seen: '', held: 4, series: '0.7',
-    sections: [{ title: '0.7.0 \u2014 2026-10-01', entries: [{ text: 'a thing', shas: [] }] }] }));
+    sections: [{ title: '0.7.0 \u2014 2026-10-01', entries: [{ text: 'zz-stand-in-line-zz', shas: [] }] }] }));
   const held = await page.$eval('#abLog', e => ({
     line: e.querySelector('#abHeld')?.textContent || '',
     words: (e.querySelector('#abHeld')?.textContent || '').trim().split(/\s+/).length }));
@@ -1233,7 +1233,7 @@ print(json.dumps({"kept": [s["title"] for s in kept], "held": held, "series": se
   // Put the real answer back under it: the panel opens again below.
   await page.evaluate(() => abLoadLog());
   await page.waitForFunction(
-    () => !/a thing/.test(document.querySelector('#abLog')?.textContent || ''),
+    () => !/zz-stand-in-line-zz/.test(document.querySelector('#abLog')?.textContent || ''),
     null, { timeout: 15000 });
   // A read that fails is said and never kept as the answer: the changelog
   // and the guide are each read again at the next look.
@@ -1332,7 +1332,7 @@ ok(rc.body === '', 'with no runner anywhere there is no list: the node\'s own se
 // than running off the edge.
 const narrowRows = await page.evaluate(() => {
   const keep = state.node_runners;
-  state.node_runners = [{ id: 'n_x', node: 'bb-dev-sandbox-rh', url: 'http://192.168.1.16:3000/lab/hello', live: true,
+  state.node_runners = [{ id: 'n_x', node: 'devbox-rh', url: 'http://192.168.1.77:3000/lab/hello', live: true,
                           installed: true, listening: true, busy: false, labels: [] }];
   const box = document.createElement('div'); box.style.width = '300px'; box.style.position = 'absolute';
   box.innerHTML = runnerRows(); document.body.append(box);
@@ -1343,24 +1343,24 @@ const narrowRows = await page.evaluate(() => {
 });
 ok(narrowRows.over <= 1 && narrowRows.lines,
    `at a phone's width a runner row wraps rather than running off the edge (${JSON.stringify(narrowRows)})`);
-rc = await runnerCard([{ node: 'bb-sandbox', live: true, installed: true,
-  listening: true, busy: false, labels: ['bb-sandbox'] }]);
-ok(/bb-sandbox/.test(rc.body) && /listening, idle/.test(rc.body),
+rc = await runnerCard([{ node: 'node-1', live: true, installed: true,
+  listening: true, busy: false, labels: ['node-1'] }]);
+ok(/node-1/.test(rc.body) && /listening, idle/.test(rc.body),
    'a listening node runner leads with the node\'s name, which is the label a workflow uses');
-rc = await runnerCard([{ node: 'bb-sandbox', live: false, installed: true,
+rc = await runnerCard([{ node: 'node-1', live: false, installed: true,
   listening: true, busy: false, labels: [] }]);
 ok(/quiet/.test(rc.body) && rc.pills.some(c => /warn/.test(c)),
    '...and a runner on a node nobody has heard from lately is amber, not green');
-rc = await runnerCard([{ node: 'bb-sandbox-redhat', live: true, installed: false, listening: false,
+rc = await runnerCard([{ node: 'node-2', live: true, installed: false, listening: false,
   busy: false, labels: [], failed: { id: 'j_1', ended: 1789350000, why: "Libicu's dependencies is missing for Dotnet Core 6.0" } }]);
 ok(/install failed (?!: )\S/.test(rc.body) && /Libicu's dependencies is missing/.test(rc.body)
    && rc.pills.some(c => /\bbad\b/.test(c)) && !/not reported yet/.test(rc.body),
    `a runner install that failed says so with its reason and WHEN, in red, not as still waiting (${rc.body.slice(0, 60)})`);
-rc = await runnerCard([{ node: 'bb-sandbox-redhat', live: true, installed: true, listening: true,
+rc = await runnerCard([{ node: 'node-2', live: true, installed: true, listening: true,
   busy: false, labels: [], removing: true }]);
 ok(/removing now/.test(rc.body) && !/listening/.test(rc.body),
    '...and a runner being removed says that, ahead of the listening it was doing');
-rc = await runnerCard([{ node: 'bb-sandbox-redhat', live: true, installed: false, listening: false,
+rc = await runnerCard([{ node: 'node-2', live: true, installed: false, listening: false,
   busy: false, labels: [], installing: true }]);
 ok(/installing/.test(rc.body) && !/not reported yet/.test(rc.body),
    '...and one being installed right now says that instead');
@@ -1936,7 +1936,7 @@ ok(true, 'a dotted space name unpins too, animation and all');
 // Watched at the call rather than caught mid-flight: the tween is 170ms,
 // and a poll that evaluates in the page over CDP can take longer than that
 // on a loaded box; this passed on the controller and failed three times
-// out of four on bb-sandbox with the row rendered, motion allowed and no
+// out of four on a node with the row rendered, motion allowed and no
 // stub in the way. What is asserted is the same: the row was tweened rather
 // than snapped in.
 await page.evaluate(() => setProjectPinned('ep.silon', true));
@@ -2020,22 +2020,23 @@ await section("Sections, every one open by default at every width, with a jump b
   await phone.waitForFunction(() => [...document.querySelectorAll('#rnmodal details.rngroup')]
     .filter(d => getComputedStyle(d).display !== 'none' && d.open).map(d => d.dataset.sect).join() === 'rn:agents', null, { timeout: 5000 }).catch(() => {});
   ok(await openNow() === 'rn:agents', `...and a chip on its bar opens that one alone (${await openNow()})`);
-  // A space's own settings have no General: its name is the card's back's,
-  // and its id is a line under the title, the space's and not its first
-  // repository's folder's.
+  // A space's own settings are its own page, with no General: its name is
+  // the card's back's, and its id is in the page's head, the space's and
+  // not its first repository's folder's. On a phone the page opens on its
+  // list of sections, which names those whose reads land late too (People,
+  // Nodes).
   await phone.evaluate(() => { closeRename(); openSpaceSettings('alpha'); });
-  await phone.waitForSelector('#rnmodal:not([hidden])');
-  const door = await phone.evaluate(() => ({ general: getComputedStyle(document.querySelector('details[data-sect="rn:project"]')).display,
-    head: $('rnProjectHead').checkVisibility() ? $('rnProjectHead').textContent.trim() : '', want: String(state.repos?.[reposOf('alpha')]?.pid || '') }));
-  ok(door.general === 'none' && door.head === `Space P${door.want.replace(/^P?/, '')}.`,
-     `a space's own settings have no General, the space's id a line under its title (${JSON.stringify(door)})`);
-  // ...and its bar names the sections that show once their reads land
-  // (People, Nodes): drawn once at the opening, it had none for them.
-  const chips = await phone.waitForFunction(() => {
-    const said = [...document.querySelectorAll('#rnmodal .sectjump a')].map(a => a.textContent);
-    return said.includes('People') && said.includes('Nodes') ? said : false;
-  }, null, { timeout: 10000 }).then(h => h.jsonValue()).catch(async () => phone.$$eval('#rnmodal .sectjump a', as => as.map(a => a.textContent)));
-  ok(chips.includes('People') && chips.includes('Nodes'), `...and its bar names every section that shows, those whose reads land late too (${chips.join(', ')})`);
+  await phone.waitForSelector('.doc.on .spsettings > .box');
+  const listed = () => phone.$$eval('.doc.on .spsettings .snav [data-spick]', bs => bs.map(b => b.dataset.spick));
+  await phone.waitForFunction(() => { const k = [...document.querySelectorAll('.doc.on .spsettings .snav [data-spick]')].map(b => b.dataset.spick);
+    return k.includes('people') && k.includes('runs'); }, null, { timeout: 10000 }).catch(() => {});
+  const door = await phone.evaluate(() => ({ head: document.querySelector('.doc.on .sphead')?.textContent.replace(/\s+/g, ' ').trim() || '',
+    back: document.querySelector('.backhead [data-shellback]')?.textContent.trim() || '', at: location.hash,
+    want: String(state.repos?.[reposOf('alpha')]?.pid || '') }));
+  const keys = await listed();
+  ok(!keys.includes('project') && keys.includes('people') && keys.includes('runs') && keys.includes('agents')
+     && door.head.includes(`Space P${door.want.replace(/^P?/, '')}`) && !!door.back && /^#\/spaces\/space\//.test(door.at),
+     `a space's own settings are its page under Spaces, Back to where it was opened from, its id in its head, its list with no General and every section that shows (${JSON.stringify({ ...door, keys })})`);
   await phone.close();
 });
 ok(await page.evaluate(() => document.activeElement?.tagName) !== 'INPUT',
@@ -2044,8 +2045,8 @@ ok(await page.$eval('#rnTokenField', el => !el.hidden && el.closest('details')?.
    '...and its credential is in its Repository section, where the chain opens too (the operator, 23 Nov)');
 // Its people (membership.py): the owner, who may hand it on and make it
 // invite only, staged until Save, and an Invite that acts on the press;
-// the space's, so on its own dialog.
-await page.evaluate(() => renameProject('alpha', 'project'));
+// the space's, so on its own page.
+await spaceSettings(page, 'alpha');
 await page.waitForSelector('#rnPeopleField:not([hidden]) #rnOwner', { timeout: 10000 });
 // What Invite only allows is the ? help on Space owner, the field it sits
 // under, and who may add people the one on People, not prose drawn
@@ -2093,7 +2094,7 @@ await section("a space's coding agents, one of which stays on", async () => {
   for (const b of two.filter(x => !x.on)) await page.click(`#rnAgents input[value="${b.id}"]`);
   await page.selectOption('#rnAgentDefault', opened);
 });
-await page.click('#rnCancel');
+await page.evaluate(() => closeRename());
 
 // Its Android signing keys are a view of the notebook's own, Signing,
 // in Ship after VMs, and no longer a section of
@@ -2114,13 +2115,28 @@ await section("Its Android signing keys", async () => {
     sect: !!document.querySelector('details.rngroup[data-sect="rn:signing"]'), hash: location.hash,
     head: (document.querySelector(`${v} #sgHint`)?.textContent || '').replace(/\s+/g, ' ').trim(),
     empty: document.querySelector(`${v} > .nbhead > .nbsaidslot`)?.textContent.replace(/\s+/g, ' ') || '' }), V);
-  ok(where.ship === 'artifacts,docker,vms,kubernetes,discord,signing' && !where.sect && /\/spaces\/alpha\/signing$/.test(where.hash)
+  ok(where.ship === 'artifacts,docker,vms,kubernetes,signing' && !where.sect && /\/spaces\/alpha\/signing$/.test(where.hash)
      && where.head === '' && /no key yet/.test(where.empty),
      `the keys are the notebook's Signing view, last in Ship, at its own address, no tiles over its head, and the settings have no signing section (${JSON.stringify(where)})`);
   const signRows = await page.$$eval(`${V} .rnsign[data-key]`, rs => rs.map(r => r.firstElementChild.textContent.trim()));
+  // On a phone the group's six views scroll under a finger, and the one
+  // opened is brought into view: Signing, the last, opened by its address,
+  // stood on with two letters of its tab showing at the strip's edge.
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.evaluate(() => openNotebook('alpha', 'artifacts'));
+  await page.waitForTimeout(500);
+  await page.evaluate(() => openNotebook('alpha', 'signing'));
+  await page.waitForTimeout(900);
+  const tab = await page.evaluate(() => { const b = document.querySelector('.pane .nb .nbsub [data-v="signing"]'), box = b?.parentElement;
+    const r = b?.getBoundingClientRect(), o = box?.getBoundingClientRect();
+    return b ? { on: b.classList.contains('on'), scrolls: box.scrollWidth > box.clientWidth + 1, inside: r.left >= o.left - 1 && r.right <= o.right + 1 } : null; });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(500);
+  ok(tab && tab.on && (!tab.scrolls || tab.inside), `at a phone's width the view opened has its tab whole in the strip (${JSON.stringify(tab)})`);
   // ...under the backup password's line, the project's owner's to set (the
   // fixture's owner owns alpha).
-  ok(/Backup password: none/.test(await page.$eval(`${V} .rnsignlock`, e => e.textContent))
+  const lockSays = () => page.$eval(`${V} details.sect:has(.rnsignlock) > summary`, e => e.textContent.replace(/\s+/g, ' ').trim());
+  ok(/Backup password\s*none\s*$/.test(await lockSays()) && !/Backup password:/.test(await page.$eval(`${V} .rnsignlock`, e => e.textContent))
      && /No key can be added or made until it has one: set it first/.test(await page.$eval(`${V} .rnsignlock .notice.warn`, e => e.textContent))
      && await page.$(`${V} #sgLockOpen`) !== null && await page.$(`${V} [data-signopen]`) === null,
      'the signing keys open on whether their backups have a password, and with none no key can be added, the owner told to set it first');
@@ -2128,7 +2144,7 @@ await section("Its Android signing keys", async () => {
   await page.fill(`${V} #sgLockNew`, 'a-backup-password');
   await page.fill(`${V} #sgLockAgain`, 'a-backup-password');
   await page.click(`${V} #sgLockGo`);
-  await page.waitForFunction(v => /Backup password: set/.test(document.querySelector(`${v} .rnsignlock`)?.textContent || ''), V, { timeout: 10000 });
+  await page.waitForFunction(v => /Backup password\s*set\s*$/.test([...document.querySelectorAll(`${v} details.sect > summary`)].find(x => x.parentElement.querySelector('.rnsignlock'))?.textContent || ''), V, { timeout: 10000 });
   await page.waitForSelector(`${V} .rnsign[data-route="sideload"] [data-signopen]`, { timeout: 10000 });
   ok(true, '...and once the owner sets one, Upload one is offered');
   ok(signRows.length === 2 && /^Play upload key: none$/.test(signRows[0]) && /^Sideload signing key: none$/.test(signRows[1]),
@@ -2427,7 +2443,7 @@ ok(v.onNone && !v.bad,
 // it is, and the tokens' rows say each person pushes with their own.
 await authState({ now: 'none', token: true, ssh: true, deploy: null, owner: { me: false, name: 'ada' },
   givers: [{ id: 'f1', name: 'ada', host: 'github.com', login: 'ada', mine: false, live: true },
-           { id: 'f2', name: 'stencil', host: 'github.com', login: 'me', mine: true, live: true }], store: [] }, 'none');
+           { id: 'f2', name: 'quinn', host: 'github.com', login: 'me', mine: true, live: true }], store: [] }, 'none');
 const other = await page.evaluate(() => { rnDrawKey(); rnDrawStore('alpha'); return {
   sw: ['rnAuthNone', 'rnAuthKey', 'rnAuthToken'].map(id => document.getElementById(id).disabled),
   hint: document.getElementById('rnAuthHint').textContent,
@@ -2502,9 +2518,17 @@ await section("The editor's and the apps' door is on unless a project closed it"
                said: document.getElementById('rnFtpSaid').textContent.replace(/\s+/g, ' ').trim() };
     };
     const plain = read(false), two = read(true);
+    // Before the node has said it runs: its own address and the saved port,
+    // with its name, so the machine to connect to is said from the start.
+    rnFtp = { ...was, on: true, editor: false, node: 'n_far', node_name: 'farbox', addr: '192.0.2.17', port: 2141, status: {} };
+    rnFtpDraft = {};
+    rnDrawFtp();
+    const early = document.querySelector('#rnFtp [data-ftpat]')?.textContent.replace(/\s+/g, ' ').trim() || '';
     rnFtp = was; rnFtpDraft = draft; rnDrawFtp();
-    return { plain, two };
+    return { plain, two, early };
   });
+  ok(/^At 192\.0\.2\.17:2141, farbox, the space's node and not this controller's address\. Copy$/.test(at.early),
+     `...and before the node says it is running, the node's own address, the port and the node's name are said already (${at.early})`);
   ok(at.plain.order.join() === '0,1,2,3' && at.plain.copy && /^At 192\.0\.2\.16:2122, the space's node and not this controller's address\. Copy$/.test(at.plain.at),
      `the FTPS address is under the FTPS tick, to copy, saying it is the node's; the editor's hint is under the editor's tick (${JSON.stringify(at.plain)})`);
   ok(/^Running\. Use FTPS/.test(at.plain.said) && !/six digits/.test(at.plain.said) && /your authenticator's six digits typed right after the password/.test(at.two.said),
@@ -2722,18 +2746,26 @@ ok(true, '...and none takes it off again');
 // Back to the projects tab, which the notebook pushed out of the pane.
 await page.evaluate(() => openProjectsTab());
 await page.waitForSelector('.doc .projtab .pcard', { timeout: 15000 });
-// A card's Settings is the project's own dialog,
-// over the Projects page, whether or not its notebook was open a moment ago
-// (the Settings view once turned the notebook behind the page): the form
-// comes back from the notebook's view to the dialog for it.
+// A card's Settings opens the space's own page, nested under Spaces with
+// Back to it, whether or not its notebook was open a moment ago (the
+// Settings view once turned the notebook behind the page): the form comes
+// back from the notebook's view to the page for it.
 await pjMenu('alpha');
 await page.click('.doc .projtab .pcard[data-row="alpha"] [data-rn]');
-await page.waitForSelector('#rnmodal:not([hidden]) > .box.rnproject', { timeout: 10000 });
-ok(await page.evaluate(() => !!document.querySelector('.doc.on .projtab') && $('rnTitle').textContent === 'alpha settings'
-     && !document.querySelector('#rnmodal .rnwork') && !$('rnProjectNote').hidden),
-   `a card's Settings opens the space's dialog over the Spaces page, its notebook opened before or not (${await page.evaluate(() => location.hash)})`);
-await page.click('#rnCancel');
-await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
+await page.waitForSelector('.doc.on .spsettings > .box.rnproject', { timeout: 10000 });
+const spPage = await page.evaluate(() => ({ at: location.hash, back: document.querySelector('.backhead [data-shellback]')?.textContent.trim(),
+  of: document.querySelector('.backhead .backof')?.textContent.trim(), head: document.querySelector('.doc.on .sphead .name')?.textContent.trim(),
+  dialog: !$('rnmodal').hidden, work: !!document.querySelector('.spsettings .rnwork'), note: !$('rnProjectNote').hidden }));
+ok(/^#\/spaces\/space\//.test(spPage.at) && spPage.back === 'Spaces' && spPage.of === 'alpha' && spPage.head === 'alpha'
+     && !spPage.dialog && !spPage.work && spPage.note,
+   `a card's Settings opens the space's own page under Spaces, its notebook opened before or not (${JSON.stringify(spPage)})`);
+// Back is to Spaces, and the page's address alone opens it again.
+await page.click('.backhead [data-shellback]');
+await page.waitForSelector('.doc.on .projtab .pcard', { timeout: 10000 });
+ok(await page.evaluate(() => location.hash) === '#/spaces', '...and its Back goes to Spaces');
+await page.evaluate(at => { location.hash = at; }, spPage.at);
+await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 10000 });
+ok(true, '...and its address alone opens it');
 await page.evaluate(() => openProjectsTab());
 await page.waitForSelector('.doc .projtab .pcard', { timeout: 15000 });
 await page.evaluate(n => renameProject(n), 'alpha');  // the settings form (the row's gear went)
@@ -3599,7 +3631,7 @@ await section("a project on several nodes", async () => {
     state.claude_where = {};
     // A project with no session of this account's, so its note is said.
     const p = { ...state.projects.find(x => x.name === 'alpha'), name: 'bandtest', held: '', locked_me: false, no_agent: '',
-                session_why: 'bb-sandbox-redhat was removed from the Nodes page. Pick another node in bandtest\'s settings, or enroll it again' };
+                session_why: 'node-2 was removed from the Nodes page. Pick another node in bandtest\'s settings, or enroll it again' };
     const has = h => /pband/.test(h) && /data-pnote-x/.test(h) && /was removed from the Nodes page/.test(h);
     pnoteOnShow('bandtest');
     const shown = projectNote(p, true), card = projectNote(p);
@@ -3610,7 +3642,7 @@ await section("a project on several nodes", async () => {
     pnoteOnShow('');
     pnoteOnShow('bandtest');
     // An error is red, a wait yellow.
-    const waiting = projectNote({ ...p, session_why: 'bb-sandbox is reconnecting after the controller restarted', session_waiting: true }, true);
+    const waiting = projectNote({ ...p, session_why: 'node-1 is reconnecting after the controller restarted', session_waiting: true }, true);
     return { band: has(shown), card: /pband/.test(card) ? 'band' : /pnote dim/.test(card) ? 'line' : card, away, sameVisit, back: has(projectNote(p, true)),
              red: /class="pnote bad pband"/.test(shown), yellow: /class="pnote warn pband"/.test(waiting) };
   });
@@ -3621,15 +3653,14 @@ await section("a project on several nodes", async () => {
   // header carry the same lines (the header's notice a band), and every
   // facts line says a repository's branch and its id the same way.
   const once = await page.evaluate(() => {
-    const p = { ...state.projects.find(x => x.name === 'alpha'), testing: { since: Date.now() / 1000 },
-                phone: { model: 'Pixel', owner: 'test', mine: true, lease: { project: 'alpha', by_name: 'test' } } };
+    const p = { ...state.projects.find(x => x.name === 'alpha'), testing: { since: Date.now() / 1000 } };
     const lines = h => [...new DOMParser().parseFromString(`<div>${h}</div>`, 'text/html').querySelectorAll('.pnote:not(.pband)')].map(e => e.textContent.trim());
     const text = h => new DOMParser().parseFromString(`<div>${h}</div>`, 'text/html').body.textContent;
     const pid = h => new DOMParser().parseFromString(`<div>${h}</div>`, 'text/html').querySelector('.pid')?.title || '';
     return { card: lines(projNotes(p)), head: lines(projNotes(p, true)), facts: text(projFacts(p)), repo: text(repoFacts(p)),
              none: text(repoFacts({ ...p, git: null })), pidHead: pid(projFacts(p)), pidCard: pid(pidMark(projId(p))) };
   });
-  ok(once.card.length >= 2 && once.card.join('|') === once.head.join('|') && once.card.some(l => /^tests running/.test(l)) && once.card.some(l => /lent here/.test(l)),
+  ok(once.card.length >= 1 && once.card.join('|') === once.head.join('|') && once.card.some(l => /^tests running/.test(l)),
      `a space's card and its notebook's header draw the same notes (${JSON.stringify(once)})`);
   ok(once.repo && once.facts.includes(once.repo) && !/git:/.test(once.facts) && once.none === 'no git' && once.pidHead && once.pidHead === once.pidCard,
      `...and every facts line says the branch and the id the same way (${JSON.stringify(once)})`);

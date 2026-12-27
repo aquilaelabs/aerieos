@@ -169,7 +169,7 @@ def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False, moved
         said = f"pack format {had} to {fmt}: its format {had} pin is kept as an older one"
     # A coding agent is walked at every pin: its newest pin at another
     # commit is unproven until it is walked itself, and the entry's proven
-    # pin (`proven`, the one an install without the dev switch stays on)
+    # pin (`proven`, the one every install stays on)
     # stands. Anything else is walked when it is first added, and a later
     # pin of it that is a moved pin alone (`moved_pin`: the scheduled
     # job's, a newer version and what it is held to, nothing a person

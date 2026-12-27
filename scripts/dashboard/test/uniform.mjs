@@ -87,6 +87,11 @@ const DRIVERS = {
     }),
     readyWhen: '.thingtab details.sect, .thingtab .notice',
   },
+  // A space's own page: alpha's, its settings as a page of settings.
+  space: {
+    open: () => page.evaluate(() => openSpacePage('alpha')),
+    readyWhen: '.spacetab .spsettings > .box .snav',
+  },
   emulator: {
     // The harness's sandbox node reports a store, so the tab draws its head.
     open: () => page.evaluate(() => openEmulator()),
@@ -112,7 +117,7 @@ const DRIVERS = {
     open: () => page.evaluate(() => openSettingsTab()),
     readyWhen: '.settingstab .snav .rrow',
   },
-  // The Clusters page: Add cluster while none is kept.
+  // The Kubernetes page: Add cluster while none is kept.
   clusters: {
     open: () => page.evaluate(() => openClustersTab()),
     readyWhen: '.clusterstab details.sect',
@@ -160,14 +165,6 @@ const DRIVERS = {
     // before this one; either drawing carries the bar and the foot band.
     open: () => page.evaluate(() => openJobsTab()),
     readyWhen: '.jobstab .jbrow, .jobstab .empty',
-  },
-  // The Debug page, the harness starting the controller with
-  // DEBUG_MODE=1: ready once its grants section says how many are granted,
-  // which it says once the node list its rows offer has landed (its heading
-  // shows on a phone, where every fold starts shut).
-  debug: {
-    open: () => page.evaluate(() => openDebugTab()),
-    readyWhen: '.debugtab details[data-sect="debug:grants"] > summary .sst',
   },
   // The Schedules page: the built-in scan's row is always there.
   schedules: {
@@ -2751,6 +2748,75 @@ await section("the document and the framework are one thing", async () => {
   ok(undocumented.length === 0,
      `...and names the classes the page is measured on${undocumented.length ? `; not: ${undocumented.join(', ')}` : ''}`);
 });
+
+// ---- no setting takes effect on its tick ---------------------
+// A tick, a pick or a field stages; Save or Apply writes it (the settings
+// rule). Read from the page's own scripts: a change handler that posts is
+// a setting written on its tick. A file picked
+// is a press (the picker is the button), and the Start menu's Model and
+// Effort are the session about to start's, kept as its default.
+await section("no setting takes effect on its tick", async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const { dirname, join } = await import('node:path');
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const POSTS = /\b(postJSON|postKeys|sayPost|nodeAct|poster)\s*\(|method:\s*["']POST/;
+  // ...and a change the device makes (its light or dark following the
+  // system's), drawn with {save: false}, is nobody's tick and writes nothing.
+  // The gear's Appearance is the scheme's exception: Reduce motion beside
+  // dark and light is looked at, not decided, as a swatch is.
+  const AS_PRESS = [/\.files\[/, /rmStartModel/, /\{\s*save:\s*false\s*\}/, /applyMotion\(/];
+  // The handler's own body: an arrow's or a function's, braces balanced, or
+  // an arrow's expression to the end of its statement. A handler named by
+  // reference (x.onchange = wake) is not followed.
+  const bodyAt = (s, at) => {
+    const head = /^\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>|^\s*(?:async\s+)?function\b[^{]*/.exec(s.slice(at));
+    if (!head) return '';
+    let k = at + head[0].length;
+    while (/\s/.test(s[k])) k++;
+    let d = 0, j = k;
+    for (; j < s.length; j++){
+      const c = s[j];
+      if ('{(['.includes(c)) d++;
+      else if ('})]'.includes(c)){ if (--d < 0) break; if (d === 0 && s[k] === '{'){ j++; break; } }
+      else if ((c === ';' || c === '\n') && d === 0 && s[k] !== '{') break;
+    }
+    return s.slice(k, j);
+  };
+  // A handler that posts through a function of the page's (pfTf, which is
+  // postJSON; applyMotion, which saves the account's prefs) posts all the
+  // same: every page-level function whose body posts, or calls one that
+  // does, is followed to a fixed point, and a call to one counts.
+  const files = readdirSync(dir).filter(f => /^(tab|page|nb)-.*\.js$/.test(f)).map(f => [f, readFileSync(join(dir, f), 'utf8')]);
+  // A declared function's body: past its parameters, braces balanced, so a
+  // default like `{save = true} = {}` is not read as the body.
+  const declBody = (s, at) => {
+    let k = s.indexOf('(', at), d = 0;
+    for (; k < s.length; k++){ if (s[k] === '(') d++; else if (s[k] === ')' && --d === 0) break; }
+    const open = s.indexOf('{', k);
+    for (d = 0, k = open; k < s.length; k++){ if (s[k] === '{') d++; else if (s[k] === '}' && --d === 0) break; }
+    return s.slice(open, k + 1);
+  };
+  const fns = new Map();
+  for (const [, s] of files){
+    for (const m of s.matchAll(/^(?:async\s+)?function\s+(\w+)\s*\(/gm)) fns.set(m[1], declBody(s, m.index));
+    for (const m of s.matchAll(/^const\s+(\w+)\s*=\s*(?=(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>)/gm)) fns.set(m[1], bodyAt(s, m.index + m[0].length));
+  }
+  // Only a helper whose own work is the post: one that draws and wires
+  // buttons posts from inside their presses, not on its call, and a chain
+  // of calls reached every drawing function through the layout's save.
+  const posting = new Set([...fns].filter(([, b]) => POSTS.test(b) && b.length < 800 && !/\.on(?:click|change)\s*=|addEventListener\(/.test(b)).map(([n]) => n));
+  const posts = b => POSTS.test(b) || [...posting].some(p => new RegExp(`\\b${p}\\s*\\(`).test(b));
+  const bad = [];
+  for (const [f, s] of files){
+    for (const m of s.matchAll(/\.onchange\s*=|addEventListener\(\s*["']change["']\s*,/g)){
+      const b = bodyAt(s, m.index + m[0].length);
+      if (posts(b) && !AS_PRESS.some(r => r.test(b) || r.test(s.slice(Math.max(0, m.index - 160), m.index))))
+        bad.push(`${f}:${s.slice(0, m.index).split('\n').length}`);
+    }
+  }
+  ok(bad.length === 0, `no change handler posts: a setting stages, and Save or Apply writes it${bad.length ? `; these post on their change: ${bad.join(', ')}` : ''}`);
+});
 }
 
 if (runs('c')) {
@@ -2996,7 +3062,6 @@ if (runs('c')) {
 const DIALOGS = {
   about: () => openAbout(), newproject: () => openNewProject(), trash: () => openTrash(), out: () => askSignOut(),
   pending: () => openPending('alpha'), report: () => openReport('alpha'),
-  phonelend: () => openPhoneLend('alpha'),
   newcontainer: () => openNewContainer(),
   // A new project's first session: opened for a project with no brief, which
   // draws the same dialog with an empty text box.

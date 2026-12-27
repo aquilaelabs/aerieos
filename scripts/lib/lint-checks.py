@@ -873,8 +873,10 @@ def treegit():
 # names it. So an entry's own name written in code as a word in quotes only
 # ever gets rarer: counted per file in tools/entrynames-baseline.json, where
 # a file not named has none. The names are read from what this tree ships
-# (the official packs' names and each agent's command, the toolchains'
-# table), never listed here; the ones that are also ordinary words of this
+# (the official packs' names, the toolchains' table) and from the coding
+# agents' packs its tests are handed (test/agent-packs: no agent comes with
+# AerieOS, and the catalog's are the same agents), each agent's command
+# too, never listed here; the ones that are also ordinary words of this
 # code (a node is a machine here) are left out, since a count of them would
 # say nothing.
 ENTRYNAMES_BASELINE = pathlib.Path("tools/entrynames-baseline.json")
@@ -884,13 +886,13 @@ _ENTRYNAMES_CODE = (".py", ".js", ".sh", "")
 
 
 def entry_names():
-    """The names an entry of this tree goes by: each official pack's name
-    and its agent's command, and each toolchain's name, but for the
-    ordinary words."""
+    """The names an entry of this tree goes by: each official pack's name,
+    each coding agent's of the tests' packs and its command, and each
+    toolchain's name, but for the ordinary words."""
     import json
     names = set()
-    for p in sorted(pathlib.Path("packs").glob("*/*/bbtool.json")):
-        if p.parts[1] == "services":
+    for p in sorted([*pathlib.Path("packs").glob("*/*/bbtool.json"), *pathlib.Path("test/agent-packs").glob("*/bbtool.json")]):
+        if p.parts[:2] == ("packs", "services"):
             continue
         try:
             m = json.loads(p.read_text(encoding="utf-8"))
@@ -1007,15 +1009,21 @@ def agentpath():
 # list is in the project's notebook. One set is matched however the name's
 # words are joined but by a space (Name, name, a-name, a.name, a_name), the
 # other across a space too, for a name ordinary words would not make.
+# An address of one of the maker's own machines is held the same way, its
+# numbers run together: a fixture takes one nobody has (1.2.3.4 for a
+# public one, since the code that asks whether an address is routable says
+# no to the documentation ranges).
 _UNSAID_TIGHT = frozenset((
-    "0930417631d146a6", "18b5c3511317576d", "1c7454ae163a3a77", "380748f177701518", "59b888d269ed5825",
-    "6e87fdb2c1f245a2", "7d6a3ef9b5108a68", "939eaa0641e023c5", "944691f4069f15df", "af07d431bed9b179",
-    "d3014d162f7cad1e", "ec17d0de05966bdc", "fbc4b01f101953ce",
+    "0930417631d146a6", "125da644b1bbd22d", "18b5c3511317576d", "1c7454ae163a3a77", "380748f177701518",
+    "3e47c7d0dbe5ad25", "4928887f49fc902d", "4f184979435e7245", "59b888d269ed5825", "6e87fdb2c1f245a2",
+    "7d6a3ef9b5108a68", "939eaa0641e023c5", "93c77ec53bc59c05", "944691f4069f15df", "9764201c873bf971",
+    "af07d431bed9b179", "bde60fd39bf34633", "d3014d162f7cad1e", "ec17d0de05966bdc", "fbc4b01f101953ce",
 ))
 _UNSAID_LOOSE = frozenset((
-    "54e6c93c5cdce0ba", "59b888d269ed5825", "6e87fdb2c1f245a2", "944691f4069f15df", "f29540481bc5888e",
+    "2a4061834f079991", "54e6c93c5cdce0ba", "59b888d269ed5825", "6e87fdb2c1f245a2", "944691f4069f15df",
+    "f29540481bc5888e", "fdae6654b87780f1",
 ))
-_UNSAID_LENGTHS = frozenset((7, 8, 9, 10, 11, 12, 15, 16, 18))
+_UNSAID_LENGTHS = frozenset((7, 8, 9, 10, 11, 12, 15, 16, 17, 18))
 _UNSAID_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 _UNSAID_SKIP = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff2", ".zip", ".gz", ".xz", ".jar", ".keystore", ".pdf", ".apk", ".bin")
 
@@ -1050,8 +1058,9 @@ def unsaid_in(line, tight=_UNSAID_TIGHT, loose=_UNSAID_LOOSE, lengths=_UNSAID_LE
 
 
 def unsaid():
-    """No tracked file names another project of the maker's: where a bug was
-    met is said in words, and a sample takes a made-up name."""
+    """No tracked file names another project of the maker's or an address
+    of a machine of theirs: where a bug was met is said in words, and a
+    sample takes a made-up name."""
     import subprocess
     listed = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=False).stdout.split("\n")
     bad = []
@@ -1066,6 +1075,9 @@ def unsaid():
             continue
         for n, line in enumerate(text.split("\n"), 1):
             for words in unsaid_in(line):
+                if words.replace(".", "").isdigit():
+                    bad.append(f"{f}:{n}: '{words}' is an address this repository does not say: a fixture takes a made-up one")
+                    continue
                 bad.append(f"{f}:{n}: '{words}' is a name this repository does not say: say what happened in words, or give a sample a made-up name")
     for b in bad[:40]:
         print(f"  [FAIL] {b}")
@@ -1184,7 +1196,12 @@ def contracts():
 
     def git(*a):
         return subprocess.run(["git", *a], capture_output=True, check=False)
-    tag = newest_release(git("tag", "-l", "v[0-9]*").stdout.decode().split())
+    # The release before this commit's own: a tag's build runs this check on
+    # the tagged commit, where the newest tag is the commit itself, and held
+    # to itself a contract has dropped nothing, so every line of a dropped
+    # list read as stale and the tag's build failed.
+    here = set(git("tag", "--points-at", "HEAD").stdout.decode().split())
+    tag = newest_release([t for t in git("tag", "-l", "v[0-9]*").stdout.decode().split() if t not in here])
     if not tag:
         print("  [ok]   no release tag yet, so no client is held to a contract")
         return 0

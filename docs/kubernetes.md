@@ -1,19 +1,61 @@
 # Kubernetes
 
 A space ships its software to Kubernetes in environments of its own: a
-cluster an administrator kept on the Clusters page (Machines; see
-[machines.md](machines.md)), a namespace on it that AerieOS makes ready,
+cluster an administrator kept on the Kubernetes page (in the Containers
+group; see [below](#the-kubernetes-page)), a namespace on it that AerieOS makes ready,
 and when it deploys. Every credential stays on the controller: the
 cluster's own is used only to make a namespace ready and to mint, for one
 use at a time, a token for the namespace's deployer; a session never holds
 a kubeconfig.
 
 **A cluster to start with.** k3s, from the Library, is a one-node cluster on
-a node, added to the Clusters page with one press (Add k3s on NODE). Traefik
+a node, added to the Kubernetes page with one press (Add k3s on NODE). Traefik
 and its load balancer are left off where the node has nginx, which keeps
 the front door. A cluster from anywhere else is added from its kubeconfig;
 one that signs in through a cloud provider's command-line tool is refused,
 with the way out said: a ServiceAccount's token.
+
+## The Kubernetes page
+
+The **Kubernetes** page, in the Containers group beside Containers and VMs,
+is every cluster a space may deploy to and what runs on each: a place
+things run, as a node's Docker is. Each is read on Clusters Read and
+tested, renamed and forgotten on Clusters Write, each asked of the cluster
+itself where a role holds the area on some clusters alone (as Nodes is of
+each node); adding one is Clusters Write on every cluster. **Add cluster** takes
+a kubeconfig, pasted or read from its file, and keeps its current context:
+the API server, its certificate authority, and a token or a client
+certificate, sealed under the install key, never shown again and never
+handed to a session. One that signs in through a cloud CLI (an `exec`
+plugin or an `auth-provider`: EKS, GKE, AKS, kubelogin) is refused, saying
+how to make a token-based one; a path where data belongs is refused,
+`kubectl config view --raw --flatten --minify` writing the files in. A
+cluster is added only once its API answers. Each is a section that opens on
+its facts as its API last said (the version, nodes ready of all, the CPU
+and memory its nodes hold and, where it runs metrics-server as k3s does,
+how much of each is in use), a table of its namespaces, each with the space
+that owns it (a link to that space's Kubernetes view), what runs there
+(its deployments, statefulsets and daemonsets, with ready of wanted where
+that is not one of one) and how many of them are ready, and Test, Rename
+and Forget; Forget changes nothing on the cluster. Each is
+a connection too, on Controller settings' Connected services. The Doctor
+asks each cluster again when it runs and warns of one that does not answer
+or whose client certificate ends within two weeks.
+
+**k3s on a node.** The Library's **k3s** card installs a one-node cluster on
+the node picked, as a System container (the rancher/k3s image its entry
+names by digest, privileged as k3s in a container is, its state in a volume
+Update keeps). Where the node runs AerieOS's nginx, k3s's own Traefik and
+load balancer are left off so nginx stays the front door on 80 and 443;
+elsewhere the cluster answers there itself. Once it is up, the Kubernetes
+page offers **Add k3s on NODE** (Clusters Write on every cluster, and
+Configure on that node): the controller's way in is a bootstrap token
+AerieOS made and wrote as a manifest k3s applies as it starts, kept sealed
+here, and the cluster's certificate authority is read from the container.
+Removing k3s takes the cluster and what was deployed to it, and forgets it
+on the Kubernetes page.
+
+## A space's environments
 
 **A space's environments.** Once a cluster is kept, each space's settings
 carry a **Deploy** section: its environments as records (staging,

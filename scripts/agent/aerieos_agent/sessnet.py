@@ -287,7 +287,7 @@ def sessnet_fill(ctl, dns, own, peers=(), hosts=(), vms=()):
     port, the resolvers, (session address, container address) for every
     container each session's project owns here, and what its project
     has on its other nodes: (session, node address, published port) for a
-    container there, (session, node address) for a Mac or Windows node,
+    container there, (session, node address) for a Windows node,
     which has no containers to narrow to and is reached whole."""
     t = f"inet {SESSNET_TABLE}"
     out = [f"flush set {t} ctl", f"flush set {t} dns", f"flush set {t} own",
@@ -416,8 +416,8 @@ def sessnet_peers(sessions, own):
 
 def sessnet_hosts(sessions, own):
     """(session address, node address) for every session and every node of
-    its project that is reached whole: a Mac or Windows node, or a
-    guest, which has no containers to narrow to."""
+    its project that is reached whole: a Windows node, or a guest, which
+    has no containers to narrow to."""
     out = set()
     for s in sessions:
         o = (own or {}).get(s["project"])
@@ -425,6 +425,22 @@ def sessnet_hosts(sessions, own):
             with contextlib.suppress(ValueError, TypeError):
                 out.add((s["addr"], str(ipaddress.IPv4Address(str(a)))))
     return sorted(out)
+
+
+def session_net_kept(sn):
+    """What the node keeps of the controller's word on its networks (a
+    hello's `session_net`), or None for an answer that carries none: whether
+    each session is kept to its own project's network and what each project
+    owns here, the same of the containers, and whether this node's VMs may
+    reach its LAN. Every field a step reads is named here: one left out is
+    a switch the controller sets and this node never hears."""
+    if not isinstance(sn, dict):
+        return None
+    return {"on": bool(sn.get("on")),
+            "own": sn.get("own") if isinstance(sn.get("own"), dict) else {},
+            "ctr_on": bool(sn.get("ctr_on")),
+            "ctr": sn.get("ctr") if isinstance(sn.get("ctr"), dict) else {},
+            "vm_lan": sn.get("vm_lan") is True}
 
 
 def sessnet_vms(sessions, own):
@@ -457,7 +473,7 @@ def sessnet_ctl(url):
 
 # ---- each project's containers kept to their own network ------------
 #
-# Measured on the dev pair: a container reaches another project's
+# Measured on a test install: a container reaches another project's
 # container through the node's address (its published port, after Docker's
 # DNAT: forward from one bridge to the other), and the node's own ports
 # (sshd); its bridge address is already dropped by Docker's isolation. So a

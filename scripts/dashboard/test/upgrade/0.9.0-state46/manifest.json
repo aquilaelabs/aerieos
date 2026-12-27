@@ -1,0 +1,269 @@
+{
+ "accounts": [
+  "ada",
+  "bea",
+  "cy",
+  "dee",
+  "owner"
+ ],
+ "bugs": {
+  "alpha": [
+   1,
+   2
+  ],
+  "beta": [
+   1,
+   2
+  ],
+  "gamma": [
+   1,
+   2
+  ]
+ },
+ "devices": {
+  "bea": [
+   "BEA-LAPTOP"
+  ],
+  "dee": [
+   "DEE-PHONE"
+  ]
+ },
+ "install_key": {
+  "fingerprint": "da00 9e9a",
+  "where": "state"
+ },
+ "kept": [
+  [
+   "account",
+   "ada",
+   true
+  ],
+  [
+   "account",
+   "bea",
+   true
+  ],
+  [
+   "account",
+   "cy",
+   true
+  ],
+  [
+   "account",
+   "dee",
+   true
+  ],
+  [
+   "account",
+   "owner",
+   true
+  ],
+  [
+   "forge",
+   "owner: git.example.test (alpha)",
+   true
+  ],
+  [
+   "git",
+   "alpha",
+   true
+  ],
+  [
+   "reach",
+   "owner: hook",
+   true
+  ],
+  [
+   "reach",
+   "owner: hook",
+   true
+  ],
+  [
+   "signing",
+   "alpha: default",
+   true
+  ],
+  [
+   "tls",
+   "the dashboard's certificate",
+   true
+  ],
+  [
+   "two-factor",
+   "dee",
+   true
+  ]
+ ],
+ "lived": {
+  "design": {
+   "page": "the settings page",
+   "project": "alpha",
+   "theme": "Night"
+  },
+  "forge": {
+   "host": "git.example.test",
+   "project": "alpha",
+   "remote": "https://git.example.test/o/alpha.git",
+   "token": "tok_fixture0123456789"
+  },
+  "held": {
+   "project": "beta",
+   "text": "beta: a plan a session asked for"
+  },
+  "schedule": {
+   "cron": "0 4 * * 0",
+   "name": "weekly tidy"
+  },
+  "signing": {
+   "backup_password": "a-backup-password",
+   "key": "default",
+   "package": "com.example.app",
+   "project": "alpha",
+   "route": "sideload"
+  },
+  "two_factor": {
+   "name": "dee",
+   "password": "dee-pass-0.9",
+   "recovery": [
+    "f6gr8-nv3kh",
+    "ut5mw-kwf3v"
+   ]
+  },
+  "webhook": {
+   "fields": {
+    "header": "X-Token: fixture-0123",
+    "url": "https://hooks.example.com/aerie"
+   },
+   "name": "hook"
+  }
+ },
+ "owner": {
+  "name": "owner",
+  "password": "owner-pass-0.5"
+ },
+ "passwords": {
+  "ada": "ada-pass-0.5",
+  "bea": "bea-pass-0.5",
+  "cy": "cy-pass-0.5"
+ },
+ "project_roles": {
+  "ada": {
+   "gamma-2": [
+    "gamma_owner"
+   ]
+  },
+  "bea": {
+   "alpha-2": [
+    "reviewer"
+   ],
+   "beta-2": [
+    "builder"
+   ]
+  },
+  "cy": {
+   "beta-2": [
+    "reviewer"
+   ]
+  },
+  "owner": {
+   "alpha-2": [
+    "alpha_owner"
+   ],
+   "beta-2": [
+    "beta_owner"
+   ]
+  }
+ },
+ "projects": [
+  "alpha",
+  "beta",
+  "gamma"
+ ],
+ "roadmap": {
+  "alpha": [
+   1,
+   2
+  ],
+  "beta": [
+   1,
+   2
+  ],
+  "gamma": [
+   1,
+   2
+  ]
+ },
+ "roles": [
+  "builder",
+  "reviewer"
+ ],
+ "rules": {
+  "alpha": [
+   "plain-words",
+   "tests-first"
+  ],
+  "beta": [
+   "plain-words",
+   "tests-first"
+  ],
+  "gamma": [
+   "plain-words",
+   "tests-first"
+  ]
+ },
+ "state": 46,
+ "toolpacks": [
+  "claude",
+  "codex",
+  "copilot",
+  "grok",
+  "open",
+  "wordy"
+ ],
+ "values": {
+  "nodes": [
+   {
+    "arch": "x86_64",
+    "cpu": 4,
+    "kind": "agent",
+    "mem_mb": 8192,
+    "name": "box",
+    "user": "bb"
+   }
+  ],
+  "prefs": {
+   "alpha": {
+    "build": "make",
+    "color": "teal"
+   },
+   "beta": {
+    "gate": {
+     "roadmap": "ask"
+    }
+   },
+   "gamma": {
+    "capture_days": 3,
+    "snapshot_days": 30
+   }
+  },
+  "settings": {
+   "apps_companion": false,
+   "apps_vscode": false
+  }
+ },
+ "version": "0.9.0",
+ "wiki": {
+  "alpha": [
+   "Build",
+   "Home"
+  ],
+  "beta": [
+   "Build",
+   "Home"
+  ],
+  "gamma": [
+   "Build",
+   "Home"
+  ]
+ }
+}

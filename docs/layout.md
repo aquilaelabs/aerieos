@@ -49,7 +49,7 @@ scripts/
   supervisor.sh                  keeps the box alive; the graceful shutdown
   mint-runner-token              root-only token helper (one of the two sudo commands)
   deploy-key                     root-only deploy key helper: make, keep, forget, load; each key sealed under the install key and opened only into the ssh agent (the other)
-  root-hook                      root-only helper keeping the root startup hooks an administrator approved (list, approve, revoke, check); a start runs one only as approved
+  root-hook                      root-only helper keeping the startup hooks an administrator approved (list, approve, revoke, check, stage); a start runs the copy it makes of one as approved
   secrets-carry                  root-only carrier of the secrets folder across a move on a machine of its own: pack, land (a third sudo command there)
   healthcheck.sh                 docker healthcheck
   aerie                          in-container helper CLI
@@ -78,7 +78,7 @@ scripts/
   lib/sealfile.py                what a root helper in shell keeps, sealed and opened under the install key by the controller's own seal (the deploy keys)
   lib/syncwait.py                a session's aerie on a synced node waits for its copy to be in step with the controller's
   lib/codemap.py                 the code map aerie map answers from: an index over the tree, rebuilt when a source is newer
-  lib/trace-verbs.py             aerie dashboard trace: what the server was asked over a window, by endpoint and asker
+  lib/trace-verbs.py             aerie dashboard trace: asks the server's trace of what it was asked, which no session is given
   lib/pin-fetch                  one file a table pins (config/image-tools.json), kept only when it is the pinned bytes: the image and the bare-metal installer fetch their own tools with it
   lib/sdkmeta.py                 reads config/toolchains.json for aerie (on a node, the catalog's newer rows beside it where the bundle carries them), with the tool packs beside it: fields, argv, versions, what a download is held to (its publisher's word, a pin, a signature), the files a row carries into its directory and an install's receipt
   lib/toolpack-run.py            `aerie tool PACK VERB`: a tool pack's verb from its manifest, the caller's words in place of {args}
@@ -111,7 +111,6 @@ scripts/
   lib/browser.mjs                `aerie browser`: Chrome or Firefox with an unpacked extension loaded, on its own port and profile, driven and stopped by one verb
   lib/proc-verbs.py              `aerie proc`: this account's processes by a word of their command line, listed, ended or waited for, never the call's own shell
   lib/container-verbs.py         `aerie container`: status and new
-  lib/discord-verbs.py           `aerie discord`: a space's Discord server from a session through /api/discord, its status, pull into .aerie/discord.yml, plan and apply, an ask followed to its answer
   lib/k8s-verbs.py               `aerie k8s`: a space's Kubernetes environments from a session through /api/k8s, status, a pod's log, deploy and rollback, an ask followed to its answer and a job to its end
   lib/pack-verbs.py              `aerie tool search` and `aerie tool install`: the vetted catalog looked through, a shipped toolchain or a pack asked for on the session's node as the space's Install a tool pack setting says
   lib/schedule-verbs.py          `aerie schedule`: a space's own schedules from a session through /api/space-schedules, add with its ask followed to its answer, ls, pause, resume, run and rm
@@ -119,9 +118,8 @@ scripts/
   lib/phone-verbs.py             `aerie phone`: status and run
   lib/root-verbs.py              `aerie root`: status and run
   lib/report.py                  `aerie report`, and file/close from AerieOS's side
-  lib/pc.py                      `aerie pc`: a person's Windows PC lent to the project, its verbs asked and their results read
   lib/diag.py                    `aerie diag`
-  lib/node-log.py                `aerie logs --node`
+  lib/node-log.py                `aerie logs --node`: asks a machine's log, which no session is given
   lib/login-check.py             `aerie login --check`: who this account is signed in to each agent as on this machine, told to the controller
   lib/login-flow.py              `aerie login --flow` and `--out` for every coding agent, shipped or a pack's: its sign-in's own screens worked from what its row or its pack says of them, the link sent up and the code typed in
   lib/emu-job.py                 `aerie emu` as a job on the project's node
@@ -182,7 +180,7 @@ scripts/
     index.html                   the markup, and the head's script that reads the theme before the first paint
     page-*.css                   the stylesheet, a cascade layer a file: page-skin.css (the tokens, the schemes, bare elements), page-components.css, page-surfaces.css, page-overrides.css
     terminal.html                one terminal on a page of its own: a tab popped out of the dock, and the Android app's session screen
-    tab-*.js                     one per document tab (Docker, Nodes, Clusters, Jobs, Schedules, nginx, Scanners, Storage, Library, a Library entry's own page, Installed, an installed thing's own page, Files, Toolchains, Agents, Emulator, Phone, Apps, Settings, Keys, Audit, Users, Profile, Findings, Projects)
+    tab-*.js                     one per document tab (Docker, Nodes, Kubernetes, Jobs, Schedules, nginx, Scanners, Storage, Library, a Library entry's own page, Installed, an installed thing's own page, a space's own page, Files, Toolchains, Agents, Emulator, Phone, Apps, Settings, Keys, Audit, Users, Profile, Findings, Projects)
     nb-*.js                      one per notebook view; nb-core.js is the notebook itself
     page-*.js                    one per part of the page that is neither: the state, the tabs, the panes and the dock, a project's rows, the polls, the bell, the doctor and the rest
     page-packbuilder.js          the pack builder: its table of fields (held to packformat.KEYS by unit/test_packbuilder.py), its core (plain data in and out: the form's state, the pack's files, their zip, the pointer file) and its form, drawn with the page's own form parts; nothing of the dashboard is in it, since the website serves the same file, and unit/packbuilder-core.mjs runs it with node alone
@@ -209,11 +207,10 @@ scripts/
     connections.py               Connected services: every credential the install holds for an outside service but a person's own, each kind's lister and Forget, and the ledger of who added each, its last use and its expiry
     clusters.py                  the Kubernetes clusters: a kubeconfig's current context read and refused where it signs in through a cloud CLI, its credential sealed, each cluster's facts and namespaces as its API says
     kubeclient.py                a Kubernetes API server asked over HTTPS with the standard library alone, by token or client certificate
-    k3s.py                       k3s on a node: a one-node Kubernetes cluster as a System container from the Library, Traefik left off where nginx is the node's front door, the controller's bootstrap token made here and sealed, and Add k3s on NODE on the Clusters page
+    k3s.py                       k3s on a node: a one-node Kubernetes cluster as a System container from the Library, Traefik left off where nginx is the node's front door, the controller's bootstrap token made here and sealed, and Add k3s on NODE on the Kubernetes page
     kube.py                      a space's Kubernetes environments: each a cluster, a namespace this install makes ready there with a deployer confined to it, a registry and when it deploys; a namespace anybody else made refused, never taken over
     deploys.py                   a repository's deploy to one of its space's environments: the commit's tree, the image built and pushed or imported into a k3s of this install, the chart or manifests applied with a token made for that deploy alone, each deploy kept on its environment, and Roll back
     chartdraft.py                Draft from the compose: a Helm chart written from a repository's compose file into its tree, uncommitted
-    discord.py                   a space's Discord server: its bot's token sealed, Discord's REST API asked with the standard library, the server read into a layout's shape and .aerie/discord.yml's text, a plan of what applying it changes with what asks a person marked, and apply
     kubeview.py                  what runs in a space's Kubernetes environment: each workload's ready of desired, version, pods and address, Restart, Scale and a pod's log, always through the environment's own deployer
     kubeexec.py                  a shell in a pod in the dock: the dock's terminal frames spliced to the API's exec channels, the controller the cluster's client as the environment's deployer
     poolkeys.py                  the passphrases of the own machine's encrypted pools: kept sealed, or asked after every boot and offered once; what the hello hands the agent, nothing in Safe mode
@@ -235,18 +232,17 @@ scripts/
     agentwords.py                what an agent's adapter says of how it is launched, held to its shape: the one reading of launch, the words beside it and where its hooks file lives, for every agent's manifest
     catalogrows.py               a shipped toolchain's recipe from the catalog when the catalog's is newer: its row from its official pack's manifest, held to the primitives this build carries, kept under the state and carried by the table in the shipped row's place and by the nodes' bundle as config/toolchains.catalog.json beside the shipped file
     packformat.py                the catalog's format number: the number this build reads, what each added, and the sentence an entry past it is refused with; what an entry's downloads are held to (a pin, a declared download, the keys it carries, an installer that keeps the network, what it asks a package manager for and the files a row carries) and the word for it, pinned, installer or open; an image reference with the digest it is pulled by, and a compose file's image lines read and written as text; the pins an index entry carries, its newest and the older ones it keeps for earlier formats, the entry as a build takes it, and the word an entry says of its downloads; unit/packformat/N keeps manifests of each
-    proofs.py                    the carried coding agents' proofs: a walk's result held to the pack's folder by its digest, which names are dev-only, and each carried agent's standing for the release gate (the release rule proofs)
+    proofs.py                    the carried services' proofs: a walk's result held to the pack's folder by its digest, which names are held back, and each carried service's standing for the release gate (the release rule proofs)
     updates.py                   what an Update is, for the one dialog every Update press opens: the version on the node and the one served, what it interrupts there, and the entry's own history between the two, read at the pin the signed index names
     catalogmirror.py             the vetted catalog's mirror: an archive tools/catalog-mirror.py made, imported under Controller settings once its index is the maintainers', answering when the catalog does not and holding each pinned repository as a git bundle
     emulator.py                  everything behind the Emulator page: a node's Android system images
-    enrollscript.py              Enroll node as one script: the answers, the token, what the controller's https is held to and a WireGuard tunnel inside the provisioner
+    enrollscript.py              Enroll node as one script: the answers, the token, what the controller's https is held to and a door's secret inside the provisioner
     memory.py                    everything behind the memory book: what Claude remembers per project
     rules.py                     house rules: what has been decided about working on a project
     preamble.py                  what every session on a project starts with, assembled once
     brief.py                     a new project's brief: kept out of CLAUDE.md, handed to its first session through a dialog
     design.py                    the notebook's Design view: a project's design language and pages, the prompts a session is pointed at, and docs/design-language.md written from them
     cilogs.py                    a project's CI on GitHub's own runners: its runs and the end of a failed job's log, read with the controller's token for `aerie ci-log`
-    BbGlide.java                 a lent phone's glide as one held stroke: built on the node with javac and d8, run with app_process
     forgerelease.py              Release's forge half: the GitHub, Gitea or GitLab release beside a pushed tag, its notes the changelog's section and its builds attached
     ciwatch.py                   a project's CI watched once a day and at link: a moving runner label, an action a major behind, a red main branch and GitHub's notices on it, for the Git view, aerie catchup and the bell
     wiki.py                      the notebook's Wiki view: a project's wiki kept as a forge-shaped git repository of its own, exported as a zip and pushed to or pulled from the repository's wiki
@@ -260,13 +256,11 @@ scripts/
     ftp.py                       a project's file access over FTP and in an editor: the switches, the port, each account's access, and access_for, the one answer both doors give
     wssync.py                    a node's projects as a synced copy: the index, state, since, get and put for its agent, and conflicts
     devices.py                   a person's devices: the token an app signs in for, the Devices list and Disconnect, and the device door an app syncs a project through as a node does
-    pcwork.py                    a person's PC lent to a project: what the companion lends, a session's asks under Use a lent PC, the PC's long poll and its results
     apps.py                      the apps a person installs: fetched from the release matching this controller, checked against their sha256, kept under /config/apps and served at /apps; the seed file read once
     snapshots.py                 each project's tree as it was each day, stored once by content, pruned to the project's days, and restored whole or a file at a time
     paths.py                     where the controller keeps what grows (snapshots, the git relay, logs), as the Settings page's Storage section sets it, and the move between two
     claudesync.py                a synced node's agents' conversations: the listing, get and put (whole, a tail, gone) for its agent's mirror
     fileexplorer.py              the Files page: a machine's roots from its census, and each list, read, upload and change sent to its agent signed for that request
-    files.py                     a project's files for a person's editor: stat, list, read, write, rename, delete, search and changes, inside the project and never .git
     git.py                       the notebook's Git view: the repository read out, and its writes
     codebase.py                  the code base counted, by language, for the notebook's Overview
     logs.py                      what is kept, for how long, and the downloads behind the gear menu
@@ -310,7 +304,7 @@ scripts/
     installkey.py                the install key the install made itself: where it is kept, its fingerprint, shown to save, changed with everything kept under it sealed again
     accountkeys.py               each account's own key for its sign-ins on the nodes, in account-keys.json sealed under the install key, changed from Profile
     router.py                    a model router on a node: LiteLLM with the provider keys and Ollama as a written container, a key per allowed project, the models and the spend read at the router
-    reach.py                     the bell's rows sent elsewhere per person: email over SMTP, a webhook and its presets, each destination's kinds and quiet window, the minute loop holding a repeat while unchanged
+    reach.py                     the bell's rows sent elsewhere per person: a webhook and its presets, each destination's kinds and quiet window, the minute loop holding a repeat while unchanged
     releasecheck.py              a newer AerieOS release for a bare-metal install: asked of GitHub daily, said on the bell and under Controller settings, applied through the own node
     releasegaps.py               what a release owes the changelog: the bugs fixed since the last release that it carried, with no Fixed line or answer
     count.py                     this install counted on AerieOS's site: the release it runs, weekly, its first start on a release and an update that went back, nothing that names it; Count this install switches it off
@@ -334,7 +328,6 @@ scripts/
     leanpage.py                  the page as it is served, without its comments: a tokenizer for its scripts, stylesheets and page, which keep theirs in the tree
     tls.py                       the dashboard's own TLS: one port serving https and http by the first byte, the install's own certificate in every mode (its key kept through each remake, which is what a node pins) and Let's Encrypt's for a name, each key sealed under the install key
     phone.py                     a paired handset on a node: install, push, and the asking
-    phonelease.py                a phone lent to a project: the lease, and what its sessions may do on the phone without asking
     db.py                        the controller's store: the SQLite connection, the migrations, ids and the audit trail
     nodes.py                     the node registry, the job queue and the agent's channel (docs/nodes.md); the Nodes page's verbs; a build job from the controller
     nodeset.py                   which rows of the node list are agent nodes work can go to, enrolled and not retired, for the modules handed the list
@@ -383,7 +376,7 @@ scripts/
                                  what a run measured it costing
     notify.py                    getting a line into a running session, and knowing it landed
     signin.py                    each agent's sign-in and sign-out on one node, as jobs there
-    test/                        its Playwright suite: `aerie dashboard test`, isolated; catalog-apps.json in it is the two Docker apps its world offers, kept as from a made-up catalog since none is shipped; device-api.json in it pins what the released companion and VS Code extension read from the controller, each field's type, and deviceapi.mjs drives it; forms-baseline.json in it counts, per page file, the fields written outside formField, a number `aerie lint` lets fall and never rise
+    test/                        its Playwright suite: `aerie dashboard test`, isolated; catalog-apps.json in it is the two Docker apps its world offers, kept as from a made-up catalog since none is shipped; wsclient.cjs in it is a websocket client in Node's own modules, for the suites that open /termws; forms-baseline.json in it counts, per page file, the fields written outside formField, a number `aerie lint` lets fall and never rise
     unit/                        its python unit tier: `aerie tests unit`, the modules' rules without a server or a browser, run first by preflight (agentpkg.py loads the node agent for it; sdkstore.py is a store and a catalog of made-up rows for the installer's)
     roottier/                    the root tier: what the root agent and the root helpers do in a folder an account controls, with a link planted where root works, seen as root (world.py is what its modules stand on)
   agent/main.py                  the node agent's entry: runs the package beside it, and is the __main__.py of the zip a node runs
@@ -415,11 +408,13 @@ scripts/
     release.py                   whether an agent update is AerieOS's own release: the Ed25519 release key a node pins at enrollment or at its console, the signature over the update's digest it then requires, and the console's word that unsigned builds are taken
     runners.py                   the CI runners: their slots and state, Agent's runner verbs, and the download held to the pin the controller hands
     census.py                    the census and the sample every hello carries
+    carry.py                     the programs that pack, unpack and rename a container's data, which a compose plan's step names and the agent runs from its own copy, the root agent on the controller's own machine too
     jobs.py                      Job: one piece of the controller's work, on its own thread
     ftp.py                       the file-access servers a project's settings open
     wssync.py                    keeps a node's synced copy of its projects in step with the controller's
     claudesync.py                keeps a synced node's agents' conversations and memories in step with the controller's
     sessions.py                  the session half (#24): what each terminal kind runs, tokens, firewall and upkeep, as Agent's methods
+    statewatch.py                what changes on a machine with no job to say so (its VMs), sent as it changes: the part of the census that moved
     workspace.py                 a job's source on disk, its artifacts, and the bundle of aerie
     work.py                      compose, toolchains, signing, images and system packages, as Agent's methods
     keyops.py                    the controller's signing key work on this node: a keystore checked, a key made or wrapped, a rotation's proof, a release's APK signed
@@ -446,49 +441,11 @@ tools/catalog-mirror.py          makes the vetted catalog's mirror on a machine 
     official/                    one folder per shipped toolchain (a colon in its name a hyphen), its bbtool.json carrying the recipe config/toolchains.json has under shipped, and the icon its row names where it names one (a copy of the file under config/pack-icons)
     agents/                      one folder per coding agent, its bbtool.json carrying the adapter agents.py's table has under agent, and its maker's icon where the manifest names one (config/pack-icons/README.md keeps its record)
     services/                    one folder per deployed thing of AerieOS's that is a pack: the model router, its service block and its config block, what its Installed row asks for per node
-apps/                            the companions a person installs: the phone app, the editor extension and the
-                                 Windows companion, each released by its own workflow and offered as a card in the Library
+apps/                            the companion a person installs: the phone app, released by its own workflow
+                                 and offered as a card in the Library
   android/                         the companion app: api-surface.json is its contract with the dashboard, each field's type pinned, app/ the Kotlin, gradle/verification-metadata.xml the sha256 of every file its release build resolves
-  vscode/                          AerieOS for VS Code: plain JavaScript, no build step and no dependencies
-    package.json                   the extension's manifest: its commands, its settings, and aerieosApi, the Files API it speaks
-    extension.js                   the editor's file system, the sign-in, open project, search and the session's terminal
-    lib/client.js                  the controller as the extension speaks to it: sign-in as a device of the person's, the Files API, /term
-    lib/ws.js                      a websocket client in Node's own modules, for the terminal
-    lib/term.js                    AerieOS's own terminal on /termws, from VS Code: the frames the dashboard's dock speaks
-    README.md                      what VS Code shows on the extension's page: setting it up, installing and using it
-  windows/                         the Windows companion app: a person's machine keeping a project's folder in step through the device door
-    README.md                      what it does, signing in, picking a project and a folder, building it
-    bbcompanion/__init__.py        the package: what the app is
-    bbcompanion/__main__.py        its command line (sign in, add, remove, run, sign out) and the packaged app's start
-    bbcompanion/core.py            the node agent's own sync on the device door: the projects picked, a long poll per project, what Windows cannot hold left out
-    bbcompanion/names.py           Windows' rules for a file's name: device names, a trailing dot or space, the refused characters, two names one by case
-    bbcompanion/creds.py           the device token in Windows' credential store, or a file only its owner reads elsewhere
-    bbcompanion/settings.py        the projects kept and their folders, the controller's address
-    bbcompanion/pc.py              this PC lent to a project: the verbs its person set up, run on a session's ask, the folder written as the project's path
-    bbcompanion/update.py          kept current by its controller: what it holds asked at start and daily, a newer copy checked and swapped in at the next start
-    bbcompanion/app.py             the window: sign in, the projects and each one's state, Add, Remove, Open folder, Conflicts
-    companion/Core/Core.csproj     the companion in .NET, its own work apart from any window, built for any system so its command line and tests run on Linux
-    companion/Core/Door.cs         the device door with this machine's token: a call, a download into a file, an upload, TLS held to the pin met at sign-in
-    companion/Core/DeviceDoor.cs   the spaces this machine holds (the picked ones it may read) and what comes down cut to the names Windows holds
-    companion/Core/Sync.cs         the node agent's sync spoken on the device door: the record each space keeps, the first copy, what comes down and what goes up, a conflict taken in
-    companion/Core/Companion.cs    one machine kept in step: the sync's loop, a long poll per space, what the PC lends, the bell's asks that wait on its person, a look for a newer app; and the sign-in
-    companion/Core/Update.cs       kept current by its controller: the newer .exe fetched, held to its sha256, the release's signed list and a signature, swapped in at the next start
-    companion/Core/Lender.cs       this PC lent to a space: the verbs its person set up, run on a session's ask, the folder written as the space's path
-    companion/Core/Creds.cs        the device token in Windows' credential store under the entry the Python app used, or a file only its owner reads elsewhere
-    companion/Core/Settings.cs     the spaces kept and their folders, the controller's address and pin, what is lent and the tool each space opens in, in the file the Python app kept
-    companion/Core/Names.cs        Windows' rules for a file's name, as names.py has them
-    companion/Core/Json.cs         a flag read as python writes one: a boolean or a database's 0 and 1
-    companion/Cli/Cli.csproj       the companion from a command line, the Python app's commands, which test/devices.mjs drives on Linux
-    companion/Cli/Program.cs       sign in, add, remove, run, update, lend, sign out
-    companion/App/App.csproj       the window and the tray on Windows, one self-contained .exe (WPF on .NET 10)
-    companion/App/app.manifest     run as the person, never elevated, sharp on every display
-    companion/App/Program.cs       its start: an update swapped in, one copy a person, the tray and the window
-    companion/App/Tray.cs          the notification area: the state in its tooltip, Windows' notifications, Open and Quit
-    companion/App/Toasts.cs        Windows' own notifications, with Allow and Deny where a bell ask is answered from one
-    companion/App/MainWindow.cs    the window: sign in, every space with its state, lock and archive, keep in a folder, stop, open folder, open in a tool, conflicts, a session's ask to use the PC
 nodes/bb-session                    the root helper that runs a session in a view of its own project; the agent installs it
 nodes/bb-netcut                     the root helper that runs a pack's install step as the job account in a view of its own (its folder alone writable, the home and the workspace out of sight), and with no network for a declared pack where that account cannot make the namespace itself; the agent installs it
-nodes/provision-macos.sh            a provisioner for macOS, not offered by default takes it away
 nodes/provision-linux.sh                  turns a Linux machine into a node (the Docker sandbox, the stores, the session half) and enrolls it; Debian, RHEL, Arch and SUSE families, Alpine, Void, Gentoo
 nodes/families/                           the provisioner's family files, one per package family (deb, rhel, arch, suse, alpine, void, gentoo): package names and verbs, where docker comes from; the enroll script carries the picked system's beside the core
 nodes/install-controller.sh               installs the controller bare metal on the provisioner's core, lays the release out by the Dockerfile's COPY lines, and makes the machine a node of itself; --check, --update, --remove
@@ -505,16 +462,13 @@ config/apk-signers               the certificates a release's Android app may be
 config/catalog.pub               the catalog maintainers' Ed25519 public key: what every install checks the catalog's index.sig against, with its spare on a second line
 config/github-known-hosts        GitHub's SSH host keys as GitHub publishes them: in the image, and what a start writes into the account's known_hosts in place of a scan of whatever answered
 config/catalog-floor             the oldest catalog index this release takes, one moment as an index says its own: an install that holds none yet refuses an index made before it; moved forward at a release, never back
-config/proofs/carried.json       the folders the carried coding agents and services are in, which of those are walked again for each release (the agents), the folder of the shipped toolchains' recipes, and the ones nobody has proven, each with its reason: an install offers those only with its dev features on; a walk's result for each proven agent or service is kept beside it as NAME.json (tools/proof/carried.py stamp)
+config/proofs/carried.json       the folder the carried services are in, which of those are walked again for each release (none), the folder of the shipped toolchains' recipes, and the ones nobody has proven, each with its reason: an install does not offer those; a walk's result for each proven agent or service is kept beside it as NAME.json (tools/proof/carried.py stamp)
 config/proofs/recipes.json       the catalog pin each shipped toolchain's recipe was taken from, the recipe's digest and that pin's proof, written by tools/packs-export.py --catalog DIR --take: a recipe edited since, or one from a pin nobody walked, is unproven
 config/proofs/uses.json          one real use of each toolchain and tool pack whose manifest carries no `use` of its own, and of each service (a hello world compiled and run, a file converted), which the pack walk runs in a session on the node after the install: what proves an entry beyond its own verify
-config/proofs/nginx.json         nginx's proof as this tree carries it, a service's: the walk, the build, the pack's digest and each step's verdict
+config/proofs/nginx.json         nginx's proof as this tree carries it: the walk, the build, the pack's digest and each step's verdict
 config/proofs/scanners.json      the scanners' proof, the same
 config/proofs/k3s.json           k3s's proof, the same
 config/proofs/model-router.json  the model router's proof, the same
-config/proofs/claude.json        Claude's proof as this tree carries it: the walk, the build it ran on, the pack's digest and each step's verdict, written by tools/proof/carried.py stamp
-config/proofs/codex.json         Codex's proof, the same
-config/proofs/copilot.json       Copilot's proof, the same
 config/aerieos-release.pub       AerieOS's release key, public half: what the Enroll script hands a node to pin, and what tools/sign-agent.py holds a build's key to; a second line names its spare; read by scripts/lib/releasepub.py alone, and aerie lint fails when it does not parse to one key or two
 config/skills/README.md          the agent skills AerieOS ships: what they are, how a session finds them, and that they are procedures, never rules
 config/skills/aerie-ask/SKILL.md       asking the person a decision that is theirs, so that one answer settles it
@@ -534,17 +488,7 @@ config/image-npm/               what the controller's image takes from npm, a fo
 config/templates/                briefing.md, assembled per session by preamble.py; nothing is copied into a project
 tools/kept-bundles.py           a backup, a move bundle and a sealed value written by a release's own code, kept under scripts/dashboard/unit/keptbundles/VERSION/ for every later build to open
 tools/readme-shots.mjs           the README's pictures (dashboard, notebook, nodes, toolchains, the phone's dashboard and terminal) from a running dashboard, normally the dev instance: default scheme, addresses scrubbed, nothing saved
-tools/proof/agent-walk.sh        walks one coding agent on a running install and says whether it is proven there: `URL AGENT SPACE`, the account by WALK_USER and WALK_PASS; prints each step, keeps the result file a proof records, and exits with the verdict
-tools/proof/agent-walk.mjs       the walk itself, a drive for `aerie capture shot`: a session starts, a hook of it is heard during a turn, its conversation resumed beside a running session lands in slot 2, the agent says it is in that slot's tree, each session ends; every step the outcome read back
-tools/proof/carried.py           the carried coding agents' proofs: lists each as proven, dev-only or unproven and why (exit 1 while one is unproven), and `stamp NAME RESULT.json` keeps a walk's result as config/proofs/NAME.json once it passed and was of this tree's own copy of the pack
-tools/proof/pack-walk.sh         walks one toolchain or tool pack on a running install: `[--fresh] URL NAME SPACE`; the Library lists it for the space's node, its own job installs it (after a removal with --fresh), the row says how its download was checked, and the uses its manifest carries (`use`, on the Library's row), or for an entry with none its use from config/proofs/uses.json, run in a shell there; prints each step and exits with the verdict
-tools/proof/pack-walk.mjs        that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
-tools/proof/app-walk.sh          walks one Docker app of the catalog on a running install: `URL NAME SPACE`; the Library lists it and keeps it at its pin, New container makes a container from its panel, its Build brings it up, it is working as its manifest's `check` says to tell (asked for / on its ports where it carries none), and Remove takes it off again; prints each step and exits with the verdict
-tools/proof/app-walk.mjs         that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
-tools/proof/service-walk.sh      walks one service a release carries on a running install: `[--fresh] URL NAME SPACE`; the Library lists it, its own Install deploys it where it is not there, its container runs and its use from config/proofs/uses.json passes (the scanners' is a run asked for now); prints each step and exits with the verdict
-tools/proof/service-walk.mjs     that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
-tools/proof/catalog-point.mjs    points a dev instance at a test catalog (its address and the test key's public half) or back at the vetted one, and says what the index then is: a drive for `aerie capture shot`, for proving a catalog branch before it merges
-tools/proof/catalog-take.mjs     keeps each named pack at the pin the catalog in use serves and installs it on a space's node, as the Library's Update does: what a walk of a catalog pin needs first
+tools/proof/carried.py           the carried services' proofs: lists each as proven, held or unproven and why (exit 1 while one is unproven), and `stamp NAME RESULT.json` keeps a walk's result as config/proofs/NAME.json once it passed and was of this tree's own copy of the pack
 tools/sign-agent.py              the release's signatures over what a build sends its nodes: --keygen makes the key pair once, a release build signs the agent's digest and the list of the bundle's files (root's tools among them) into scripts/agent/agent.sig with the key from its secret, --check holds both to the committed public key, --digests prints what a tree would be signed as
 tools/cites-baseline.json       what aerie lint's cites check allows: each source file's count of tracker numbers and dated citations, which only falls (a file not named has none)
 tools/oldname-baseline.json     what aerie lint's names check allows: each file's count of the name the product had before, which only falls (a file not named has none)
@@ -562,7 +506,7 @@ tools/release-signers.py         writes config/release-signers' dev lines from c
 tools/release-rehearsed.sh       whether a release rehearsal's browser suites passed on the very commit a dev build's tag names, so the tag does not run them a second time; nothing for any other tag or where it cannot be read, and they run
 tools/release-place.sh           where a release may be cut from: a dev build on a commit that is on a branch tools/release-branches lists, a stable release or a candidate only on main (the tag's first check, and asked again by the default branch's copy in each job that holds the release key)
 tools/release-branches           the branches a release may be cut from, a name or a pattern a line: main, and a release's working branch
-tools/companion-requirements.txt PyInstaller and what it needs for the companion's Windows build, each pinned and every file held to its sha256
+tools/usb-maker-requirements.txt PyInstaller and what it needs for the USB Maker's Windows build, each pinned and every file held to its sha256
 tools/iso-screen-walk.py         the ISO installed from the machine's own screen in a VM, as a person does it: the screen photographed, the page pressed through with the keyboard, the machine restarted (the image workflow's check)
 tools/root-tier.sh               the root tier as root in a throwaway container of the controller's image: the image's own copy, or a checkout's with --tree (the lint workflow's root job, the image workflow's upgrade job)
 tools/release-attach.sh          one release per tag, found among the drafts and made once, each file uploaded to it by id: what a tag's last job makes the release with, what the seal attaches the signed list with and publishes a dev build by once it is whole, and what a job run again by hand attaches with
@@ -573,7 +517,7 @@ tools/aerieos-usb-maker.py    the stick maker in a window: which release, which 
 tools/api-doc.py                 writes docs/api.md from server.py's route tables; aerie lint holds the two equal
 tools/git-hosts-doc.py           writes docs/git-hosts.md from forgeaccess.ABILITIES; aerie lint holds the two equal
 tools/packs-export.py            writes the official packs of the shipped toolchains and services under packs/ from their tables, a toolchain's icon beside its manifest from config/pack-icons, and holds the coding agents' packs (packs/agents, the source) to the one reading of a pack; aerie lint's --check holds all of them; with --catalog DIR, the same folders in the catalog's checkout and its index entries, each written from the folder it pins, an older pin kept where a pack moved to a newer format
-tools/pins.py                    moves the pins of the shipped toolchains and of the coding agents' packs (packs/agents): check says what each pinned row is pinned to and what its own resolver finds now, move writes the new version and digests for every platform and raises the row's rev, pin turns an origin-checked row into a pinned one and fills in what it declares, verify holds each pinned file to its pin; with --file, the same over the CI runners' table (scripts/dashboard/runner-pins.json) and over the images AerieOS's own services run (scripts/dashboard/service-images.json), each image asked of the registry it names; with --compose, over the images a compose file names; with --catalog, over a checkout of the catalog, every folder under its packs/ a row read from and written to the file that holds its pins; with --file naming config/image-npm or the Dockerfile, over what the controller's image takes from npm (a folder a program, its package.json and its lock) and over the image it is built FROM; check with nothing named asks every table this tree ships and those two; what a row asks pip or npm for is resolved to exact files, each a declared download; a row's own data says how, and no vendor is named in it
+tools/pins.py                    moves the pins of the shipped toolchains and, in the catalog's own run, of its coding agents' packs: check says what each pinned row is pinned to and what its own resolver finds now, move writes the new version and digests for every platform and raises the row's rev, pin turns an origin-checked row into a pinned one and fills in what it declares, verify holds each pinned file to its pin; with --file, the same over the CI runners' table (scripts/dashboard/runner-pins.json) and over the images AerieOS's own services run (scripts/dashboard/service-images.json), each image asked of the registry it names; with --compose, over the images a compose file names; with --catalog, over a checkout of the catalog, every folder under its packs/ a row read from and written to the file that holds its pins; with --file naming config/image-npm or the Dockerfile, over what the controller's image takes from npm (a folder a program, its package.json and its lock) and over the image it is built FROM; check with nothing named asks every table this tree ships and those two; what a row asks pip or npm for is resolved to exact files, each a declared download; a row's own data says how, and no vendor is named in it
 tools/product-rename.py          renames the product across a copy of the tree from the names table: the new names on its lines and the ones they replace first on its earlier lists, today's spelled names, file names included, rewritten, and the carried blocks and the old-name baseline written again; dry by default, --apply on a copy; the addresses, the app's id, ORIGIN, what a laid disk is read by and history are left as they are
 tools/check-sysdeps.py           checks every recipe's system packages, and with --controller the controller's own list, against each distribution's package index
 tools/agent-version.sh           the lint check that the agent's version moved with its file
@@ -582,11 +526,10 @@ test/nettest/compose.yml         the network probe: a container shipped to a nod
 test/nettest/Dockerfile          its image: alpine with curl, dig and nc, running probe.sh
 test/nettest/probe.sh            the probe itself: DNS, the internet, the controller, the node's 80 and 443, and not its 22, the private ranges or IPv6; PASS/FAIL per line in the log
 test/nettest/.env.example        the two addresses it needs: the controller's and the node's
+test/agent-packs/                the coding agents' packs a test is handed (AERIE_TEST_AGENT_PACKS, which the browser suite's run.sh sets): fixtures of the catalog's manifests for the unit tier and the suites, in no image, never kept level with the catalog
 tools/american-spelling.sh       the house rule spelling's check: no British spelling on a line this branch adds
 tools/upgrade-snapshot.py        a lived-in /config made by this tree's controller through its API, written to scripts/dashboard/test/upgrade/VERSION/ for the upgrade suite, one taken at an older state kept beside it as VERSION-stateN; a release runs it
 tools/upgrade-image.sh           the built image started on each release snapshot of /config through its own entrypoint: it answers, the stamp is the image's state, a copy was taken, the owner signs in (the image workflow's upgrade job)
-tools/vscode-vsix.py             packages apps/vscode/ as a .vsix with python's zipfile, AerieOS's version inside
-tools/companion-build.py         builds the Windows companion as one .pyz with the four agent modules its sync is
 tools/app-schemes.py             writes the Android app's twelve color schemes, both halves, from the design record (aerie design json | tools/app-schemes.py)
 pyrightconfig.json               how pyright (the pyright-lsp plugin, or the CLI) reads this repo: each directory's imports and Python
                                  version, with the None checks off, since a module's configure() fills what it declares as None
@@ -616,10 +559,9 @@ docs/containers.md               the Containers page and nginx: dev instances, h
 docs/scanners.md                 the Scanners page: AerieOS's own scanners on each node, their schedule, and the reports
 docs/versions.md                 versions and release lines: aerie version line, forward, backport, a patch line's rules
 docs/vms.md                      the VMs page and aerie vm: VM host, the OS catalog, the dial, the limits, the network, snapshots, a VM made a node
-docs/discord.md                  a space's Discord server: connecting its bot, .aerie/discord.yml, Pull, Plan and Apply, aerie discord and Manage Discord
 docs/kubernetes.md               a space's Kubernetes environments: k3s and a cluster to start with, what a deploy is, Draft from the compose, the Kubernetes view, aerie k8s and its dial, when it deploys by itself
 docs/nas.md                      the installed edition's storage design: Python the management plane and never the data path, the two storage profiles, what is not built
-docs/machines.md                 Controller settings, Nodes, Storage, the logs, the Jobs page, a Mac as a node
+docs/machines.md                 Controller settings, Nodes, Storage, the logs, the Jobs page
 docs/people.md                   the first account, Users and Roles, owners and invitations, the chat, your Profile
 docs/aerie-command.md               the aerie verbs with more behind them: the test harness, the code map, capture, sound and documents
 docs/privacy.md                  data and privacy: what an install keeps, what it contacts, how to remove it
@@ -630,7 +572,6 @@ docs/decisions.md                the design decisions, with their dates and reas
 docs/layout.md                   this list, held to the tree by aerie lint
 docs/screenshots/                the README's pictures, regenerated by tools/readme-shots.mjs, and the mark at 512px (mark-512.png) a release's page shows
 docs/start-here.md               the one page for somebody given an account on somebody else's AerieOS
-docs/journeys.md                 what a person does with AerieOS, walked for real, dated
 docs/sandbox-vm.md               the sandbox VM a node usually is: why, making it, enrolling it, what is on it
 docs/nodes.md                    design: controller + nodes, homelab-default and enterprise-scalable
 docs/users.md                    design: accounts, roles, and what each one may reach
@@ -650,7 +591,7 @@ docs/design-language.md          what the dashboard's surfaces owe each other: h
   lint.yml                       aerie lint itself with nothing skipped, and the unit tier, on a pull request and before a release's tag publishes, on this runner; the root tier beside them, in a container on a hosted one
   dashboard.yml                  the dashboard's browser suites, on a pull request that changes what they test and before a release's tag publishes, on this runner
   android-app.yml                the companion app's build: on a push to main that touches it, as a job of a tag's run (the unsigned APK handed to the controller to sign), or by hand
-  companion-app.yml              the Windows companion's .exe, the .pyz and the VS Code extension: as a job of a tag's run, its files attested and handed to that run's last job, or by hand for a release that exists, attached to it
+  companion-app.yml              the USB Maker's .exe: as a job of a tag's run, its file attested and handed to that run's last job, or by hand for a release that exists, attached to it
   release-rehearsal.yml          every step a release's tag runs and every check it is held to, on a branch by hand or aerie version rehearse, publishing nothing, with the tag's own tools: the agent signed with a key made in the job, the container image built with it, pushed nowhere, started on each release's /config and its root tier run, the bundle packed and the notes written; and the seal's steps dry, with a key made in the job, the Android app among the files, signed with a key of the job's and held to it by the runner's apksigner
   runner-smoke-test.yml          proves this runner picks up jobs, carries its toolchain and cannot see the shielded PAT (manual)
 ```

@@ -664,7 +664,7 @@ hook_approved() {
 }
 
 run_hooks() {
-    local dir script started took name v
+    local dir script started took name v run st
     local -a bare=() shed=()
     for v in "${SECRET_VARS[@]}"; do shed+=(-u "$v"); done
     for dir in /opt/aerieos/scripts/startup.d "${DASHBOARD_STATE:-/config}/startup.d"; do
@@ -699,7 +699,28 @@ run_hooks() {
                 log "skipping $name (a hook not approved as it is now: approve it under Controller settings, Startup hooks)"
                 continue
             fi
-            chmod +x "$script" 2>/dev/null || true
+            # ...and what runs is the copy root-hook makes of it as it was
+            # approved, in a folder only root writes: asked whether it may
+            # run and then run by its name, the file could be changed
+            # between the two by whoever else writes this folder. Where no
+            # such copy can be kept (a root file system that takes no
+            # write, a folder nothing runs from), it runs from its own
+            # folder as it did, and the start says so.
+            run="$script"
+            if [ "$(id -u)" -eq 0 ] && [ "$dir" != /opt/aerieos/scripts/startup.d ]; then
+                st=0
+                run="$(bash "$BOOT_SCRIPTS/root-hook" stage "$name" 2>/dev/null)" || st=$?
+                if [ "$st" -eq 3 ]; then
+                    warn "hook $name could not be copied where only root writes: run from its own folder"
+                    run="$script"
+                    chmod +x "$script" 2>/dev/null || true
+                elif [ "$st" -ne 0 ] || [ -z "$run" ]; then
+                    log "skipping $name (a hook changed as the start read it: approve it under Controller settings, Startup hooks)"
+                    continue
+                fi
+            else
+                chmod +x "$script" 2>/dev/null || true
+            fi
             started=$SECONDS
             # With the secrets, for the image's own hooks named above; without
             # them for every other.
@@ -709,13 +730,13 @@ run_hooks() {
             fi
             if [ "$(id -u)" -ne 0 ]; then
                 log "hook: $name (+${started}s)"
-                "${bare[@]}" "$script" || warn "hook $name exited $?"
+                "${bare[@]}" "$run" || warn "hook $name exited $?"
             elif [[ "$script" == *.root.sh ]]; then
                 log "hook (root): $name (+${started}s)"
-                "${bare[@]}" "$script" || warn "hook $name exited $?"
+                "${bare[@]}" "$run" || warn "hook $name exited $?"
             else
                 log "hook: $name (+${started}s)"
-                as_account "${bare[@]}" HOME="$BUILDER_HOME" "$script" \
+                as_account "${bare[@]}" HOME="$BUILDER_HOME" "$run" \
                     || warn "hook $name exited $?"
             fi
             took=$(( SECONDS - started ))

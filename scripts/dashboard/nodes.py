@@ -208,6 +208,7 @@ def _node_list(all=False):
             la["current"] = la.pop("cfg", None) == apply_cfg(
                 (r.get("config") or {}).get("desired"), la["what"])
         r["last_apply"] = la
+        r["going"] = power_gone(r, done.get(r["id"]))
         r["runner_failed"] = _runner_failed(r, runner.get(r["id"]), r["applying"])
     return rows if all else [r for r in rows if r["state"] != "retired"]
 
@@ -535,7 +536,7 @@ def node_for():
                 return sorted(live, key=lambda nid: (-bound[nid], have[nid]["created"]))[0]
         # The newest node whose census says docker runs there, else the newest
         # the manager has somewhere to send to. An address is not a
-        # daemon: a Mac enrolled as a guest, with ssh and no docker, would
+        # daemon: a machine enrolled as a guest, with ssh and no docker, would
         # otherwise be the host of every instance nobody bound to a node. The
         # census is what the node last said about itself, so nothing is asked
         # on the status poll's path, and the choice holds still while a
@@ -788,12 +789,16 @@ def node_state(principal, node_id, state):
     """Drain and undrain, plus retire, which is what Remove means: rows
     are history and an id is never reused, so a removed node keeps its row
     and leaves every list (door 1)."""
-    # disabled: enrolled and configured still, its
-    # agent dialing in, but off every picker, refused to a project's set,
-    # and handed no work or session until Enable; what Drain is for a
-    # reboot, this is for a machine kept but not offered.
-    if state not in ("online", "draining", "retired", "disabled"):
-        return {"error": "state is online, draining, disabled or retired"}
+    # draining is Pause new work on the page: the node's agent dials in and
+    # what runs there goes on, and it is handed no new work and no new
+    # session until it takes work again. A node could also be disabled,
+    # off every picker; the two were one intent under two names, and a
+    # node stored as disabled is paused (its migration), as one asked to
+    # be is.
+    if state == "disabled":
+        state = "draining"
+    if state not in ("online", "draining", "retired"):
+        return {"error": "state is online, draining or retired"}
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
@@ -802,10 +807,6 @@ def node_state(principal, node_id, state):
                          "removed, only left with nothing to do"}
     if state == "online" and n["state"] == "pending":
         return {"error": "a pending node comes online by enrolling"}
-    if state == "disabled":
-        busy = node_in_use(n)
-        if busy:
-            return {"error": f"{n['name']} is in use: {busy} first"}
     _exec("UPDATE nodes SET state = ? WHERE id = ?", (state, node_id))
     if state == "retired":
         # A retired node's agent keeps dialing in until somebody stops the
@@ -829,8 +830,7 @@ def node_lock(principal, node_id, lock):
     OS level only. For a node somebody manages by hand, or one whose fstab
     and netplan are not the dashboard's to rewrite. The desired config is
     kept and still shown beside what the node reports; only applying it
-    stops. The runner and a funnel are AerieOS's own footprint and are
-    not covered."""
+    stops. The runner is AerieOS's own footprint and is not covered."""
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
@@ -1285,9 +1285,18 @@ def enroll_mint(principal, name, capabilities=None, user="bb", tunnel=None, host
         return {"error": NODE_NAME_SAID}
     caps = [c for c in (capabilities or CAPABILITIES) if c in CAPABILITIES]
     if own and not existing:
-        if any(own_machine(o) and o.get("state") != "retired" for o in node_list()):
+        mine = next((o for o in node_list() if own_machine(o) and o.get("state") != "retired"), None)
+        # Its row still waiting is an enrollment that did not finish (the
+        # controller restarting under the machine's first boot): the row
+        # is given a new token, where every later try of that boot was
+        # refused and the machine never became a node until a person ran
+        # the script from its row.
+        if mine and mine.get("state") == "pending":
+            existing = mine["id"]
+        elif mine:
             return {"error": "this controller's own machine is a node already: Enroll script on its row runs it again"}
-        caps, host_only, nginx, tunnel, door = ["package-build"], False, False, None, None
+        else:
+            caps, host_only, nginx, tunnel, door = ["package-build"], False, False, None, None
     user = re.sub(r"[^a-z0-9_-]", "", (user or "bb").lower())[:32] or "bb"
     if existing:
         n = node(existing)
@@ -1370,14 +1379,13 @@ def row_answers(n, origin=""):
     secrets are the node's (enrollscript.check with again)."""
     cfg = n.get("config") or {}
     t = cfg.get("tunnel") if isinstance(cfg.get("tunnel"), dict) else {}
-    reach = t.get("kind") if t.get("kind") in ("public", "wireguard") else "lan"
-    door = cfg.get("door") if isinstance(cfg.get("door"), dict) else {}
+    reach = "public" if t.get("kind") == "public" else "lan"
+    door = cfg.get("door") if isinstance(cfg.get("door"), dict) and cfg["door"].get("kind") == "cloudflared" else {}
     return {"node": n["id"], "name": n.get("name") or "", "script": True,
             "user": cfg.get("user") or "bb", "system": system_of(n),
             "sessions": not cfg.get("host_only"), "host_only": bool(cfg.get("host_only")),
             "nginx": bool(cfg.get("nginx")), "reach": reach,
             "controller": f"https://{t['host']}" if reach == "public" and t.get("host") else origin,
-            "tunnel_addr": str(t.get("addr") or "") if reach == "wireguard" else "",
             "door": str(door.get("kind") or ""), "door_host": str(door.get("host") or "")}
 
 
@@ -1411,33 +1419,21 @@ def enroll_script(principal, req):
     ans = enrollscript.check(req | ({"sessions": False} if ho else {}), again=enrolled)
     if ans.get("error"):
         return ans
-    # On the LAN or behind WireGuard the node dials this controller's own
+    # On the LAN the node dials this controller's own
     # port: named as https with the pin of its key where that port answers
     # a handshake under it at the address given. A public
     # hostname is the name's certificate, by the system's authorities.
     if ans["reach"] != "public":
         url, pin = tls_reach(ans["controller"])
         ans = ans | {"controller": url, "controller_pin": pin}
-    # No walk on record yet: reaching the controller through WireGuard
-    # and a Tailscale SSH door are dev features until each is proved and
-    # written down. A public hostname and the cloudflared door are in daily
-    # use.
-    if (ans["reach"] == "wireguard" or ans.get("door") == "tailscale") \
-            and not (forges and forges.unvetted_ok and forges.unvetted_ok()):
-        return {"error": "reaching the controller through WireGuard, and a Tailscale SSH door, are dev features: "
-                         "turn on Offer dev features under Controller settings to use them"}
     prov = HERE.parent.parent / "nodes" / "provision-linux.sh"
     if not prov.is_file():
         return {"error": "this controller ships no provisioner"}
     user = re.sub(r"[^a-z0-9_-]", "", (field(req, "user") or "bb").lower())[:32] or "bb"
-    tunnel = ({"kind": "wireguard", "addr": ans["tunnel_addr"]} if ans["reach"] == "wireguard"
-              else {"kind": "public", "host": ans["tunnel_host"]} if ans["reach"] == "public"
-              else None)
+    tunnel = {"kind": "public", "host": ans["tunnel_host"]} if ans["reach"] == "public" else None
     # Through a public hostname the node is hosting only, whatever was
     # ticked (enrollscript.check): the session ports cannot be reached back.
     ho = ho or ans["reach"] == "public"
-    if enrolled and ans["reach"] == "wireguard" and not tunnel:
-        tunnel = ((again.get("config") or {}).get("tunnel") or None)
     m = enroll_mint(principal, field(req, "name"), req.get("capabilities"), user, tunnel=tunnel, host_only=ho,
                     nginx=req.get("nginx") is True,
                     door={"kind": ans["door"], "host": ans.get("door_host", "")} if ans.get("door") else None,
@@ -1460,8 +1456,7 @@ def enroll_script(principal, req):
                                               again=enrolled, machine=machine, stores=stores,
                                               agent=agent_carried()),
                 "filename": enrollscript.filename(name, m["id"]), "reach": ans["reach"],
-                "home": enrollscript.home_rules(ans, port),
-                "tunnel_addr": ans.get("tunnel_addr", "")}
+                "home": enrollscript.home_rules(ans, port)}
 
 
 # What runs once a node has enrolled, each handed its id (the nginx tab's
@@ -1930,6 +1925,9 @@ def _c_features(c, out):
                                   "libvirt": re.sub(r"[^0-9.]", "", str(vm.get("libvirt") or ""))[:20],
                                   # A kernel built without KVM (openSUSE).
                                   **({"nokvm": "kernel"} if vm.get("nokvm") == "kernel" else {}),
+                                  # A stick's boot whose system pool is
+                                  # not there yet: libvirtd waits on it.
+                                  **({"waits": "pool"} if vm.get("waits") == "pool" else {}),
                                   # A shared folder's virtiofsd, which an
                                   # install from before it did not bring.
                                   **({"virtiofs": vm["virtiofs"] is True} if "virtiofs" in vm else {})},
@@ -1974,7 +1972,11 @@ def _c_disks(c, out):
 
 
 def _c_shares(c, out):
-    # ...and its shares: a name, a path, SMB's and NFS's halves.
+    # ...and its shares: a name, a path, SMB's and NFS's halves; and the
+    # account their folders are, two ids.
+    ids = c.get("share_ids")
+    if isinstance(ids, list) and len(ids) == 2 and all(isinstance(i, int) and not isinstance(i, bool) and 0 < i < 4294967295 for i in ids):
+        out["share_ids"] = ids
     if isinstance(c.get("shares"), list):
         sw = lambda v, n: re.sub(r"[^\w .,:/()*@+-]", "", str(v or ""))[:n]  # noqa: E731
         out["shares"] = []
@@ -2003,6 +2005,9 @@ def _c_pools(c, out):
                 continue
             out["pools"].append({"name": pl["name"],
                                  **{k: int(pl[k]) if isinstance(pl.get(k), int) else 0 for k in ("size_mb", "alloc_mb", "free_mb")},
+                                 # What its datasets hold and can still take, where the agent says
+                                 # (a raidz's parity and a mirror's copies left out).
+                                 **{k: int(pl[k]) for k in ("used_mb", "avail_mb") if isinstance(pl.get(k), int) and not isinstance(pl.get(k), bool)},
                                  "health": pw(pl.get("health"), 16), "mount": pw(pl.get("mount"), 120),
                                  "encrypted": pl.get("encrypted") is True, "locked": pl.get("locked") is True,
                                  "scrub": pw(pl.get("scrub"), 160), "errors": pw(pl.get("errors"), 120),
@@ -2380,7 +2385,8 @@ def _c_bundle_refused(c, out):
     # refuses none, and whenever what it sent names no digest.
     b = c.get("bundle_refused")
     if isinstance(b, dict) and re.fullmatch(r"sha256:[0-9a-f]{64}", str(b.get("digest") or "")):
-        out["bundle_refused"] = {"digest": b["digest"], "why": re.sub(r"[^ -~\u2026]", " ", str(b.get("why") or ""))[:600]}
+        out["bundle_refused"] = {"digest": b["digest"], "why": re.sub(r"[^ -~\u2026]", " ", str(b.get("why") or ""))[:600],
+                                 **({"bare": True} if b.get("bare") is True else {})}
 
 
 def _c_root_off(c, out):
@@ -2399,7 +2405,7 @@ def _c_file_work(c, out):
 def _c_gpu(c, out):
     # The GPU: the NVIDIA card by its PCI id, before any driver, and
     # what the display's unit last said; absent where there is no card.
-    for k in ("gpu_card", "gpu_display", "gpu_amd"):
+    for k in ("gpu_card", "gpu_display"):
         if c.get(k):
             out[k] = str(c[k])[:200]
 
@@ -2567,7 +2573,7 @@ def _c_door(c, out):
     # The door in for SSH, as the machine has it: its kind, its
     # name, whether the client is there and whether it is up.
     dr = c.get("door") if isinstance(c.get("door"), dict) else {}
-    if dr.get("kind") in ("cloudflared", "tailscale"):
+    if dr.get("kind") == "cloudflared":
         out["door"] = {"kind": dr["kind"], "host": re.sub(r"[^a-z0-9.-]", "", str(dr.get("host") or "").lower())[:253],
                        "installed": bool(dr.get("installed")), "active": bool(dr.get("active"))}
 
@@ -2594,13 +2600,6 @@ def _c_services(c, out):
     listed = sv.get("runners") if isinstance(sv.get("runners"), list) else []
     runners = [one_runner(x) for x in listed[:16] if isinstance(x, dict)]
     out["services"] = {"runners": runners}
-    ts = sv.get("tailscale") if isinstance(sv.get("tailscale"), dict) else {}
-    fun = ts.get("funnel") if isinstance(ts.get("funnel"), dict) else {}
-    out["services"]["tailscale"] = {
-        "installed": bool(ts.get("installed")),
-        "dns": re.sub(r"[^A-Za-z0-9.-]", "", str(ts.get("dns") or ""))[:200],
-        # https port -> the local port it forwards to, as the node reports it
-        "funnel": {str(k)[:6]: _mb(v) for k, v in list(fun.items())[:8]}}
 
 
 def _c_files(c, out):
@@ -2617,7 +2616,7 @@ def _c_relay(c, out):
     # node made for itself, which is the only one the controller then takes
     # there (relay_of), and whether it takes a signed request once. A report
     # is kept key by key, so one not named here never reached relay_of: the
-    # first walk of this on the dev pair opened its terminal unencrypted.
+    # first walk of this on a test install opened its terminal unencrypted.
     if isinstance(c.get("relay"), dict):
         tls = str(c["relay"].get("tls") or "")
         out["relay"] = {"tls": tls if re.fullmatch(r"sha256:[0-9a-f]{64}", tls) else "",
@@ -2724,7 +2723,7 @@ CENSUS = (
     (("store_noexec",), _c_store_noexec),
     (("features",), _c_features),
     (("disks",), _c_disks),
-    (("shares",), _c_shares),
+    (("shares", "share_ids"), _c_shares),
     (("pools",), _c_pools),
     (("pools_importable",), _c_pools_importable),
     (("snapshots",), _c_snapshots),
@@ -2751,7 +2750,7 @@ CENSUS = (
     (("bundle_refused",), _c_bundle_refused),
     (("channel",), _c_channel),
     (("root_off",), _c_root_off),
-    (("gpu_card", "gpu_display", "gpu_amd"), _c_gpu),
+    (("gpu_card", "gpu_display"), _c_gpu),
     (("gpu_driver", "gpu_card"), _c_gpu_driver),
     (("gpu_container", "gpu_card"), _c_gpu_container),
     (("sound",), _c_sound),
@@ -3014,21 +3013,14 @@ def node_config_set(principal, node_id, cfg):
 
 
 # ---- debug: which machine's logs a node's sessions may read ---------------
-# A session on a node reads the logs of its own WORK by default (the CI runs
-# for its project, what its test runs left), and nothing of the machine. The
+# A session on a node reads the logs of its own WORK (the CI runs for its
+# project, what its test runs left), and nothing of the machine. The
 # machine's own logs are root's there: the enrolled account is in neither
 # `adm` nor `systemd-journal`, so `journalctl -u aerieos-agent` from a
 # session answers "No journal files were opened due to insufficient
-# permissions". That is a real boundary and not a convention.
-#
-# This opens it deliberately, per node, and only while the controller's
-# `debug_mode` setting is on. The grant is stored beside `desired` rather
-# than in it: nothing applies it to the machine, it is read at the moment a
-# log is asked for.
-#
-# A node is NOT implicitly granted ITSELF. Its own journal is as much system
-# level as any other machine's, and "it is only looking at itself" is the
-# reasoning that makes a boundary stop meaning anything.
+# permissions". That is a real boundary and not a convention, and no session
+# is let past it: a machine's log is read by a person whose role holds the
+# Debug grant, from the node's row.
 #
 # What can be read is a TABLE, the way everything the web UI can execute is:
 # a stream name resolves to an argv here, and nothing else is reachable
@@ -3070,6 +3062,18 @@ LOG_STREAMS = {
               "argv": ["journalctl", "-b", "-1", "--no-pager", "-n", "{lines}"]},
 }
 LOG_LINES_MAX = 2000
+# One of this product's own tokens (a session's, a node's, an enrollment's)
+# in a log's text: said, never shown. A node's journal held a session's
+# token for every terminal opened on it, in the line sudo writes for the
+# command that carried one, and the lines written before that ended stay
+# there; a job's log is what its command printed. Long enough that a name
+# in somebody's build output is not taken for one.
+TOKEN_SHOWN = re.compile(r"(?<![A-Za-z0-9_-])bb[a-z]_[A-Za-z0-9_-]{24,}")
+
+
+def tokens_out(text):
+    """A log's text as a reader is shown it."""
+    return TOKEN_SHOWN.sub("<a token, not shown>", text) if isinstance(text, str) else text
 # The deployed nginx container's name on a node, or "" where the nginx tab has
 # not put one there: the server hands this in (nginxproxy.container_name).
 nginx_for = lambda nid: ""  # noqa: E731
@@ -3292,37 +3296,36 @@ def turn_limit(node_id):
     return turns.limit_of(((n or {}).get("config") or {}).get("turns")) or 0
 
 
-def node_log_read(principal, asking_id, target_id, stream="agent", lines=200,
-                  debug_on=False, grants=(), project="", person=False):
-    """A machine log off `target_id`, for a session running on `asking_id`,
-    or for a `person` reading it from the node's row.
+def logs_for_download(principal, lines=400):
+    """Each agent node's own agent log, for the diagnostics a person
+    downloads: (name, text) a node, read side by side so the slowest is
+    the wait, never their sum. A node that could not be read answers with
+    the reason, so the file says why it holds nothing."""
+    got = {}
 
-    The gate, in order, each refusal saying what would change it: the
-    controller's debug switch, then for a session the project's grant for
-    that node (`grants`, its settings' Debug, per project since 6 Oct). A
-    person's grant is their role's Debug, which the caller has held them
-    to: they are on no node and in no space, and were refused as a session
-    on neither is. Past the gate it is root_wait: the same job, the same
-    log in the Jobs page, the same refusal on a machine that did not enroll
-    as a sandbox. What stands in for the approval is the grant, and the
-    job's log says so.
+    def one(n):
+        r = node_log_read(principal, n["id"], "agent", lines, where="for the diagnostics download")
+        got[n["name"]] = str(r.get("out") or "") if not r.get("error") else "not read: " + str(r["error"])
+
+    ts = [threading.Thread(target=one, args=(n,), daemon=True) for n in node_list() if n.get("kind") == "agent"]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(LIGHT_S + 5)
+    return sorted(got.items())
+
+
+def node_log_read(principal, target_id, stream="agent", lines=200, where="from its row"):
+    """A machine log off `target_id`, for a person reading it from the
+    node's row. Their grant is their role's Debug, which the caller has held
+    them to. Past that it is root_wait: the same job, the same log in the
+    Jobs page, the same refusal on a machine that did not enroll as a
+    sandbox. What stands in for the approval is the grant, and the job's log
+    says so.
     """
-    if not debug_on:
-        return {"error": "debug mode is off, so a machine's logs are not read from here. Controller settings turns it on"
-                         if person else
-                         "debug mode is off, so a machine's logs are not offered "
-                         "to any session. Controller settings turns it on, and "
-                         "each space is then granted the nodes it may read"}
-    if not person and not asking_id:
-        return {"error": "this session is not on a node, and the grant is a "
-                         "node's; a controller session reads its own log with "
-                         "`aerie logs`"}
     tgt = node(target_id)
     if not tgt:
         return {"error": "no such node"}
-    if not person and target_id not in (grants or ()):
-        return {"error": f"{project or 'this space'} has not been granted {tgt['name']}'s "
-                         "machine logs: Debug in its settings grants them"}
     spec = LOG_STREAMS.get(stream)
     if not spec:
         return {"error": "no such log: " + ", ".join(sorted(LOG_STREAMS))}
@@ -3352,13 +3355,11 @@ def node_log_read(principal, asking_id, target_id, stream="agent", lines=200,
                              f"which is where that log is kept"}
         fills["data"] = str(path).rstrip("/")
     argv = [x.format(**fills) for x in spec["argv"]]
-    why = (f"{principal} reads {tgt['name']}'s {stream} log from its row, by the Debug grant of their role, not asked for here"
-           if person else
-           f"{project or asking_id} reads {tgt['name']}'s "
-           f"{stream} log, granted in its settings' Debug, not asked for here")
+    why = f"{principal} reads {tgt['name']}'s {stream} log {where}, by the Debug grant of their role, not asked for here"
     # Light: a read of a few hundred lines, beside whatever holds the
     # node's slot, rather than behind it.
-    return root_wait(principal, target_id, argv, why=why, timeout=LIGHT_S, light=True)
+    got = root_wait(principal, target_id, argv, why=why, timeout=LIGHT_S, light=True)
+    return dict(got, out=tokens_out(got["out"])) if "out" in got else got
 
 
 # A runner set up before keeps the labels it was given, which are stored with it.
@@ -3490,9 +3491,10 @@ def node_runner(principal, node_id, slot, want, labels=None, token=False, pins=N
 
 
 def tunnel_addr(n):
-    """A node's address in the tunnel it reaches the controller through,
-    '' for one on the LAN: what its enroll script was made with.
-    Never what the node reports: every address here is refused all but the
+    """A node's address in the WireGuard tunnel an earlier build enrolled
+    it through, '' for any other: what its enroll script was made with.
+    Such a node keeps working, refused all but the agent's API from that
+    address and reached there for its sessions. Never what the node reports: every address here is refused all but the
     agent's API, and a node that named loopback would lock out every bb
     call."""
     t = ((n.get("config") or {}).get("tunnel") or {}).get("addr") or ""
@@ -3575,36 +3577,6 @@ def route_host(node_id):
     a = re.sub(r"^[a-z][a-z0-9+.-]*://", "", a)
     a = a.split("@")[-1].split("/")[0].split(":")[0]
     return a
-
-
-def node_funnel(principal, node_id, port, on=True):
-    """Tailscale Funnel on a node (docs/nodes.md §7, mode `funnel`): a
-    public HTTPS URL for one published port, with no DNS, certificate or
-    firewall change. It is a system job the agent applies with tailscale's
-    own CLI. One funnel per node, on 443: the node's MagicDNS name is the
-    URL, and a second instance asking replaces the first, said plainly."""
-    n = node(node_id)
-    if not n:
-        return {"error": "no such node"}
-    if n["kind"] != "agent":
-        return {"error": "a funnel needs the agent; this node runs none"}
-    # Like the runner, no sandbox stamp: tailscale's own CLI does the work.
-    ts = ((n.get("reported") or {}).get("services") or {}).get("tailscale") or {}
-    if not ts.get("installed"):
-        return {"error": f"{n['name']} has no tailscale; install and log it in on the node first"}
-    if n["state"] != "online":
-        return {"error": f"the node is {n['state']}; system jobs go to an online node"}
-    try:
-        port = int(port)
-    except (TypeError, ValueError):
-        return {"error": "a funnel forwards to a port number"}
-    if not 1 <= port <= 65535:
-        return {"error": "a funnel forwards to a port number"}
-    r = job_add(principal, {"node": node_id}, "system",
-                {"apply": "funnel", "config": {"port": port, "on": bool(on)}, "timeout": 300})
-    if r.get("ok"):
-        audit(principal, "node-funnel", node_id, {"port": port, "on": bool(on)})
-    return r
 
 
 def agent_back(b):
@@ -3742,7 +3714,7 @@ def agent_stale(n):
     if mine == ours["version"]:
         # The same number and a different file: the agent moved without its
         # version constant. Said as such, since "runs 0.6.92 and ships 0.6.92"
-        # read as nonsense on a walk (docs/journeys.md, 23 Sep).
+        # read as nonsense on a walk (23 Sep).
         return f"{n['name']} runs an older build of agent {mine}: {todo}"
     return f"{n['name']} runs agent {mine} and this controller ships {ours['version']}: {todo}"
 
@@ -3767,6 +3739,21 @@ def bundle_refused(n, serving=None):
     m = re.search(r"\(([^()]{1,200})\), so this node keeps", why)
     why = m.group(1) if m else why.split(", so this node keeps")[0].split(". ")[0]
     return why[:200] or "it is not signed by a key that node trusts"
+
+
+def bundle_bare(n, serving=None):
+    """Why no toolchain or coding agent installs on this node and no session
+    starts there, "" where they do:
+    it refused the bundle this controller serves (bundle_refused) and
+    reports none from before to go on with, a clean machine enrolled to a
+    build nobody signed. A job sent there ends at once with nothing to run
+    it, so the press that would queue one is refused with this, and the
+    pages say it before the press."""
+    why = bundle_refused(n, serving)
+    if not why or (((n or {}).get("reported") or {}).get("bundle_refused") or {}).get("bare") is not True:
+        return ""
+    return (f"{n.get('name') or 'this node'} refused this controller's bundle ({why}) and has none from before, "
+            "so no toolchain or coding agent installs there and no session starts: its console can allow a build nobody signed (sudo aerieos-agent unsigned on)")
 
 
 def bundle_attention():
@@ -3875,9 +3862,9 @@ def attention(project_nodes):
         known, way = build_held(n)
         if way:
             held = known
-        # Draining or disabled, it is handed nothing, its update included:
-        # no promise of one, and the row says what keeps it.
-        paused = n.get("state") if n.get("state") in ("draining", "disabled") else ""
+        # Paused, it is handed nothing, its update included: no promise of
+        # one, and the row says what keeps it.
+        paused = "paused" if n.get("state") == "draining" else ""
         auto = auto and not back and not held and not paused
         out.append({"kind": "agent", "node": n["name"], "id": n["id"],
                     "from": (n.get("agent") or {}).get("version") or "?",
@@ -4278,8 +4265,8 @@ def agent_carried():
 def enroll_pins(controller=""):
     """What a token-only enrollment carries beside the token, as the Enroll
     script does (enrollscript.pins): the words each of the Nodes page's
-    commands ends with. `provisioner` is for provision-linux.sh and
-    provision-macos.sh: the release key the node pins, and the digest and
+    commands ends with. `provisioner` is for provision-linux.sh: the
+    release key the node pins, and the digest and
     the signature the agent it fetches is held to. `agent` is for the agent
     fetched and enrolled by hand, which pins the key; nothing holds that
     file to anything but the person who fetched it. `words` is the first,
@@ -4599,6 +4586,9 @@ def node_feature(principal, node_id, fid, op):
     if op == "install" and fid == "vmhost" and (fe.get("vmhost") or {}).get("nokvm") == "kernel":
         return {"error": f"{n['name']}'s running kernel was built without KVM (openSUSE's minimal kernel-default-base "
                          "is one): install its full kernel (kernel-default), restart the machine, then VM host"}
+    if op == "install" and fid == "vmhost" and (fe.get("vmhost") or {}).get("waits") == "pool":
+        return {"error": f"VM host waits for {n['name']}'s system pool, where its VMs are kept: finish first setup "
+                         "(a pool made or adopted on the Storage page), then install it"}
     if op == "install" and fid == "vmhost" and not (fe.get("vmhost") or {}).get("kvm"):
         return {"error": f"{n['name']} has no /dev/kvm, so VMs would run in software, tens of times slower: on a VM, "
                          "its host passes virtualization through (CPU mode host-passthrough, nested KVM on)"}
@@ -5365,6 +5355,10 @@ def power_attention():
         if not own_machine(n):
             out += host
             continue
+        # Said on the row: its updates are This controller's, where a node's
+        # are on its own page, and the page that draws the row may not have
+        # read the nodes yet.
+        host = [dict(h, own=True) for h in host]
         up = rep.get("ups") or {}
         fe = (rep.get("features") or {}).get("ups") or {}
         if fe.get("installed") and up and not up.get("answers"):
@@ -5507,10 +5501,6 @@ def node_machine(principal, node_id, hostname="", timezone="", spindown=None):
     return _queue_system(principal, n, "machine", cfg, 120, "machine", cfg)
 
 
-# A draft release: the controller fetches its files
-# itself and the update is taken from that folder (server._draft_update);
-# None where the tag is no draft it can see. Configured by the server.
-draft_update = lambda principal, node_id, tag, os_image: None  # noqa: E731
 # An update of the controller's own machine asked for, said to the count
 # (count.update_asked, server's): the release named, "" for the newest.
 update_asked = lambda tag: None  # noqa: E731
@@ -5565,10 +5555,6 @@ def node_os_update(principal, node_id, release="", from_dir=""):
         return {"error": "the folder is a path on the machine, from /"}
     if not tag and not src:
         return {"error": "name the release (vX.Y.Z), or a folder on the machine holding its files"}
-    if tag:
-        d = draft_update(principal, node_id, tag, True)
-        if d is not None:
-            return d
     r = _queue_system(principal, n, "os-update", {**({"release": tag} if tag else {"from": src}), "keep": keep_versions()}, 3600,
                       "os-update", {"release": tag, "from": src})
     if tag and not r.get("error"):
@@ -5727,10 +5713,6 @@ def node_controller_update(principal, node_id, release=""):
     tag = str(release or "").strip()
     if tag and not re.fullmatch(r"v?\d+\.\d+\.\d+(?:-[a-z][a-z0-9]*\.\d+)?", tag):
         return {"error": "a release is named as its tag, vX.Y.Z or a dev build's vX.Y.Z-dev.N"}
-    if tag:
-        d = draft_update(principal, node_id, tag, False)
-        if d is not None:
-            return d
     r = _queue_system(principal, n, "controller-update", {"release": tag} if tag else {}, 3600,
                       "controller-update", {"release": tag})
     if not r.get("error"):
@@ -5800,13 +5782,13 @@ def reset_unenroll(principal, ids, stores=False):
 
 def node_door(principal, node_id, on):
     """The door in for SSH on or off: a system job the agent answers
-    by starting or stopping the door's client (cloudflared's service, or
-    the node on its tailnet). Only a node provisioned with one."""
+    by starting or stopping the door's client, cloudflared's service.
+    Only a node provisioned with one."""
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
     kind = ((n.get("reported") or {}).get("door") or (n.get("config") or {}).get("door") or {}).get("kind")
-    if kind not in ("cloudflared", "tailscale"):
+    if kind != "cloudflared":
         return {"error": f"{n['name']} was provisioned with no door in: Enroll node's SSH door sets one up"}
     why = _reachable(n)
     if why:
@@ -5879,20 +5861,40 @@ def node_gpu_compute(principal, node_id, on):
 
 # The jobs a Reboot or a Shut down waits for, and how the refusal names each.
 POWER_WAITS = {"toolchain": "a toolchain install or removal", "image": "a system image install"}
+# How long a Reboot or a Shut down waits for what the node is running to
+# end before it says so and gives up; Go now on the row ends the wait.
+POWER_QUIET_S = 1800
 
 
-def node_power(principal, node_id, what):
-    """Reboot or shut a node down from its row: a system job the agent
-    answers by scheduling the machine's own reboot or power-off a few
-    seconds out, so the job's result reaches here before the agent goes
-    with it. Refused where nothing from here would reach the machine (its
-    agent away), where the machine is this controller's own (rebooted from
-    its host, not from the dashboard it runs), and on a locked node."""
+def _power_job(j):
+    """A Reboot or a Shut down: it takes the node's new work away from the
+    press and waits for what is running there to end (_update_gate)."""
+    sp = j.get("spec") or {}
+    return j.get("type") == "system" and sp.get("apply") in ("reboot", "poweroff")
+
+
+def node_power(principal, node_id, what, force=False):
+    """Reboot or shut a node down from its row, as an orderly stop: from the
+    press the node is handed nothing new, what it is running is waited for
+    (power_pending says the wait, node_power_now ends it), and then the
+    agent ends the sessions, shuts its VMs down cleanly and powers the
+    machine off or restarts it a few seconds out, so the job's result
+    reaches here before the agent goes with it. Its containers are stopped
+    by Docker's own shutdown, which stops each in turn and starts again at
+    the boot the ones that restart. A node that was paused stays paused; one
+    that was taking work takes it again when it is back, with nothing to
+    press. `force` is a shut down that waits for nothing and stops nothing
+    first, for a machine that is stuck. Refused where nothing from here
+    would reach the machine (its agent away), where the machine is this
+    controller's own (rebooted from its host, not from the dashboard it
+    runs), and on a locked node."""
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
     if what not in ("reboot", "poweroff"):
         return {"error": "power is reboot or poweroff"}
+    if force and what != "poweroff":
+        return {"error": "only a shut down is forced"}
     verb = "reboot" if what == "reboot" else "shut down"
     if n.get("kind") != "agent":
         return {"error": f"{n['name']} is the controller's own machine: {verb} it from its host, "
@@ -5900,6 +5902,14 @@ def node_power(principal, node_id, what):
     why = _reachable(n, also=f": {verb} it from its console or its hypervisor")
     if why:
         return {"error": why}
+    if force:
+        # A wait already under way is ended by it: the one job that goes.
+        for j in (_job_out(r) for r in _rows("SELECT * FROM jobs WHERE node = ? AND type = 'system' AND state = 'queued'", (node_id,))):
+            if _power_job(j):
+                job_cancel(principal, j["id"])
+        return _queue_system(principal, n, "poweroff", {"force": True}, 60, "node-poweroff-forced")
+    if power_pending(node_id):
+        return {"error": f"{n['name']} is already on its way to a {verb if what == 'reboot' else 'shut down'}: Go now on its row ends the wait"}
     # ...nor under an install: a restart in the middle of apt, or of a
     # toolchain being unpacked, leaves it half on the machine,
     # so it waits for one to end (job_waits), saying so.
@@ -5909,6 +5919,83 @@ def node_power(principal, node_id, what):
     if r.get("ok") and busy:
         r["waits"] = f"{POWER_WAITS[busy[0]]} is running on {n['name']}: it {verb}s once that has finished"
     return r
+
+
+def power_pending(node_id):
+    """{what, job, since, waiting: [words], force} while a Reboot or a Shut
+    down is queued for this node or running on it, else None: what its row
+    says, and why no session starts there meanwhile."""
+    for j in (_job_out(r) for r in _rows("SELECT * FROM jobs WHERE node = ? AND type = 'system' AND "
+                                          "state IN ('queued', 'assigned', 'running') ORDER BY queued, id", (node_id,))):
+        if not _power_job(j):
+            continue
+        busy = _rows("SELECT type, COUNT(*) AS n FROM jobs WHERE node = ? AND state IN ('assigned', 'running') AND id != ? "
+                     "GROUP BY type", (node_id, j["id"])) if j["state"] == "queued" else []
+        return {"what": (j.get("spec") or {}).get("apply"), "job": j["id"], "since": int(j.get("queued") or 0),
+                "state": "waiting" if j["state"] == "queued" else "going",
+                "waiting": [f"{b['n']} {b['type']}" for b in busy],
+                "force": bool(((j.get("spec") or {}).get("config") or {}).get("force"))}
+    # ...and after the job, until the machine is down or back.
+    n = _node(node_id)
+    gone = power_gone(n) if n else None
+    if gone:
+        return {"what": gone["what"], "job": "", "since": gone["since"], "state": "gone", "waiting": [], "force": False}
+    return None
+
+
+# How long after its job a machine is still read as on its way: a restart
+# until its agent says hello again, a shut down until it has gone quiet.
+POWER_GONE_S = {"reboot": 600, "poweroff": 120}
+
+
+def power_gone(n, last=None, now=None):
+    """{what, since} between a Reboot's or a Shut down's job ending and the
+    machine being down or back, else None. The agent reports the job done
+    a few seconds before the machine goes, so its row had no power job and
+    a node that still read as answering, with nothing said, until it had
+    been quiet long enough to be read as away. `last` is the node's last
+    finished system job, where the caller has it."""
+    now = time.time() if now is None else now
+    if last is None:
+        rows = _rows("SELECT spec, state, ended FROM jobs WHERE node = ? AND type = 'system' AND state IN "
+                     "('succeeded', 'failed', 'canceled') ORDER BY ended DESC, rowid DESC LIMIT 1", (n["id"],))
+        if not rows:
+            return None
+        try:
+            last = {"what": json.loads(rows[0]["spec"]).get("apply", ""), "state": rows[0]["state"], "ended": rows[0]["ended"]}
+        except (ValueError, TypeError, AttributeError):
+            return None
+    what, ended = last.get("what"), int(last.get("ended") or 0)
+    if what not in POWER_GONE_S or last.get("state") != "succeeded" or now - ended > POWER_GONE_S[what]:
+        return None
+    # Said hello since: it is back (or never went).
+    if int((n.get("reported") or {}).get("at") or 0) > ended:
+        return None
+    # Shut down and quiet: off, which its row says in its own words.
+    if what == "poweroff" and not n.get("live"):
+        return None
+    return {"what": what, "since": ended}
+
+
+def node_power_now(principal, node_id):
+    """Go now: the Reboot or Shut down that is waiting for the node's work
+    to end stops waiting. What is still running there is cut, as it was by
+    every power-off before the wait existed; the sessions are still ended
+    and the VMs still shut down first."""
+    n = node(node_id)
+    if not n:
+        return {"error": "no such node"}
+    for j in (_job_out(r) for r in _rows("SELECT * FROM jobs WHERE node = ? AND type = 'system' AND state = 'queued' "
+                                          "ORDER BY queued, id", (node_id,))):
+        if _power_job(j):
+            spec = dict(j.get("spec") or {})
+            spec["config"] = dict(spec.get("config") or {}) | {"now": True}
+            if _exec("UPDATE jobs SET spec = ? WHERE id = ? AND state = 'queued'", (json.dumps(spec), j["id"])).rowcount:
+                _jstate_bump()
+                audit(principal, "node-power-now", node_id, {"job": j["id"]})
+                _notify()
+                return {"ok": True, "job": j["id"]}
+    return {"error": f"nothing on {n['name']} is waiting to reboot or shut down"}
 
 
 def os_install(n, disk, features):
@@ -6297,6 +6384,58 @@ install_id_seen = lambda iid: None  # noqa: E731
 install_id_kept = lambda: ""  # noqa: E731
 
 
+# The shares a restored own machine served (move.RESHARE, written by the
+# restore's carry): {node, shares, tries}.
+RESHARE = "reshare.json"
+
+
+def reshare_due(nid, rep):
+    """A configuration restored onto the machine it came from brought the
+    shares it served, which the machine no longer serves (its removal took
+    them, or it is a new stick): at the machine's first hello as itself,
+    each one it does not report is served again, as an adopted system's
+    are, in one job. Kept for the next hello where the job could not be
+    queued, three times at most."""
+    if not db.STATE:
+        return
+    f = Path(db.STATE) / RESHARE
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(d, dict) or d.get("node") != nid:
+        return
+    have = {s.get("name") for s in (rep.get("shares") or []) if isinstance(s, dict)}
+    missing = [{"name": s.get("name"), "path": s.get("path"), "smb": s.get("smb") or {}, "nfs": s.get("nfs") or {}}
+               for s in d.get("shares") or [] if isinstance(s, dict) and s.get("name") not in have]
+    r = node_storage_share("restore", nid, {"share": "set-many", "shares": missing}) if missing else {"ok": True}
+    tries = int(d.get("tries") or 0) + 1
+    if r.get("ok") or tries >= 3:
+        with contextlib.suppress(OSError):
+            f.unlink()
+        return
+    with contextlib.suppress(OSError):
+        tmp = f.with_name(f.name + ".new")
+        tmp.write_text(json.dumps({**d, "tries": tries}), encoding="utf-8")
+        os.replace(tmp, f)
+
+
+def twins_retired(nid, rep):
+    """This machine's own node, saying hello with its fingerprint of
+    /etc/machine-id: any other record of the controller's own machine with
+    the same fingerprint is one a restore made before it took its record
+    back (move._same_machine) left beside it, which no agent answers for.
+    Retired, as Remove does, so no page picks it for the machine and says
+    the machine is not answering."""
+    m = str(rep.get("machine") or "")
+    if not m:
+        return
+    for o in node_list():
+        if o["id"] != nid and own_machine(o) and o.get("state") != "retired" \
+                and str((o.get("reported") or {}).get("machine") or "") == m:
+            node_state("system", o["id"], "retired")
+
+
 def hello(nid, census, addr, version="", digest="", running=None, keep=None, rotates=False, back=None):
     """The agent on connect: refresh the census, record the version it is
     running, and answer with what the controller expects of it: the
@@ -6377,6 +6516,10 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
     ours = agent_file()
     # A node here after a move landed: off the not-yet-here list.
     move_here(nid)
+    # ...and a restored own machine's shares, served again (reshare_due).
+    if own_machine(n):
+        reshare_due(nid, rep)
+        twins_retired(nid, rep)
     # The id this machine's system pool is marked with, kept in the state
     # once the pool is set so a backup carries it.
     st = rep.get("os_stick") or {}
@@ -6470,6 +6613,60 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
             **({"token": rotate_token(nid)} if rotates and not move_armed() else {})}
 
 
+# The census keys a node may send alone, between hellos (the agent's
+# statewatch): what changes on a machine by itself, with no job to ask for
+# a hello after it. A new one goes here and in the agent's PARTS.
+PART_KEYS = frozenset(("vms", "vms_other", "array"))
+
+
+def part(nid, said):
+    """Some of a node's census, sent alone the moment it changed (a VM that
+    stopped, started or took its address): cleaned by the census's own
+    cleaners and laid over the record its last hello left, the rest of
+    which stands. Only PART_KEYS are taken; the whole census is hello's.
+    Nothing is written, and no page told, when what it says is what the
+    record says already."""
+    if not isinstance(said, dict):
+        return {"error": "part is the census keys that changed, by name"}
+    c = _finite({k: v for k, v in said.items() if k in PART_KEYS})
+    new = {}
+    for keys, clean in CENSUS:
+        if not any(k in c for k in keys) or not all(k in PART_KEYS for k in keys):
+            continue
+        was = dict(new)
+        try:
+            clean(c, new)
+        except (TypeError, ValueError, KeyError, AttributeError, IndexError):
+            new.clear()
+            new.update(was)
+    # ...and the fingerprint of its containers, which the heartbeat carries
+    # too: a change of it moves the Containers page's token, not the nodes'.
+    dig = re.sub(r"[^0-9a-f]", "", str(said.get("ctr_digest") or ""))[:32]
+    # Read and written under the store's lock, the row read afresh, as
+    # hello's is.
+    with _lock:
+        n = _node(nid)
+        if not n:
+            return {"error": "no such node"}
+        rep = n.get("reported") or {}
+        # Before its first hello there is no census to lay it over; that
+        # hello is on its way and carries the same.
+        if not rep.get("at"):
+            return {"ok": True, "took": []}
+        new = {k: v for k, v in new.items() if rep.get(k) != v}
+        ctr = bool(dig) and dig != rep.get("ctr_digest")
+        if not new and not ctr:
+            return {"ok": True, "took": []}
+        rep.update(new)
+        if ctr:
+            rep["ctr_digest"] = dig
+            _ctr_rev[0] += 1
+        _exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), nid))
+    if new:
+        _bump()
+    return {"ok": True, "took": sorted([*new, *(["ctr_digest"] if ctr else [])])}
+
+
 def store_merge(census, free, totals):
     """The heartbeat's store readings onto the census's rows, the free space
     and, when the agent sent it, the size with it. Free alone against the
@@ -6488,7 +6685,7 @@ def store_merge(census, free, totals):
 def beat(nid):
     """The node is there, and nothing else: last_seen stamped in place, so a
     node whose loop is busy taking a census on the spot (a hello asked for
-    after a job changed the machine, a minute and more on bb-sandbox) is
+    after a job changed the machine, a minute and more on one node) is
     not read as not answering. One statement, so it
     cannot lose a hello's census written beside it."""
     n = node(nid)
@@ -7064,8 +7261,10 @@ def job_add(principal, placement, type, spec, project="", source=None):
         n = node(pl["node"])
         if not n:
             return {"error": "no such node"}
-        if n["state"] != "online":
-            return {"error": f"node is {n['state']}; it takes no new work"}
+        # A paused node takes its own Reboot or Shut down, and nothing else.
+        if n["state"] != "online" and not (n["state"] == "draining" and _power_job(probe)):
+            return {"error": f"{n['name']} is paused and takes no new work: Take work again on its row"
+                    if n["state"] == "draining" else f"node is {n['state']}; it takes no new work"}
         if host_only(n) and type not in HOST_JOBS and not host_exec_ok(type, spec):
             return {"error": f"{n['name']} hosts containers only, and a {type} job is not one of those"}
         if n["kind"] == "agent" and type != "compose" and not n.get("live"):
@@ -7261,6 +7460,24 @@ def node_path_state(principal, node_id, paths):
         st["own"] = bool(st.get("files")) and p.rsplit("/", 1)[-1] in (node_slug(n.get("name")), str(node_id))
         out[p] = st
     return {"paths": out}
+
+
+def compose_read(principal, node_id, spec, timeout=15):
+    """A compose job that only reads (nothing in its plan), run on its node
+    and waited for as run_wait waits for a command: {"state", "outputs"},
+    what the node said of what it was asked to look at, or {"error"}. A
+    read nobody asked to see: its record is dropped once it is in hand,
+    and one that did not come back is taken out of the queue."""
+    r = job_add(principal, {"node": node_id}, "compose", dict(spec, plan=[], probe=True))
+    if r.get("error"):
+        return {"error": r["error"]}
+    j = _await_job(r["job"], timeout, grace=5)
+    if j:
+        job_forget(r["job"])
+        return {"state": j["state"], "outputs": [o for o in (j.get("outputs") or []) if isinstance(o, dict)]}
+    why = _no_answer(r["job"], node_id, timeout)
+    job_cancel(principal, r["job"])
+    return {"error": why}
 
 
 def _no_answer(job_id, node_id, timeout):
@@ -7477,7 +7694,7 @@ def sync_node_ids():
 # shipped to it and carry a container's data in a copy or a move; nothing
 # else. No project may list it, no session runs there, and only container,
 # storage and network, self-update and cache-clearing jobs go to it.
-HOST_VERBS = frozenset(("hello", "beat", "work", "log", "result", "download",
+HOST_VERBS = frozenset(("hello", "beat", "part", "work", "log", "result", "download",
                         "devimage", "devdata", "devdata-put", "moved"))
 # ...and of those, what a node locked down (node_lockdown) still asks: its
 # one job, and saying how it went; and either knocks where its controller
@@ -7874,7 +8091,7 @@ def _requeue_unclaimed(node_id):
 # result before it is failed: a job whose end never came back held the
 # node's one slot for good. A lent phone's base64 screenshot did,
 # unseen because probes are not listed, and every sign and rebuild on
-# bb-sandbox queued behind it for hours while short execs went on the light
+# that node queued behind it for hours while short execs went on the light
 # lane (report #55). A job with no timeout gets the longest the agent gives
 # any kind, a build's.
 RUN_LOST_S = 300
@@ -7993,6 +8210,14 @@ def _job_next_scan(node_id, runner):
     only while it is still queued (two nodes' polls may look at an unplaced
     one at once)."""
     n = node(node_id)
+    if n and n["state"] == "draining" and runner == "node":
+        # Paused, it is handed nothing but its own Reboot or Shut down.
+        upd = _update_gate(node_id, power_only=True)
+        if upd and _exec("UPDATE jobs SET state = 'assigned', node = ?, started = ? WHERE id = ? AND state = 'queued'",
+                         (node_id, int(time.time()), upd["id"])).rowcount == 1:
+            _jstate_bump()
+            return upd | {"state": "assigned", "node": node_id}
+        return None
     if n and n["state"] == "online":
         _requeue_unclaimed(node_id)
         _fail_overdue(node_id)
@@ -8099,7 +8324,7 @@ def _job_next_scan(node_id, runner):
             return {"console_close": True}
         # ...and the synced projects that moved (wssync.py):
         # the agent asks what changed, so a save on another node or
-        # in VS Code reaches this one in a second, not at its next
+        # on the controller reaches this one in a second, not at its next
         # look of its own.
         with _wake:
             moved = _sync_hints.pop(node_id, None)
@@ -8144,33 +8369,42 @@ def _quiet_storage(j):
     return j.get("type") == "system" and sp.get("apply") == "storage" and bool(sp.get("quiet"))
 
 
-def _update_gate(node_id):
-    """None when no agent update and no store move is queued for this node;
+def _update_gate(node_id, power_only=False):
+    """None when no agent update, no store move and no Reboot or Shut down
+    is queued for this node (`power_only`: the last alone, which is all a
+    paused node is handed);
     else the job to hand over now (the node is quiet), or {} while it waits
     for the node's running jobs to finish, and for a store move its sessions'
     turns too (working_on). One that has waited too long is failed with what
     kept the node busy, and the node works on."""
     rows = [_job_out(r) for r in _rows("SELECT * FROM jobs WHERE state = 'queued' AND node = ? "
                                        "AND type IN ('self-update', 'system') ORDER BY queued, id", (node_id,))]
-    rows = [j for j in rows if j["type"] == "self-update" or _quiet_storage(j)]
+    rows = [j for j in rows if j["type"] == "self-update" or _quiet_storage(j) or _power_job(j)]
+    if power_only:
+        rows = [j for j in rows if _power_job(j)]
     if not rows:
         return None
     j = rows[0]
     store = _quiet_storage(j)
+    power = _power_job(j)
+    # A shut down that is forced, or one told to go now, waits for nothing.
+    if power and (((j.get("spec") or {}).get("config") or {}).get("force") or ((j.get("spec") or {}).get("config") or {}).get("now")):
+        return j
     busy = _rows("SELECT type, COUNT(*) AS n FROM jobs WHERE node = ? AND state IN ('assigned', 'running') "
                  "GROUP BY type", (node_id,))
     turning = working_on(node_id) if store and working_on else 0
     if not busy and not turning:
         return j
-    wait = STORAGE_QUIET_S if store else UPDATE_QUIET_S
+    wait = STORAGE_QUIET_S if store else POWER_QUIET_S if power else UPDATE_QUIET_S
     if time.time() - int(j.get("queued") or 0) > wait:
         what = ", ".join([f"{b['n']} {b['type']}" for b in busy]
                          + ([f"{turning} session{'' if turning == 1 else 's'} working"] if turning else []))
         # Guarded on the state: one canceled since the read above stays canceled.
         cur = _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', error = ? WHERE id = ? AND state = 'queued'",
-                    (int(time.time()), f"the node never went quiet for the {'store move' if store else 'update'} in "
+                    (int(time.time()), f"the node never went quiet for the {'store move' if store else 'restart or shut down' if power else 'update'} in "
                                        f"{wait // 60} minutes: still running {what}; press "
-                                       f"{'Apply' if store else 'Update agent'} again when they finish",
+                                       + ("it again, and Go now to stop waiting" if power else
+                                          f"{'Apply' if store else 'Update agent'} again when they finish"),
                      j["id"]))
         if cur.rowcount:
             _jstate_bump()
@@ -8411,7 +8645,7 @@ def job_log(node_id, job_id, chunks, step=None):
     # (a probe forgotten once its row said finished). Refusing the post kept
     # it forever: the agent posts its log before its result and retries a
     # refused log for good, so the job never left the agent's count and every
-    # self-update on bb-sandbox failed "busy". Taken and stored
+    # self-update on that node failed "busy". Taken and stored
     # nowhere; the job is NOT told to stop (the operator: nothing is ended
     # unless it is stuck), so it runs to its own end, whose result is then
     # refused and dropped.
@@ -8587,7 +8821,7 @@ def job_result(node_id, job_id, state, exit_code=None, error="", outputs=None):
                 print(f"dashboard: nodes: measure after {job_id} skipped: {e}", file=sys.stderr, flush=True)
     # An update that installed its file is the agent this node runs from now:
     # recorded here, since the hello that says so waits on the new agent's
-    # census (a minute on bb-sandbox), and meanwhile the node still read as
+    # census (a minute on one node), and meanwhile the node still read as
     # behind, so a second update went out, was refused as busy behind the
     # first, and the bell asked for a press nothing needed (19 Oct).
     if got[0]["type"] == "self-update" and state == "succeeded":
@@ -9035,7 +9269,7 @@ def verb(principal, req):
     def state():
         return node_state(principal, nid,
                           {"drain": "draining", "online": "online",
-                           "retire": "retired", "disable": "disabled", "enable": "online"}[act])
+                           "retire": "retired", "disable": "draining", "enable": "online"}[act])
 
     def lock():
         # System changes locked to the node's own console: Apply
@@ -9056,7 +9290,10 @@ def verb(principal, req):
         return m if m.get("error") else m | {"pins": enroll_pins(field(req, "controller"))}
 
     def power():
-        return node_power(principal, nid, act)
+        return node_power(principal, nid, "poweroff" if act == "poweroff-force" else act, force=act == "poweroff-force")
+
+    def power_now():
+        return node_power_now(principal, nid)
 
     def gpu_display():
         # The emulator on the card, on or off: each a system job.
@@ -9180,12 +9417,6 @@ def verb(principal, req):
         # question it asks is about what is really there.
         return node_path_state(principal, nid, req.get("paths"))
 
-    def funnel():
-        # Tailscale Funnel for a port on the node, raw: the manager's
-        # route picker goes through the instance's record; this is the
-        # same job by hand, for a port that is not an instance's.
-        return node_funnel(principal, nid, req.get("port"), bool(req.get("on", True)))
-
     def update_agent():
         return node_update_agent(principal, nid)
 
@@ -9242,7 +9473,7 @@ def verb(principal, req):
     verbs = {"vm-xml": vm_xml, "add": add, "update": update, "uninstall": uninstall,
              "drain": state, "online": state, "retire": state,
              "lock": lock, "unlock": lock, "enroll": enroll,
-             "reboot": power, "poweroff": power, "gpu-display": gpu_display,
+             "reboot": power, "poweroff": power, "poweroff-force": power, "power-now": power_now, "gpu-display": gpu_display,
              "gpu-compute": gpu_compute,
              "config": config, "turns": turns,
              "test-workers": test_workers, "ports-local": ports_local,
@@ -9273,7 +9504,7 @@ def verb(principal, req):
              "storage": lambda: node_storage_measure(principal, nid),
              "sync-resume": sync_resume, "sync-clean": sync_clean, "runner": runner,
              "runner-token": runner_token, "runner-forget": runner_forget,
-             "paths": paths, "path-state": path_state, "funnel": funnel,
+             "paths": paths, "path-state": path_state,
              "update-agent": update_agent, "cache-clear": cache_clear,
              "exec": exec_, "test": test}
     if act not in verbs:
@@ -9535,6 +9766,9 @@ def jobs_view(jid, q, mine, system=None, hidden=None):
         j = job(jid, with_log=not tail)
         if j and tail:
             j["log"], j["tail"] = job_tail(jid, tail, chunks=400), True
+        if j and j.get("log"):
+            # Whoever reads it: the job's own readers here take job() itself.
+            j["log"] = tokens_out(j["log"])
         if j and not seen(j):
             j = None
         return (shown(job_read(j)), 200) if j else ({"error": "no such job"}, 404)
@@ -9542,7 +9776,7 @@ def jobs_view(jid, q, mine, system=None, hidden=None):
         n = min(500, max(1, int(q.get("n", ["100"])[0])))
     except ValueError:
         n = 100
-    # A node by its id or its name: `aerie jobs --node bb-sandbox` is how a
+    # A node by its id or its name: `aerie jobs --node node-1` is how a
     # person or a session says it.
     nd = q.get("node", [""])[0] or None
     if nd and not nd.startswith("n_"):
@@ -9583,6 +9817,9 @@ def tab_view(rows, admin):
                 held = bundle_refused(n, serving)
                 if held:
                     n["bundle_held"] = held
+                    bare = bundle_bare(n, serving)
+                    if bare:
+                        n["bundle_bare"] = bare
             n["turns"] = turns_of(n)
             # What keeps it from taking this build, where it is behind and
             # would refuse it: Update agent is dead, and its row
@@ -9624,12 +9861,8 @@ def tab_view(rows, admin):
             "systems": systems.offered() if admin else []}
 
 
-def log_read_named(principal, asking_id, want, stream, lines, debug_on, grants=(), project="", person=False):
-    """node_log_read with the target named by id or by name, for a session
-    the server has placed on `asking_id`, whose project may read `grants`,
-    or for a `person` the server has held to their role's Debug grant.
-    {..} or {error}."""
+def log_read_named(principal, want, stream, lines):
+    """node_log_read with the target named by id or by name, for a person
+    the server has held to their role's Debug grant. {..} or {error}."""
     tgt = node(want) or next((n for n in node_list() if n["name"] == want), None)
-    return node_log_read(principal, asking_id, (tgt or {}).get("id") or want,
-                         stream or "agent", lines or 200, debug_on=debug_on,
-                         grants=grants, project=project, person=person)
+    return node_log_read(principal, (tgt or {}).get("id") or want, stream or "agent", lines or 200)

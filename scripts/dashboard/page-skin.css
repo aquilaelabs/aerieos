@@ -581,6 +581,15 @@ button{background:var(--btn);color:var(--ink);border:var(--hair) solid var(--lin
    arrows): the same fade, and the pointer stays, because pressing it
    does something. */
 button[aria-disabled="true"]{opacity:.5}
+/* A press that reads as a link in a sentence (class link): the words in
+   the note color, underlined, at the sentence's own size and height, with
+   no box, so it never parts the lines around it. Every page's, where only
+   a dialog and a few panels drew one so and the rest drew a button mid
+   sentence. A place that sets its own color (the dim More on a card) still
+   does. */
+button.link{background:none;--sheen:none;border:0;box-shadow:none;border-radius:0;padding:0;
+  min-height:0;font:inherit;color:var(--note);text-decoration:underline;text-underline-offset:2px;
+  white-space:normal;vertical-align:baseline}
 /* Every box and radio the page has, not just the one tab that remembered to
    ask. The toolchains list set accent-color and nothing else did, so a checkbox
    in a dialog stayed the browser's own blue under every scheme.

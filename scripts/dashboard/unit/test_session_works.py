@@ -46,6 +46,24 @@ class Works(unittest.TestCase):
         with mock.patch.dict(os.environ, NOWALL):
             return session.plan(self.c, dict(self.a, **over), None)
 
+    def test_the_view_has_a_devpts_of_its_own(self):
+        # Every terminal of the machine is a name in /dev/pts, and one
+        # account's sessions are one user's: a session of one space wrote
+        # to its person's terminal in another and read what was typed there.
+        steps = self.plan()
+        there = os.path.isdir("/dev/pts") and not os.path.islink("/dev/pts")
+        self.assertEqual(steps.count(("devpts", "/dev/pts")), 1 if there else 0)
+        seen = []
+        with mock.patch.object(session, "_mount", lambda *a: seen.append(a)), mock.patch.object(session, "_tty_gid", lambda: 5):
+            session._apply(("devpts", "/dev/pts"), 1000, 1000)
+        with mock.patch.object(session, "_mount", lambda *a: seen.append(a)), mock.patch.object(session, "_tty_gid", lambda: None):
+            session._apply(("devpts", "/dev/pts"), 1000, 1000)
+        flags = session.MS_NOSUID | session.MS_NOEXEC
+        self.assertEqual(seen, [("devpts", "/dev/pts", "devpts", flags, "newinstance,ptmxmode=0666,mode=0620,gid=5"),
+                                ("devpts", "/dev/pts", "devpts", flags, "newinstance,ptmxmode=0666,mode=0620")],
+                         "an instance of its own, the multiplexer open to the session, and devices kept (no nodev)")
+        self.assertFalse(flags & session.MS_NODEV)
+
     def test_the_word_is_taken_once_per_repository(self):
         got = session.args(["--project", "app", "--works", "server", "--works", "docs"])[0]
         self.assertEqual(got["works"], ["server", "docs"])

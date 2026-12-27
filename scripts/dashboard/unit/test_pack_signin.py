@@ -512,10 +512,15 @@ class SealedAndWatched(unittest.TestCase):
         with open(os.path.join(old, "config", "agents.json"), "w") as f:
             json.dump({"agents": [{"id": "heron", "signin": {"login": ["heron", "login"]}}]}, f)
         said, fetched, answer = [], [], [os.path.join(self.d, "store")]
-        job = types.SimpleNamespace(say=said.append, agent=types.SimpleNamespace(bundle=lambda j, who: fetched.append(1) or answer[0]))
+        jobs_account = {"user": 2001, "group": 2001, "extra_groups": []}
+        job = types.SimpleNamespace(say=said.append, agent=types.SimpleNamespace(
+            bundle=lambda j, who: fetched.append(who) or answer[0], drop_privileges=lambda env: jobs_account))
+        job.store_bundle = lambda: self.node.Job.store_bundle(job)
         new = os.path.realpath(os.path.join(self.d, "current"))
-        self.assertEqual(self.node.Job.login_bundle(job, "heron", old, {}, True), new, "root's copy, as the fetch left it")
-        self.assertEqual((fetched, said), ([1], []))
+        # The sign-in's own user ({"user": 999}) is never who fetches: the
+        # store is the job account's, and a fetch makes it the fetcher's.
+        self.assertEqual(self.node.Job.login_bundle(job, "heron", old, {"user": 999}, True), new, "root's copy, as the fetch left it")
+        self.assertEqual((fetched, said), ([jobs_account], []))
         answer[0] = ""
         self.assertEqual(self.node.Job.login_bundle(job, "heron", new, {}, True), new, "the copy here, when the controller's cannot be had")
         self.assertEqual(self.node.Job.login_bundle(job, "heron", old, {}, True), "")

@@ -23,7 +23,7 @@
 FROM ubuntu:24.04@sha256:9c7f200c07e3d4a03e7249d2c16bf66a51120fb876aa2242cf31451412543289
 
 LABEL org.opencontainers.image.title="AerieOS" \
-      org.opencontainers.image.description="Claude Code workstation and build-node controller" \
+      org.opencontainers.image.description="Your own server: disks, shares, apps and VMs, with coding agents when you want them" \
       org.opencontainers.image.source="https://github.com/aquilaelabs/aerieos" \
       org.opencontainers.image.licenses="Apache-2.0"
 
@@ -327,10 +327,6 @@ COPY config/templates/ /opt/aerieos/templates/
 COPY config/toolchains.json /opt/aerieos/config/toolchains.json
 # ...and the makers' own icons its rows name, served on their Library cards.
 COPY config/pack-icons/ /opt/aerieos/config/pack-icons/
-# ...and the coding agents this release carries, a pack's folder each: the
-# same manifests the catalog serves, kept as packs when the controller
-# starts, so an install with no network has them to install.
-COPY packs/agents/ /opt/aerieos/packs/agents/
 # ...and the agent skills AerieOS ships, which every node is sent with the
 # bundle and a session's launcher places among its agent's own.
 COPY config/skills/ /opt/aerieos/config/skills/
@@ -367,8 +363,6 @@ COPY nodes/unraid-vm.xml /opt/aerieos/nodes/unraid-vm.xml
 # bb-sandbox (embedded in it) when a system job needs a newer verb.
 COPY nodes/provision-linux.sh /opt/aerieos/nodes/provision-linux.sh
 COPY nodes/families/ /opt/aerieos/nodes/families/
-# ...and the Mac's, which the Enroll dialog fetches from here the same way.
-COPY nodes/provision-macos.sh /opt/aerieos/nodes/provision-macos.sh
 # The root helper that builds a session's view, in the bundle a node fetches;
 # its agent installs it (R35).
 COPY nodes/bb-session /opt/aerieos/nodes/bb-session

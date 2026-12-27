@@ -44,11 +44,11 @@ from pathlib import Path
 import agents
 import agentwords
 import packformat
-import proofs
 import seams
 import services
 import statefile
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import addresses  # noqa: E402
 import product  # noqa: E402
 
 FILE = None
@@ -492,8 +492,10 @@ def _pack_agent(name, a, errors, newer=False, official=False):
         errors.append("a pack that brings a coding agent is named 2 to 16 of a-z and 0-9, starting with a letter: its sessions are named after it")
     elif name in AGENT_RESERVED:
         errors.append(f"{name} is AerieOS's own word in a session's name; a coding agent takes another")
-    elif not official and name in agents.bundled_ids():
-        errors.append(f"{name} is a coding agent AerieOS ships; a pack's agent takes a name of its own")
+    elif not official and name == agents.UNNAMED:
+        # The agent a record that names none is read as (agent-words.json):
+        # a pack of anybody's under that name would be handed those records.
+        errors.append(f"{name} is the coding agent a record that names none is read as, an entry of the catalog's own; a pack's agent takes a name of its own")
     out = {}
     for k, cap in (("name", 30), ("product", 60), ("provider", 60)):
         v = a.get(k, "")
@@ -1266,6 +1268,17 @@ def _git(args, cwd=None, timeout=FETCH_TIMEOUT):
                           timeout=timeout, env=env, check=False)
 
 
+def _shallow_or_whole(args):
+    """git with `args`; a shallow fetch a host cannot serve (git's dumb
+    HTTP, a plain file server) is made again whole, which is all such a
+    host can give, rather than refused with git's own words."""
+    r = _git(args)
+    if r.returncode != 0 and "--depth" in args and "shallow" in (r.stderr or ""):
+        i = args.index("--depth")
+        r = _git(args[:i] + args[i + 2:])
+    return r
+
+
 PATH_IN = re.compile(r"[a-z0-9][\w./-]{0,120}")
 
 
@@ -1342,7 +1355,7 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False, agains
     try:
         for args in (["init", "-q", tmp], ["-C", tmp, "fetch", "-q", *_source(url, commit)]):
             try:
-                r = _git(args)
+                r = _shallow_or_whole(args)
             except subprocess.TimeoutExpired:
                 return {"error": f"{url} did not answer within {FETCH_TIMEOUT}s"}
             if r.returncode != 0:
@@ -1411,7 +1424,7 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=
     try:
         for args in (["init", "-q", tmp], ["-C", tmp, "fetch", "-q", *_source(url, commit)]):
             try:
-                r = _git(args)
+                r = _shallow_or_whole(args)
             except subprocess.TimeoutExpired:
                 return {"error": f"{url} did not answer within {FETCH_TIMEOUT}s"}
             if r.returncode != 0:
@@ -1613,7 +1626,7 @@ def stage(text=None, archive="", shipped=()):
     files checked and held for Add, as {staged, manifest, guidance, files},
     or {error}. Nothing is kept as a pack until somebody presses Add."""
     # A pack is added from a repository: one with no repository behind it
-    # (pasted or uploaded) is kept only where dev features are on.
+    # (pasted or uploaded) is not kept.
     if not made_here():
         return {"error": "a pack is added from a repository here: put its files in one and give its address"}
     _staging().mkdir(parents=True, exist_ok=True)
@@ -1715,11 +1728,10 @@ def add_staged(staged, by, shipped=(), may_root=False, official=False, source=""
     to its repository on this controller, its bundle written for the nodes.
     A pack of the same name from the same place is updated (`source`, the
     address its record will name: none for one pasted or uploaded here);
-    one from anywhere else is not replaced by it, but for a pack this
-    release carries, which any other may take the place of. `official` is
+    one from anywhere else is not replaced by it. `official` is
     validate's, the caller's word that what is staged is one of AerieOS's
-    own: the signed index's for a folder of the catalog, this release's
-    for a pack it carries (keep_bundled)."""
+    own: the signed index's for a folder of the catalog, a test's for an
+    agent pack it is handed (keep_fixture)."""
     if not STAGE_ID.fullmatch(str(staged or "")) or not (_staging() / staged).is_dir():
         return {"error": "that upload has gone (they are kept for thirty minutes); paste or upload it again"}
     d = _staging() / staged
@@ -1736,7 +1748,7 @@ def add_staged(staged, by, shipped=(), may_root=False, official=False, source=""
         with _lock:
             data = _load()
             was = data["packs"].get(name)
-            if was and (not was.get("hosted") or (was.get("url") != (source or HERE + name) and not was.get("bundled"))):
+            if was and (not was.get("hosted") or was.get("url") != (source or HERE + name)):
                 return {"error": f"a pack called {name} is already here from {_from_said(was)}; remove it first"}
             if why := agent_overlap(m, [p.get("manifest") or {} for p in data["packs"].values()]):
                 return {"error": why}
@@ -1942,12 +1954,12 @@ _heads = {}
 
 def by_address(rec):
     """Whether a kept pack is a sideloaded one kept from a repository's
-    address: not the catalog's, not made here, not this release's own, and
-    not one whose recipe was removed."""
+    address: not the catalog's, not made here, and not one whose recipe
+    was removed."""
     rec = rec or {}
     url = str(rec.get("url") or "")
-    return ((rec.get("tier") or "url") == "url" and not rec.get("bundled") and not rec.get("removed")
-            and not url.startswith((HERE, BUNDLED)) and address_ok(url))
+    return ((rec.get("tier") or "url") == "url" and not rec.get("removed")
+            and not url.startswith(HERE) and address_ok(url))
 
 
 def head_of(url):
@@ -2236,37 +2248,29 @@ def _add_folder(url, commit, path, by, shipped, sha256, tier, official=False, ma
     return out
 
 
-# A pack this release carries (a folder of the tree's packs/agents): its
-# record's address, which names no repository.
-BUNDLED = "bundled:"
-
-
-def keep_bundled(folder, by=""):
-    """Keep a pack this release carries as any pack is kept: its folder's
-    files committed to its repository on this controller and its bundle
-    written for the nodes, so it is installed, updated and removed by the
-    one job every pack is. {ok, kept} or {error}.
-
-    Kept where this install holds no pack of that name, and again when the
-    release's own copy changed (a later release). A pack of that name kept
-    from somewhere else stands: the catalog's, which a person took as an
-    update, is the newer by construction, and is never put back."""
+def keep_fixture(folder, by=""):
+    """Keep an agent pack a test is handed (agents.fixture_dir) as a pack
+    made here is kept, its folder committed to its repository on this
+    controller and its bundle written for the nodes, and recorded as an
+    install of the catalog's own entry is (its repository's address, the
+    agent's folder of it, the catalog's tier). {ok, kept} or {error}.
+    Kept where this place holds no pack of that name; one kept from
+    anywhere else stands. Nothing but a test is handed one: no coding agent
+    comes with AerieOS."""
     folder = Path(folder)
     name = folder.name
     if not (FILE and HOSTED and NAME.fullmatch(name)):
         return {"error": f"{name}: no place to keep a pack here"}
-    files = sorted(p for p in folder.rglob("*") if p.is_file())
-    if not any(p.name == MANIFEST and p.parent == folder for p in files):
+    if not (folder / MANIFEST).is_file():
         return {"error": f"{folder} holds no {MANIFEST}"}
-    digest = proofs.folder_digest(folder)
     with _lock:
         was = _load()["packs"].get(name)
-    if was and (not was.get("bundled") or (was["bundled"] == digest and (HOSTED / f"{name}.bundle").is_file())):
+    if was and (HOSTED / f"{name}.bundle").is_file():
         return {"ok": True, "kept": False}
     _staging().mkdir(parents=True, exist_ok=True)
     tok = secrets.token_hex(8)
     shutil.copytree(folder, _staging() / tok)
-    out = add_staged(tok, by or product.NAME, may_root=True, official=True, source=BUNDLED + name)
+    out = add_staged(tok, by or product.NAME, may_root=True, official=True)
     shutil.rmtree(_staging() / tok, ignore_errors=True)
     if out.get("error"):
         return out
@@ -2274,7 +2278,7 @@ def keep_bundled(folder, by=""):
         data = _load()
         rec = data["packs"].get(name)
         if rec:
-            rec.update({"url": BUNDLED + name, "tier": "official", "bundled": digest})
+            rec.update({"url": addresses.CATALOG_REPO, "path": addresses.CATALOG_AGENTS + name, "tier": "official"})
             write_json(FILE, data)
     return {"ok": True, "kept": True}
 
@@ -2308,8 +2312,6 @@ def remove(name, where=()):
             rec = d["packs"].get(name)
             if rec is None:
                 return {"error": f"no tool pack called {name}"}
-            if rec.get("bundled"):
-                return {"error": f"{name} comes with this {product.NAME}: it is uninstalled from a node on the Installed page, and stays in the Library"}
             rec["removed"] = int(time.time())
             write_json(FILE, d)
         return {"ok": True, "kept_on": list(where)}
@@ -2317,10 +2319,6 @@ def remove(name, where=()):
         d = _load()
         if name not in d["packs"]:
             return {"error": f"no tool pack called {name}"}
-        if d["packs"][name].get("bundled"):
-            # Kept again at the next start whatever is done here: said,
-            # rather than a removal that does not last.
-            return {"error": f"{name} comes with this {product.NAME}: it is uninstalled from a node on the Installed page, and stays in the Library"}
         rec = d["packs"].pop(name)
         write_json(FILE, d)
         _keep_icon(name, {})
@@ -2418,12 +2416,6 @@ def recipe(rec):
                     # says, and a page that called it made here (every pack
                     # of the catalog, each a folder of it) was wrong.
                     "here": bool(rec.get("hosted")) and str(rec.get("url") or "").startswith(HERE),
-                    # One this release carries, kept at its start: it has
-                    # no address to show, and is not a person's to remove.
-                    "bundled": bool(rec.get("bundled")),
-                    # ...and the digest of the folder it was kept from, which a
-                    # proof of it is held to (the catalog's tools/prove.py).
-                    **({"digest": rec["bundled"]} if isinstance(rec.get("bundled"), str) and rec.get("bundled") else {}),
                     # What it is (packformat.kind_of), as its manifest says or carries,
                     # and the version of its tool it serves, where it names one.
                     "kind": packformat.kind_of(m), "version": packformat.version_of(m),
@@ -2452,7 +2444,7 @@ def recipe(rec):
 # to; never, for a reader with no settings.
 sideload_agents = lambda: False    # noqa: E731
 # Whether a pack may be made here from a paste or an upload, with no
-# repository behind it (server.py: where dev features are on).
+# repository behind it: no.
 made_here = lambda: False    # noqa: E731
 
 

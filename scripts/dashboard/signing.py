@@ -989,7 +989,7 @@ def signer(project, build_tools=False):
     if n:
         name = n.get("name") or nid
         if n.get("state") != "online":
-            return nid, (f"{project}'s node {name} is {n.get('state') or 'not online'} and takes no new work, "
+            return nid, (f"{project}'s node {name} is {'paused' if n.get('state') == 'draining' else n.get('state') or 'not online'} and takes no new work, "
                          "and its keys are worked on there: its settings choose another")
         if n.get("kind") != "agent":
             return nid, f"{project}'s node {name} runs no agent to sign with"

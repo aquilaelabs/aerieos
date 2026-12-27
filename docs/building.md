@@ -391,7 +391,7 @@ choose therefore needs the **jdk** and **Android SDK Build-Tools** (with
 android-tools, which installs them) from its Library. When it cannot do the
 work, because there is no node, it is offline or its agent is behind, or a
 toolchain is missing, the Signing view and the answer say which node and
-what, for instance "alpha's node bb-sandbox has no jdk: install it from its
+what, for instance "alpha's node node-1 has no jdk: install it from its
 Library". A session never
 receives the key or a password, and is refused even the list of which keys
 exist: it signs with `aerie sign`, which runs on the space's node as a job the
@@ -558,8 +558,8 @@ build step, pushed nowhere, started on each release's `/config`
 (`tools/upgrade-image.sh`) and its root tier run in it
 (`tools/root-tier.sh`); the controller bundle packed by
 `tools/release-pack.sh` and the notes written by `tools/release-notes.sh`;
-the OS image built with the signed agent and booted; the Android app, the
-companion and the VS Code extension built. Its last job gathers what was
+the OS image built with the signed agent and booted; the Android app and
+the USB Maker built. Its last job gathers what was
 built as a tag's does, and its summary says which of the files the release
 must carry were built. What only a tag proves is said at the top of the
 workflow: the release environment's approval and key, the attestations,

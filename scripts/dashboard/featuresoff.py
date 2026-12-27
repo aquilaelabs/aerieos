@@ -18,7 +18,7 @@ from html import escape
 FEATURES = {
     "tunnel": "the controller's tunnel from home",
     "ftp": "FTP access to spaces",
-    "phone": "pairing and lending a phone",
+    "phone": "pairing a phone",
     "devices": "signing in from the apps on a person's own devices",
     "apps": "the apps' downloads",
     "image-updates": "checking for and pulling container image updates",
@@ -82,8 +82,7 @@ def _feature(method, path, req):
         return "phone"
     if path == "/api/v1/device/signin":
         return "devices"
-    if path in ("/api/v1/device/apps", "/api/v1/device/app-file") or path.startswith("/api/apps") \
-            or path.startswith("/apps/"):
+    if path.startswith("/api/apps") or path.startswith("/apps/"):
         return "apps"
     if path == "/api/images" and method == "POST":
         return "image-updates"

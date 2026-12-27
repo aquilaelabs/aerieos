@@ -753,9 +753,10 @@ class Agents(Case):
         self.agents = os.path.join(self.d, "agents")
         self.out("1.4.0")
         self.files[self.SCRIPT] = "a moving installer, as first pinned"
-        # One of the agents this tree carries, under another name and with
+        # One of the tests' agent packs, under another name and with
         # another install: the tool knows no pack from another.
-        with open(os.path.join(pins.AGENTS, sorted(os.listdir(pins.AGENTS))[0], "bbtool.json"), encoding="utf-8") as f:
+        import agents  # noqa: PLC0415
+        with open(os.path.join(agents.fixture_dir(), sorted(os.listdir(agents.fixture_dir()))[0], "bbtool.json"), encoding="utf-8") as f:
             base = json.load(f)
         for name, install in {
             # Its vendor's installer as each release carries it, its sha256 stated beside it.
@@ -875,17 +876,18 @@ class Agents(Case):
         self.assertNotIn("linux/amd64", out)
         self.assertIn("every one of the 2 pinned file(s) asked for is its pin", out)
 
-    def test_the_agents_this_tree_carries_are_rows_beside_the_shipped_table(self):
-        # With no file named: each folder of packs/agents, under its pack's name.
+    def test_a_folder_of_agents_packs_is_rows_and_the_tree_ships_none(self):
+        # A folder of agents' packs named (--agents): each folder, under its pack's name.
         import agents  # noqa: PLC0415
-        docs, bad = pins.agent_docs(pins.AGENTS)
+        docs, bad = pins.agent_docs(agents.fixture_dir())
         self.assertEqual(bad, [])
         rows = [pins.table(d)[0] for d in docs]
-        self.assertEqual([r["name"] for r in rows], list(agents.bundled_ids()))
+        self.assertEqual([r["name"] for r in rows], list(agents.fixture_ids()))
         self.assertTrue(all(pins.is_pinned(r) for r in rows), "every one holds what it fetches")
         self.assertEqual({packformat.held(r)[0] for r in rows}, {"pinned"}, "and its steps run with no network")
-        self.assertTrue(all(any(d["_pack"]["name"] == i for d in pins.shipped_docs() if d.get("_pack")) for i in agents.bundled_ids()),
-                        "and a check of everything this tree ships asks each")
+        # No coding agent comes with AerieOS: a check of everything this tree ships asks none.
+        self.assertEqual(pins.AGENTS, "")
+        self.assertFalse(any(d.get("_pack") for d in pins.shipped_docs()))
 
 
 class Asks(unittest.TestCase):

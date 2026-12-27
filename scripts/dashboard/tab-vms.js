@@ -56,9 +56,11 @@ function vmReapConsoles(){
 
 // What a VM's state says, in its level's tone.
 function vmPill(v){
-  const st = v.state || "unknown";
+  // What was asked of it and is not so yet (vms.doing) is said first: the
+  // press's own word, from the press, until its node reports the rest.
+  const st = v.doing || v.state || "unknown";
   const tone = {running: "ok", made: "ok", failed: "bad", crashed: "bad", missing: "warn",
-                making: "note", removing: "note", stopping: "note"}[st] || "";
+                making: "note", removing: "note", stopping: "note", starting: "note", restarting: "note"}[st] || "";
   const word = {made: "starting", making: "being made", removing: "being removed", missing: "not on its node"}[st] || st;
   return `<span class="pill stat dmpill${tone ? " " + tone : ""}${st === "running" ? " live" : ""}">${esc(word)}</span>`;
 }
@@ -69,6 +71,10 @@ function vmRow(v){
   const may = vmMay(v.project);
   const busy = ["making", "removing"].includes(v.state);
   const up = v.state === "running";
+  // Starting, stopping or restarting at a person's word: Start, Stop and
+  // Restart are drawn dead until it is so; Force stop is not, since it is
+  // what ends a guest that does not answer.
+  const going = v.doing ? " disabled" : "";
   const disks = [v.disk_gb, ...(v.disks || [])];
   const size = `${v.vcpus} vCPU · ${v.mem_mb >= 1024 ? `${+(v.mem_mb / 1024).toFixed(1)} GB` : `${v.mem_mb} MB`} · ${
     disks.length > 1 ? `disks of ${disks.join(", ")} GB` : `${v.disk_gb} GB disk`}`;
@@ -114,18 +120,18 @@ function vmRow(v){
   const waitLine = v.state === "making" ? `<div class="sub dim vmwait">Its presses wait until it is made.</div>`
     : v.state === "removing" ? `<div class="sub dim vmwait">It is being removed: nothing else runs on it.</div>` : "";
   const acts = !may ? "" : `
-    ${!up && v.state !== "failed" ? `<button type="button" class="primary" data-vm="start"${held}>Start</button>` : ""}
+    ${!up && v.state !== "failed" ? `<button type="button" class="primary" data-vm="start"${held || going}>Start</button>` : ""}
     ${up && v.screen ? `<button type="button" data-vmscreen title="its screen, keyboard and mouse, in the dock">Screen</button>` : ""}
     ${up && v.os !== "installer" ? `<button type="button" data-vmcon title="its serial console, in the dock">Console</button>` : ""}
-    ${up ? `<button type="button" data-vm="stop" title="ask it to shut down, as its power button would">Stop</button>` : ""}
+    ${up ? `<button type="button" data-vm="stop"${going} title="ask it to shut down, as its power button would">Stop</button>` : ""}
     ${actMore([
-      up ? `<button type="button" data-vm="restart">Restart</button>` : "",
+      up ? `<button type="button" data-vm="restart"${going}>Restart</button>` : "",
       up ? `<button type="button" data-vm="stop" data-force="1" title="pull the plug: it stops at once, unsaved work in it lost">Force stop</button>` : "",
       v.state !== "failed" ? `<button type="button" data-vm="snapshot"${held} title="its state saved under a name; a running VM's memory too">Snapshot…</button>` : "",
       v.iso ? `<button type="button" data-vm="eject"${held} title="take ${esc(v.iso)} out of its drive, so it boots from its disk">Eject ISO</button>` : "",
       v.state === "stopped" ? `<button type="button" data-vm="disk-grow" title="make one of its disks larger; it never shrinks">Grow disk…</button>` : "",
       v.state === "stopped" && (v.disks || []).length < 3 ? `<button type="button" data-vm="disk-add" title="another disk, there at its next start">Add disk…</button>` : "",
-      v.state === "stopped" ? `<button type="button" data-vmhw title="CPU threads, memory ceiling, network, a shared folder, devices">Hardware…</button>` : "",
+      v.state !== "making" && v.state !== "removing" ? `<button type="button" data-vmhw title="whether it starts with its host, and its CPU threads, memory ceiling, network, shared folder and devices">Settings…</button>` : "",
       `<button type="button" class="danger" data-vm="remove"${v.state === "removing" ? " disabled" : ""}
         title="destroy it, with its disk and its snapshots">Remove</button>`])}`;
   const inner = `
@@ -139,7 +145,7 @@ function vmRow(v){
           ${asNode}
           ${vmHwLine(v)}
           ${onLine}${ignored}${may ? waitLine : ""}
-          ${may && v.state !== "making" ? `<label class="ndcap vmauto"><input type="checkbox" data-vmauto${v.autostart ? " checked" : ""}> starts with its host</label>` : ""}
+          ${v.autostart ? `<div class="sub dim vmauto">starts with its host</div>` : ""}
           ${v.error ? `<div class="sub dmstate bad">${esc(v.error)}</div>` : ""}
         </div>
         <div class="actbar dmacts">${acts}</div>
@@ -223,7 +229,7 @@ function vmBar(ghost){
   return `<div class="field docbarrow dmpick"><input${ghost ? "" : ` id="vmSearch"`} type="search"
       placeholder="name, OS or space" data-ph-short="search" autocomplete="off" aria-label="narrow the VMs: name, OS or space" value="${esc(vmsSearch)}"${dead}><span class="sp"></span>
       ${vmViewSeg(dead)}${
-      (any || ghost) && !featureOff("vms") ? `<span class="actbar"><button type="button"${ghost ? "" : ` id="bVmNew"`} class="primary"${
+      (any || ghost) && !featureOff("vms") ? `<span class="actbar">${vmHostGear(ghost)}<button type="button"${ghost ? "" : ` id="bVmNew"`} class="primary"${
         dead || !(vmsData?.hosts || []).length ? " disabled" : ""}>${barSaid("New VM", "New")}</button></span>` : ""}</div>`;
 }
 
@@ -309,7 +315,55 @@ function renderVmsInto(i){
   wireVms(el);
 }
 
+// ---- VM host's settings ----------------------------------------------
+// What VM host on the node picked lets its VMs do, on the VMs page and
+// not on the node's Features row, which installs and removes it: a feature's
+// settings are on its own page, and a node without VM host has none to show.
+// An administrator's. Behind the page's gear (pageGear), beside Cards and
+// List: the tick stages, Apply writes it, and the card shut without Apply
+// drops it (vmHostLan keeps a tick not yet applied through a repaint).
+const vmHostLan = {};
+function vmHostGear(ghost){
+  const h = ghost || !state?.can?.admin ? null : (vmsData?.hosts || []).find(x => x.id === vmsNode);
+  if (!h) return "";
+  const staged = h.id in vmHostLan;
+  const on = staged ? vmHostLan[h.id] : !!h.lan;
+  return pageGear("vmhost", {title: `VM host on ${h.name}`, staged,
+    body: `<label class="ndcap" data-vmhost="${esc(h.id)}"><input type="checkbox" data-vmhostlan${on ? " checked" : ""}> Its VMs may reach this machine's LAN too</label>
+      <div class="hint">Off, they reach the internet, the controller and their own space's network.</div>`});
+}
+function wireVmHost(el){
+  const box = el.querySelector("[data-vmhost]");
+  if (!box) return;
+  const id = box.dataset.vmhost;
+  const saved = () => !!(vmsData?.hosts || []).find(h => h.id === id)?.lan;
+  const tick = box.querySelector("[data-vmhostlan]");
+  const ok = () => el.querySelector('[data-pgear="vmhost"] [data-pgapply]');
+  tick.onchange = () => {
+    if (tick.checked === saved()) delete vmHostLan[id]; else vmHostLan[id] = tick.checked;
+    ok().disabled = !(id in vmHostLan);
+  };
+  wirePageGear(el, "vmhost", {
+    drop: () => { delete vmHostLan[id]; tick.checked = saved(); const b = ok(); if (b) b.disabled = true; },
+    // A refusal says why and leaves the tick staged, the card open.
+    apply: async b => {
+      if (!(id in vmHostLan)) return false;
+      const on = vmHostLan[id];
+      busy(b, "Applying");
+      const j = await postJSON("/api/v1/nodes", {action: "vm-lan", id, on});
+      unbusy(b);
+      if (j.error){ notify(j.error, true); return false; }
+      const h = (vmsData?.hosts || []).find(x => x.id === id);
+      if (h) h.lan = on;
+      delete vmHostLan[id];
+      notify(on ? "Applied: its VMs may reach this machine's LAN" : "Applied: its VMs are kept off this machine's LAN");
+      loadVms();
+      return true;
+    }});
+}
+
 function wireVms(el){
+  wireVmHost(el);
   el.querySelectorAll("[data-vmclone]").forEach(b => b.onclick = () => pressing(b, () => vmCloneAsk(b.dataset.vmclone, b.dataset.vmfrom)));
   const s = el.querySelector("#vmSearch");
   // The patch keeps the box, its focus and its caret; a word an input
@@ -342,11 +396,6 @@ function wireVms(el){
       openTab({kind: "term", arg: `vm:${v.project}:${v.name}`, label: `console ${v.name}`});
     });
     row.querySelectorAll("[data-vmhw]").forEach(b => b.onclick = () => openVmHardware(v));
-    row.querySelectorAll("[data-vmauto]").forEach(c => c.onchange = () => pressing(c, async () => {
-      const j = await postJSON("/api/vms", {action: "autostart", project: v.project, name: v.name, on: c.checked});
-      if (j.error){ notify(j.error, true); c.checked = !c.checked; }
-      else notify(`${v.name} ${c.checked ? "starts" : "no longer starts"} with its host`);
-    }));
     row.querySelectorAll("[data-vmscreen]").forEach(b => b.onclick = () =>
       openTab({kind: "term", arg: `screen:${v.project}:${v.name}`, label: `screen ${v.name}`}));
     row.querySelectorAll("[data-vm]").forEach(b => b.onclick = () => pressing(b, async () => {
@@ -365,7 +414,7 @@ function wireVms(el){
         body.snapshot = name.trim();
       }
       if (action === "disk-grow"){
-        const devs = ["vda", "vdb", "vdc", "vdd"].slice(0, 1 + (v.disks || []).length);
+        const devs = [..."abcdefgh"].map(c => `vd${c}`).slice(0, 1 + (v.disks || []).length);
         const sizes = [v.disk_gb, ...(v.disks || [])];
         const dev = devs.length > 1 ? await ask({text: `Which disk of ${v.name} grows?`,
           choices: devs.map((d, i) => ({label: `${d}, ${sizes[i]} GB`, value: d}))}) : "vda";
@@ -447,7 +496,7 @@ function openNewVm(forProject = ""){
     <details class="vmmore chev"><summary>More: disks, network, screen password, hardware</summary>
       <div class="field">${formBox({fields: [
         formField("vmDisks", "Further disks, GB", `<input id="vmDisks" spellcheck="false" autocomplete="off" placeholder="none">`,
-          {help: "up to three more, each its own virtio disk (vdb, vdc, vdd), comma-separated: 100, 500", wide: true}),
+          {help: "up to seven more, each its own virtio disk (vdb to vdh), comma-separated: 100, 500", wide: true}),
         formField("vmMac", "MAC address", `<input id="vmMac" spellcheck="false" autocomplete="off" placeholder="52:54:00:…">`,
           {help: "kept for good, so a DHCP reservation holds; libvirt picks one when empty"}),
         formField("vmPw", "Screen password", `<input id="vmPw" type="password" maxlength="8" autocomplete="new-password">`,
@@ -662,8 +711,15 @@ function openVmHardware(v){
   }
   const host = (vmsData?.hosts || []).find(h => h.id === v.node);
   document.getElementById("vmHwBox")?.replaceChildren();   // New VM's, so the fields' ids are this dialog's alone
-  drawHTML(m, `<div class="box"><h3>${esc(v.name)}'s hardware</h3>
-    ${vmHwFields(host, v.hw || {}, !!state?.can?.admin)}
+  // Its settings, one Save for them all: whether it starts with its host,
+  // heard at once, and its hardware, which a stopped VM takes at its next
+  // start and a running one shows, asleep, until it is shut down.
+  const stopped = v.state === "stopped";
+  drawHTML(m, `<div class="box"><h3>${esc(v.name)}'s settings</h3>
+    ${formBox({fields: [`<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="vmSetAuto"${v.autostart ? " checked" : ""}> Starts with its host</label>
+        <div class="hint">It starts whenever its node boots.</div></div>`]})}
+    ${stopped ? "" : `<div class="field"><div class="hint">Its hardware changes once it is shut down.</div></div>`}
+    <fieldset class="vmhwset"${stopped ? "" : " disabled"}>${vmHwFields(host, v.hw || {}, !!state?.can?.admin)}</fieldset>
     <div class="field" id="vmHwWhyF" hidden><div class="hint bad" id="vmHwWhy"></div></div>
     ${dlgFoot(`<button type="button" id="vmHwCancel">Cancel</button>`, `<button type="button" id="vmHwGo" class="primary">Save</button>`)}</div>`);
   m.hidden = false;
@@ -671,11 +727,22 @@ function openVmHardware(v){
   m.querySelector("#vmHwCancel").onclick = () => { m.hidden = true; };
   m.querySelector("#vmHwGo").onclick = () => pressing(m.querySelector("#vmHwGo"), async () => {
     busy(m.querySelector("#vmHwGo"), "Saving");
-    const j = await postJSON("/api/vms", {action: "hardware", project: v.project, name: v.name, hw: vmHwRead(m)});
-    if (j.error){ m.querySelector("#vmHwWhy").textContent = j.error; m.querySelector("#vmHwWhyF").hidden = false;
-                  unbusy(m.querySelector("#vmHwGo"), "Save"); return; }
+    const refused = why => { m.querySelector("#vmHwWhy").textContent = why; m.querySelector("#vmHwWhyF").hidden = false;
+                             unbusy(m.querySelector("#vmHwGo"), "Save"); };
+    const auto = m.querySelector("#vmSetAuto").checked, said = [];
+    if (auto !== !!v.autostart){
+      const j = await postJSON("/api/vms", {action: "autostart", project: v.project, name: v.name, on: auto});
+      if (j.error) return refused(j.error);
+      v.autostart = auto;
+      said.push(auto ? "it starts with its host" : "it no longer starts with its host");
+    }
+    if (stopped){
+      const j = await postJSON("/api/vms", {action: "hardware", project: v.project, name: v.name, hw: vmHwRead(m)});
+      if (j.error) return refused(j.error);
+      said.push("its hardware changes on the node, there at its next start");
+    }
     m.hidden = true;
-    notify(`${v.name}: its hardware changes on the node; it takes effect at its next start`);
+    notify(said.length ? `${v.name}: ${said.join("; ")}` : `${v.name}: nothing changed`);
     await loadVms();
   });
 }

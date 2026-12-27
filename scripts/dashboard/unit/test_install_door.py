@@ -94,7 +94,7 @@ class Door(unittest.TestCase):
     def test_the_card_comes_before_any_door_that_makes_an_account(self):
         get = SERVER.index("        if osinstall.asked() and path not in (\"/favicon.ico\", \"/favicon.svg\"):")
         self.assertLess(SERVER.index('if path.startswith("/api/v1/agent/"):'), get, "the machine's own node still reaches its controller")
-        self.assertLess(get, SERVER.index("        if not users.all_users() and path not in (\"/favicon.ico\", \"/favicon.svg\"):"))
+        self.assertLess(get, SERVER.index("        if not users.all_users() and path not in (\"/favicon.ico\", \"/favicon.svg\", \"/login/move\", \"/login/restore\"):"))
         post = SERVER.index('if osinstall.asked() and self.path.split("?")[0].startswith(("/install", "/setup", "/login")):')
         self.assertLess(post, SERVER.index('        if self.path.split("?")[0] == "/setup":\n            return self._setup_post()'))
         # ...and off the medium the door does not exist: its routes are reached only through that check.

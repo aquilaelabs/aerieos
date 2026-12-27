@@ -1,6 +1,6 @@
 """Nothing reaches an ordinary install from the catalog until it is
-proven: a pin with no recorded proof is listed only where
-dev features are on, marked; every other install takes the entry at its
+proven: a pin with no recorded proof is not listed by an install, which
+takes the entry at its
 last proven pin, and an entry with none is not listed. An index that says
 nothing of proofs is read as it was."""
 import os

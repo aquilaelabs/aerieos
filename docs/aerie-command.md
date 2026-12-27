@@ -21,11 +21,11 @@ first meets what the ones before it left: its failure there is said as no
 verdict, and `--engine NAME` on a fresh keep is that engine's own. `--loaded`
 and `--at` need worlds of their own and are refused while a fixture is kept.
 
-`aerie dashboard trace [SECONDS]` prints what the dashboard was asked over
-that window, by endpoint and by who asked, from a ring the server keeps in
-memory: the command that shows a poll that should not be there or a page
-that asks twice. The design suite holds the matching invariant: an idle page
-issues only its two polls, and opening a page asks each endpoint once. The
+The server keeps a ring of what it was asked, by endpoint and by who asked,
+which an administrator's page reads (`/api/trace`): it shows a poll that
+should not be there or a page that asks twice. The design suite holds the
+matching invariant: an idle page issues only its two polls, and opening a
+page asks each endpoint once. The
 running build is put into every session's briefing, so no session argues from a
 build it assumed.
 

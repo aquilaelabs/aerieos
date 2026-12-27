@@ -320,18 +320,18 @@ class Seal(Tool):
     def test_the_app_is_held_to_its_signature_and_every_other_file_to_its_builder(self):
         tag, apk = "v0.9.1-dev.7", "aerieos-app-0.9.1-dev.7.apk"
         RELEASES[tag] = release("0.9.1-dev.7")
-        RELEASES[tag]["aerieos-companion-0.9.1-dev.7.exe"] = b"the companion"
-        RELEASES[tag]["aerieos-companion-0.9.1-dev.7.exe.sha256"] = (sha(b"the companion") + "  the companion\n").encode()
+        RELEASES[tag]["aerieos-usb-maker-0.9.1-dev.7.exe"] = b"the usb maker"
+        RELEASES[tag]["aerieos-usb-maker-0.9.1-dev.7.exe.sha256"] = (sha(b"the usb maker") + "  the usb maker\n").encode()
         code, said = self.run_tool("seal", tag, "--out", self.out, env=self.env)
         self.assertEqual(code, 0, said)
         self.assertIn(f"{apk}  ({apk}.sha256 matches and apksigner verifies it as signed by a certificate config/apk-signers names)", said)
         self.assertIn("verify --print-certs ", self.asked("apksigner"))
         # Each other file's attestation was asked of the workflow that
-        # builds it: the companion's of the workflow the release calls.
+        # builds it: the USB Maker's of the workflow the release calls.
         log = self.asked("gh")
         self.assertNotIn(apk, log)
         self.assertEqual(log.count("attestation verify"), 3, log)
-        exe = tool.identity(tag, "aerieos-companion-0.9.1-dev.7.exe")
+        exe = tool.identity(tag, "aerieos-usb-maker-0.9.1-dev.7.exe")
         at = "https://github.com/aquilaelabs/aerieos/.github/workflows/"
         self.assertIn("--cert-identity-regex " + exe, log)
         # ...at the commit the tag names, on a hosted runner: a tag's name
@@ -367,7 +367,7 @@ class Seal(Tool):
         # replace that too.
         code, said = self.run_tool("seal", tag, "--out", self.out, env=self.env | {"FAKE_GH_RC": "1"})
         self.assertEqual(code, 1)
-        self.assertIn("aerieos-companion-0.9.1-dev.7.exe has no build attestation by companion-app.yml at v0.9.1-dev.7, "
+        self.assertIn("aerieos-controller-0.9.1-dev.7.tar.gz has no build attestation by build-image.yml at v0.9.1-dev.7, "
                       f"from commit {COMMIT[:12]}, that verifies (gh said: it gave no reason)", said)
 
     def test_a_release_is_not_sealed_where_gh_or_apksigner_is_not_here_to_check_it(self):
@@ -584,7 +584,7 @@ class Sign(Tool):
         for other in (at + "build-image.yml@refs/tags/v0.9.10",
                       at + "build-image.yml@refs/heads/main",
                       at + "lint.yml@refs/tags/v0.9.1",
-                      # The companion's workflow attests the companion's files alone.
+                      # The USB Maker's workflow attests the USB Maker alone.
                       at + "companion-app.yml@refs/tags/v0.9.1",
                       "https://github.com/somebody/aerieos/.github/workflows/build-image.yml@refs/tags/v0.9.1"):
             self.assertNotRegex(other, iso)

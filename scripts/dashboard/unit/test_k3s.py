@@ -136,7 +136,7 @@ class K3s(unittest.TestCase):
         self.assertEqual(argv, ["docker", "exec", "k3s-lab", "cat", k3s.CA_PATH])
         self.assertTrue(kw.get("forget"), "the read of its authority leaves no job behind")
         self.assertEqual(k3s.record("n1")["cluster"], got["cluster"]["id"])
-        self.assertIn("already on the Clusters page", k3s.add_cluster("n1", "again")["error"])
+        self.assertIn("already on the Kubernetes page", k3s.add_cluster("n1", "again")["error"])
         self.assertEqual(k3s.service_row("n1"), {"cluster": got["cluster"]["id"]})
 
     def test_a_hosting_only_node_answers_its_authority_read_alone(self):

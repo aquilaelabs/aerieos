@@ -20,6 +20,10 @@ import devactions  # noqa: E402
 import paths  # noqa: E402
 import relocate  # noqa: E402
 from test_devapp_ship import Queue as ShipQueue, write_json  # noqa: E402
+import agentpkg  # noqa: E402
+
+# The programs a node carries data by are the agent's own (carry.py).
+CARRY = agentpkg.load("aerieos_agent_carry_relocate").module("carry")
 
 
 class Queue(ShipQueue):
@@ -331,7 +335,9 @@ class Relocate(unittest.TestCase):
         self.assertIn("unpacking", names)
         self.assertLess(names.index("stopping"), names.index("unpacking"))
         self.assertLess(names.index("unpacking"), names.index("starting"))
-        self.assertEqual(ju["spec"]["plan"][names.index("unpacking")]["argv"][5], relocate.ARCHIVE)
+        step = ju["spec"]["plan"][names.index("unpacking")]
+        self.assertEqual((step["carry"], step["args"][2], "argv" in step), ("unpack", relocate.ARCHIVE, False),
+                         "the agent's own program by name, which the controller's own machine runs too")
         self.assertEqual(relocate.view("alpha", "main")["line"], "unpacking its data into its volumes on nodec")
         self.assertIn("being copied or moved", relocate.unpack_start("alpha", "main")["error"])
         self.end(ju["id"])
@@ -340,6 +346,35 @@ class Relocate(unittest.TestCase):
         self.assertNotIn("relocating", rec)
         self.assertIsNone(relocate.view("alpha", "main"))
         self.assertIn("not waiting in an archive", relocate.unpack_start("alpha", "main")["error"])
+
+    def test_an_arrival_that_fails_clears_what_it_fetched_on_the_new_node(self):
+        r = relocate.start("alpha", "main", "move", "n3")
+        self.q.jobs[r["job"]]["state"] = "running"
+        relocate.data_put("n1", {"job": [r["job"]]}, io.BytesIO(b"x"), 1)
+        self.end(r["job"])
+        arrive = next(j for j in self.jobs_on("n3") if j["spec"].get("action") == "relocate-in")
+        self.end(arrive["id"], "failed")
+        clear = [j for j in self.jobs_on("n3") if j["spec"].get("action") == "relocate-clear"]
+        self.assertEqual(len(clear), 1, "the archive it fetched is removed there")
+        steps = clear[0]["spec"]["plan"]
+        self.assertEqual([s["argv"][0] for s in steps], ["docker"], "a docker step alone, which an own machine runs")
+        self.assertEqual(steps[0]["argv"][-2:], ["/c/data.tar", "/c/in"])
+        self.assertEqual(devapp._read_rec("alpha", "main").get("node"), "n1", "and the move went back")
+
+    def test_removing_a_written_containers_copy_leaves_the_original(self):
+        relocate._set("alpha", "main", source="file")
+        cdir = devapp.containers_dir("alpha")
+        cdir.mkdir(parents=True, exist_ok=True)
+        (cdir / "docker-compose.yml").write_text("services:\n  web:\n    image: nginx\n")
+        relocate.start("alpha", "main", "copy", "n3", "alpha-web")
+        self.assertIn("alpha-web", devapp._load()["alpha"])
+        devactions._remove_records("alpha", "alpha-web")
+        left = devapp._load().get("alpha", {})
+        self.assertIn("main", left, "the original is still on record")
+        self.assertNotIn("alpha-web", left, "the copy alone goes")
+        self.assertTrue((cdir / "docker-compose.yml").is_file(), "the file the original runs from stays")
+        self.assertFalse(devapp.env_path("alpha", "alpha-web").exists(), "the copy's env goes with it")
+        self.assertTrue(devapp.env_path("alpha", "main").exists(), "the original's env stays")
 
     def test_an_unpack_that_fails_keeps_the_archive_and_says_so(self):
         relocate._set("alpha", "main", archive=True)
@@ -351,6 +386,10 @@ class Relocate(unittest.TestCase):
         self.assertNotIn("relocating", rec)
         self.assertEqual([r["why"] for r in relocate.attention(lambda nid: nid)], [said])
         self.assertTrue(relocate.view("alpha", "main")["archive"], "the row still offers it")
+        # It ran, so it was stopped for the unpack: started again, as the
+        # confirm said it would be (it stayed stopped).
+        up = [j for j in self.jobs_on("n1") if j["spec"].get("action") == "up"]
+        self.assertEqual(len(up), 1, "up again where it is")
 
     def test_a_copy_that_fails_to_pack_leaves_only_the_original(self):
         r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
@@ -358,6 +397,17 @@ class Relocate(unittest.TestCase):
         self.assertNotIn("alpha-web", devapp._load().get("alpha", {}))
         self.assertIn("main", devapp._load().get("alpha", {}))
         self.assertFalse(devapp.env_path("alpha", "alpha-web").exists())
+        # ...and the original, stopped for the packing, is started again
+        # (it was left down at home).
+        started = [j for j in self.jobs_on("n1") if j["spec"].get("action") == "up"]
+        self.assertEqual(len(started), 1, "up again on its own node")
+        self.assertEqual(started[0]["spec"].get("instance"), "main")
+
+    def test_a_copy_of_one_that_was_down_is_not_started_when_its_packing_fails(self):
+        self.running = False
+        r = relocate.start("alpha", "main", "copy", "n3", "alpha-web")
+        self.end(r["job"], "failed")
+        self.assertEqual([j for j in self.jobs_on("n1") if j["spec"].get("action") == "up"], [], "it was down: left down")
 
     def test_a_remove_on_a_quiet_node_queues_the_down_and_keeps_the_row(self):
         # A node reads quiet for a minute every few, and a remove
@@ -492,7 +542,7 @@ class UnpackTrustsNoManifest(unittest.TestCase):
         src = d / "data.tar"
         with tarfile.open(src, "w") as t:
             t.add(d / "manifest.json", arcname="manifest.json")
-        r = subprocess.run([sys.executable, "-c", relocate.UNPACK_PY, "web", "old", str(src), "", "busybox"],
+        r = subprocess.run([sys.executable, "-c", CARRY.UNPACK, "web", "old", str(src), "", "busybox"],
                            capture_output=True, text=True,
                            env={**os.environ, "PATH": f"{d / 'bin'}:{os.environ['PATH']}"})
         return r, (calls.read_text() if calls.exists() else "")

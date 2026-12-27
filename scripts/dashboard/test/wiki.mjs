@@ -150,6 +150,26 @@ ok(await page.$eval(`${NB} .wkpick`, l => { const w = l.querySelector(':scope > 
 await page.setViewportSize({ width: 1280, height: 1000 });
 // Rename asks in a box under the article's tabs, not the browser's prompt:
 // the name to change in it, Enter to rename, Escape to leave.
+await section("a link's address and a page's name are not read for emphasis", async () => {
+  // The emphasis ran over the links' own markup: an address with __ or **
+  // in it got <strong> written into its href, a page named with them
+  // opened no page. The words of a link are still read for it.
+  const got = await page.evaluate(() => [
+    wikiMarkdown('[the module](https://docs.python.org/3/reference/__init__.html)'),
+    wikiMarkdown('[[my__dunder__page]]'),
+    wikiMarkdown('[[Read **this**|my__dunder__page]]'),
+    wikiMarkdown('[**bold**](https://a.example/~~c~~/_private_/x)'),
+    wikiMarkdown('[](https://a.example/__init__.py) and __strong__ and `code __x__`'),
+  ]);
+  ok(got[0].includes('href="https://docs.python.org/3/reference/__init__.html"') && />the module<\/a>/.test(got[0]),
+     `an address keeps its underscores (${got[0]})`);
+  ok(got[1].includes('data-page="my__dunder__page">my__dunder__page</a>'), `a page's name is the page's name (${got[1]})`);
+  ok(got[2].includes('data-page="my__dunder__page">Read <strong>this</strong></a>'), `...and a link's words are still read for emphasis (${got[2]})`);
+  ok(got[3].includes('href="https://a.example/~~c~~/_private_/x"') && got[3].includes('><strong>bold</strong></a>'), `the same for a web link (${got[3]})`);
+  ok(got[4].includes('>https://a.example/__init__.py</a>') && got[4].includes('<strong>strong</strong>') && got[4].includes('<code>code __x__</code>'),
+     `an address shown as the words is shown as written, beside emphasis and code that still are (${got[4]})`);
+});
+
 await section("Rename asks in a box under the article's tabs, not the browser's prompt", async () => {
   // Home links to the page about to be renamed: the rename moves the link.
   const h = await api(`/api/wiki?project=${P}&page=Home`);

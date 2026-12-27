@@ -422,7 +422,6 @@ XBPS_QUERY_BIN = os.environ.get("AERIE_XBPS_QUERY_BIN", "xbps-query")
 APT_CACHE_BIN = os.environ.get("AERIE_APT_CACHE_BIN", "apt-cache")
 XBPS_INSTALL_BIN = os.environ.get("AERIE_XBPS_INSTALL_BIN", "xbps-install")
 EMERGE_BIN = os.environ.get("AERIE_EMERGE_BIN", "emerge")
-BREW_BIN = os.environ.get("AERIE_BREW_BIN", "brew")
 # The session ports' firewall rule the provisioner wrote, which names the
 # controller's address: the agent keeps it true when that address moves.
 NFT_BIN = os.environ.get("AERIE_NFT_BIN", "nft")
@@ -447,8 +446,9 @@ RUNNER_TARBALL = os.environ.get("AERIE_RUNNER_TARBALL", "")
 ACT_RUNNER_BIN = os.environ.get("AERIE_ACT_RUNNER_BIN", "")
 
 
-# Tailscale, for Funnel (docs/nodes.md §7, phase 8): a seam so the tests can
-# stand in for it, like the rest of the tools the agent drives.
+# Tailscale, which a lockdown logs out where an earlier build set up its
+# SSH door: a seam so the tests can stand in for it, like the rest of the
+# tools the agent drives.
 TAILSCALE_BIN = os.environ.get("AERIE_TAILSCALE_BIN", "tailscale")
 
 
@@ -625,7 +625,7 @@ def daemon_json_with_ip(text, on):
     # Two keys: `ip` is the default bridge's, and every network compose makes
     # is a user-defined one, which takes its bind address from
     # default-network-opts instead (a hosting node, 11 Oct: with `ip` alone,
-    # aquilaeLabs's 8380 and 8381 answered from the internet).
+    # a site's two published ports answered from the internet).
     want = "127.0.0.1" if on else None
     before = json.dumps(d, sort_keys=True)
     opts = d.get("default-network-opts") if isinstance(d.get("default-network-opts"), dict) else {}
@@ -1373,7 +1373,7 @@ def _probe(argv, timeout=5):
     the status), so a binary that ABORTS on startup read as a tool that
     printed something odd, and _clean_version called that "present". The node
     then advertised a toolchain it cannot run, and the controller placed work
-    there that could only fail on arrival. Measured on bb-sandbox-redhat,
+    there that could only fail on arrival. Measured on a Rocky node,
     where the toolchain store's dotnet dies every census while the row said
     the node had .NET.
 

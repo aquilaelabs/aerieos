@@ -70,13 +70,6 @@ const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 1000 } });
 await page.goto(URL);
 await ready(page);
-// A host not yet vetted is offered only with Offer dev features on: this run
-// is what vets it, so the switch goes on for it in this scratch world.
-if (FORGE !== 'gitea'){
-  await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ set: { offer_unvetted: true } }) }); });
-  ok(true, `${FORGE} is offered for this run with Offer dev features on`);
-}
 const api = (path, body) => page.evaluate(async ([p, b]) => {
   const r = await fetch(p, b ? { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                  body: JSON.stringify(b) } : {});

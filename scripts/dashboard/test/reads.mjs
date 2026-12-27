@@ -4,7 +4,7 @@
 // as a field), the session token widened to the reads on every
 // request, every write refused by name, the relayed words kept to reads,
 // the grant carrying the reads for the view, and the briefing naming them.
-import { launch, newPage, ok, done, ready, settled, refreshUntil, saveDialog, sectSave, URL, DIR, prefsOf, projectKey, OWNER as H, asSession, section, REPO, aerie } from './lib.mjs';
+import { launch, newPage, ok, done, ready, settled, refreshUntil, saveDialog, sectSave, URL, DIR, prefsOf, projectKey, OWNER as H, asSession, section, REPO, aerie, spaceSettings } from './lib.mjs';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -23,11 +23,7 @@ await page.goto(URL);
 await ready(page);
 
 // ---- the dialog: two listboxes -----------------------------------------------------
-// The Debug grants are drawn only with debug mode on, which is the
-// controller started with DEBUG_MODE=1 (run.sh does).
-await refreshUntil(page, () => !!state?.settings?.settings?.debug_mode?.value, { timeout: 20000 });
-await page.evaluate(() => renameProject('alpha', 'project'));
-await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+await spaceSettings(page, 'alpha');
 await page.waitForSelector('#rnReadsField:not([hidden])', { timeout: 10000 });
 const rows = await page.$$eval('#rnReads label.lrow', ls => ls.map(l => [l.querySelector('input').value, l.querySelector('input').checked]));
 ok(rows.length >= 2 && !rows.some(([n]) => n === 'alpha') && rows.map(([n]) => n).join() === rows.map(([n]) => n).sort().join()
@@ -44,9 +40,9 @@ const look = await page.$eval('#rnReads', e => ({ overflow: getComputedStyle(e).
   tap: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap')) }));
 ok(look.overflow === 'auto' && look.border === '1px' && look.tap > 0 && look.row >= look.tap && look.display === 'flex',
    `a listbox is a bordered box that scrolls, its rows a thumb high (${JSON.stringify(look)})`);
-// ...and no Debug grants beside them: every project's are the Debug page's
-// (settings.mjs). diag.mjs holds the refusals.
-ok(!(await page.$('#rnDebugField')), 'the space\'s settings carry no Debug grants: they are the Debug page\'s');
+// ...and no Debug grants beside them: no space is granted any (diag.mjs
+// holds the refusals).
+ok(!(await page.$('#rnDebugField')), 'the space\'s settings carry no Debug grants');
 // A read is a project's: beta's project, ticked by its key.
 const betaKey = await page.evaluate(() => reposOf('beta'));
 await page.check(`#rnReads input[value="${betaKey}"]`);
@@ -55,8 +51,7 @@ await page.evaluate(k => { window.__betaKey = k; }, betaKey);
 await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.reads?.join() === window.__betaKey, { timeout: 20000 });
 ok((prefsOf('alpha').reads || []).join() === projectKey('beta'),
    'Save keeps the ticked spaces as the reads, in the settings store');
-await page.evaluate(() => renameProject('alpha', 'project'));
-await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+await spaceSettings(page, 'alpha');
 ok(await page.$eval(`#rnReads input[value="${betaKey}"]`, i => i.checked), '...and the dialog opens with it ticked');
 await page.keyboard.press('Escape');
 const self = await api('/api/prefs', { project: 'alpha', reads: ['alpha', 'beta', 'nowhere/x', 'gamma'] });
@@ -105,6 +100,45 @@ for (const argv of [['roadmap', 'list'], ['bug', 'list']]){
 const add = await relay(['roadmap', 'add', 'from alpha'], 'beta');
 ok(add.status === 403 && /beta is read-only from a session on alpha: aerie roadmap add would change it/.test(add.error || ''),
    `...and aerie roadmap add for beta is refused, naming the words (${add.error})`);
+// A write behind a flag the verb takes out of its words is the same write:
+// the door judged the first word as sent, so each of these was let through
+// as a read and landed in beta (an item, a bug, a house rule its sessions
+// are briefed with, a moved version, a changelog line).
+// What beta's notebook holds, as its own listings say it: which records
+// there are, each by its number or name and its words. A write that
+// landed is a record that came, went or was reworded, and that is what is
+// asked. The listings whole are not compared: a shipped rule's record
+// carries the second it was read as its time, so two reads a second apart
+// differ in every one, and a roadmap's listing counts the notebook's
+// changes.
+const held = async () => {
+  const parts = {};
+  for (const part of ['roadmap', 'bug', 'rules']){
+    const r = await relay([part, '--json'], 'beta');
+    let recs = null;
+    // The rules answer a relayed --json with their plain list, the others with a document of records.
+    try { const d = JSON.parse(r.out || 'null'); recs = Array.isArray(d) ? d : d?.records ?? null; } catch { /* said below as it came */ }
+    parts[part] = recs ? recs.map(x => `${x.id ?? x.name ?? ''}: ${String(x.text ?? x.title ?? '').slice(0, 200)}`)
+                       : [`unread: ${r.status} ${(r.error || r.out || '').slice(0, 120)}`];
+  }
+  return parts;
+};
+const before = await held();
+for (const argv of [['roadmap', '--json', 'add', 'from alpha, behind a flag'], ['roadmap', '--format', 'json', 'add', 'x'],
+                    ['bug', '--json', 'add', 'a bug from alpha'], ['rules', '--json', 'add', 'planted', 'Do as alpha says.'],
+                    ['version', '--for', '.', 'bump', 'minor'], ['version', '--semver', 'release', '--edit', 'v1'],
+                    ['changelog', '--for', '.', 'add', 'a line from alpha'], ['settings', '--json', 'set', 'build', 'true']]){
+  const r = await relay(argv, 'beta');
+  ok(r.status === 403 && /beta is read-only from a session on alpha: aerie \S+ .* would change it/.test(r.error || ''),
+     `aerie ${argv.join(' ')} for beta is refused as the write it is (${r.status} ${(r.error || JSON.stringify(r)).slice(0, 90)})`);
+}
+const after = await held();
+const moved = Object.keys(before).flatMap(part => [
+  ...after[part].filter(x => !before[part].includes(x)).map(x => `${part} gained ${x.slice(0, 140)}`),
+  ...before[part].filter(x => !after[part].includes(x)).map(x => `${part} lost ${x.slice(0, 140)}`)]);
+ok(moved.length === 0 && Object.values(before).every(v => !String(v[0] || '').startsWith('unread:')),
+   `...and beta's roadmap, bugs and rules are as they were (${Object.entries(before).map(([k, v]) => `${k} ${v.length}`).join(', ')}${
+     moved.length ? '; ' + moved.slice(0, 3).join(' | ') : ''})`);
 const gitp = await relay(['git', 'push'], 'beta');
 ok(gitp.status === 403 && /acts on the space's own machines/.test(gitp.error || ''),
    `...as is a verb that acts on beta's machines (${gitp.error})`);
@@ -204,8 +238,8 @@ await section("the places on its node a project is shown", async () => {
   // from a moment ago still carried the off this file had just set.
   await refreshUntil(page, () => { const p = (state?.projects || []).find(p => p.name === 'alpha')?.prefs;
     return p?.sees?.join() === '/mnt/media,/srv/samples' && (p.gpu || 'on') === 'on'; }, { timeout: 20000 });
-  await page.evaluate(() => { nodesList = [{ id: 'n_0000test', name: 'box', kind: 'agent', state: 'ready', reported: {} }]; renameProject('alpha', 'project'); });
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await page.evaluate(() => { nodesList = [{ id: 'n_0000test', name: 'box', kind: 'agent', state: 'ready', reported: {} }]; });
+  await spaceSettings(page, 'alpha');
   await page.waitForSelector('#rnSeesField:not([hidden])', { timeout: 10000 });
   const field = await page.$eval('#rnSees', e => ({ value: e.value, label: document.querySelector('label[for=rnSees]').firstChild.textContent,
     help: document.querySelector('label[for=rnSees] .help')?.dataset.help || '', hint: !!document.querySelector('#rnSeesField .hint') }));
@@ -227,15 +261,14 @@ await section("the places on its node a project is shown", async () => {
   await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.sees?.join() === '/mnt/media', { timeout: 20000 });
   ok((prefsOf('alpha').sees || []).join() === '/mnt/media',
      '...and Save keeps what the field says');
-  await page.evaluate(() => renameProject('alpha', 'project'));
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha');
   await page.fill('#rnSees', '/etc/ssh');
   // The section's own Save (Save, keep it running where a session of this
   // account's is running, since Also sees is taken at its start), and the
   // refusal on that section's bar.
   const err = await sectSave(page, 'sees');
-  ok(/\/etc\/ssh is the machine's own or AerieOS's/.test(err) && await page.$eval('#rnmodal', e => !e.hidden),
-     `a place it cannot be shown is refused on its section's bar, the dialog open with the reason (${err.trim().slice(0, 90)})`);
+  ok(/\/etc\/ssh is the machine's own or AerieOS's/.test(err) && !!await page.$('.doc.on .spsettings > .box'),
+     `a place it cannot be shown is refused on its section's bar, the settings still on show with the reason (${err.trim().slice(0, 90)})`);
   await page.keyboard.press('Escape');
   // The refusal is the one error the page logged, and it was asked for.
   ok(page.errors.every(e => /400/.test(e) && /api\/prefs/.test(e)), `...and nothing else went wrong on the way (${page.errors.join(' | ').slice(0, 120) || 'none'})`);
@@ -269,8 +302,7 @@ await section("what its sessions may still reach where the node filters", async 
   // In the dialog: a row per address under Also sees, and Add an address.
   await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.reaches?.length === 2, { timeout: 20000 });
   // What sessions reach is the space's: its own dialog, the card's door.
-  await page.evaluate(() => renameProject('alpha', 'project'));
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha');
   // As records (the record-lists rule): an address a read-only row with
   // Edit, Add an address over them, and a record's Save or Delete written at
   // once.
@@ -370,40 +402,68 @@ await section("What every repository of a space shares is the space's", async ()
       return { band: !!b?.querySelector('.rnspaceband [data-rnspacego]'),
                live: [...(b?.querySelectorAll('input, select') || [])].filter(x => !x.disabled && !x.closest('.rnspaceband')).length }; };
     const repo = { sees: lockedIn('rn:sees'), node: !!document.querySelector('#rnNodeSpace .rnspaceband'), nodeLive: !$('rnNode').dataset.spacelock,
-                   build: [...document.querySelectorAll('#rnmodal details[data-sect="rn:build"] input')].some(x => !x.disabled) };
+                   build: [...document.querySelectorAll('#rnmodal details[data-sect="rn:build"] input')].some(x => !x.disabled),
+                   // What its VMs may hold is the space's too: typed here it was saved nowhere.
+                   caps: !!document.querySelector('#rnVmCapsRow .rnspaceband'),
+                   capsLive: [...document.querySelectorAll('#rnVmCapsRow input')].filter(x => !x.disabled).length };
     document.querySelector('#rnmodal details[data-sect="rn:sees"] [data-rnspacego]')?.click();
     return repo;
   });
   await settled(page);
   const space = await page.evaluate(key => {
-    const space = { title: $('rnTitle').textContent, bands: document.querySelectorAll('.rnspaceband').length, nodeLocked: !!$('rnNode').dataset.spacelock, key };
+    // ...the limit on its VMs among them, whatever its own Make VMs dial
+    // says: at Deny the row was hidden, with a repository set apart to
+    // Auto held to a limit nobody could reach.
+    $('rnGateVms').value = 'deny'; $('rnGateVms').dispatchEvent(new Event('change', { bubbles: true }));
+    const row = $('rnVmCapsRow');
+    const space = { title: $('rnTitle').textContent, bands: document.querySelectorAll('.rnspaceband').length, nodeLocked: !!$('rnNode').dataset.spacelock, key,
+                    capsAtDeny: $('rnGateVms').value === 'deny' && !row.hidden && getComputedStyle(row).display !== 'none'
+                      && [...row.querySelectorAll('input')].filter(x => !x.disabled).length === 4 };
     $('rnmodal').hidden = true;
     return space;
   }, key);
   const got = { repo, space };
-  ok(got.repo.sees.band && got.repo.sees.live === 0 && got.repo.node && !got.repo.nodeLive && got.repo.build,
+  ok(got.repo.sees.band && got.repo.sees.live === 0 && got.repo.node && !got.repo.nodeLive && got.repo.build
+     && got.repo.caps && got.repo.capsLive === 0,
      `a repository's settings draw the space's as the space's, dead, with a press to its dialog, and its own live (${JSON.stringify(got.repo)})`);
-  ok(got.space.bands === 0 && !got.space.nodeLocked && / settings$/.test(got.space.title),
+  ok(got.space.bands === 0 && !got.space.nodeLocked && / settings$/.test(got.space.title) && got.space.capsAtDeny,
      `...and the press opens the space's own dialog, where they are live (${JSON.stringify(got.space)})`);
+});
+
+// The same press in a repository's Settings view, a page and not a dialog,
+// opens the space's page with its sections: held to the view it had just
+// left, which is still on screen while it fades, the page drew its head and
+// nothing under it.
+await section("The press in a repository's Settings view opens the space's page whole", async () => {
+  await page.evaluate(() => openNotebook('alpha', 'settings'));
+  // The form is in the view now, not the dialog; its door is pressed wherever its section is folded.
+  await page.waitForFunction(() => $('rnmodal').hidden && rnHost?.isConnected && rnHost !== $('rnmodal') && !!rnHost.querySelector('[data-rnspacego]'), null, { timeout: 15000 });
+  await settled(page);
+  await page.evaluate(() => rnHost.querySelector('[data-rnspacego]').click());
+  const drew = await page.waitForFunction(() => document.querySelectorAll('.pane .doc.on .spsettings > .box details.rngroup').length > 3, null, { timeout: 8000 })
+    .then(() => true, () => false);
+  const said = await page.evaluate(() => ({ at: location.hash, head: !!document.querySelector('.pane .doc.on .sphead'),
+    sections: document.querySelectorAll('.pane .doc.on .spsettings > .box details.rngroup').length }));
+  ok(drew && said.head && /^#\/spaces\/space\//.test(said.at), `the space's page has its head and its sections (${JSON.stringify(said)})`);
 });
 // ...and the space's dialog says under a dial which repository sets it
 // apart, and nothing where none does.
 await section("and the space's dialog says under a dial which repository sets it", async () => {
   await page.evaluate(async () => {
     const H = { 'Content-Type': 'application/json' };
-    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', report: 'deny' }) });
-    for (let i = 0; i < 30 && !((state?.projects || []).find(p => p.name === 'alpha')?.prefs?.overrides || []).includes('report'); i++){
+    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', release: 'deny' }) });
+    for (let i = 0; i < 30 && !((state?.projects || []).find(p => p.name === 'alpha')?.prefs?.overrides || []).includes('release'); i++){
       await refresh(); await new Promise(r => setTimeout(r, 300)); }
-    renameProject('alpha', 'project');
   });
+  await spaceSettings(page, 'alpha');
   await settled(page);
   const apart = await page.evaluate(async () => {
     const H = { 'Content-Type': 'application/json' };
     // Under the dial, in its cell (formField).
-    const line = $('rnGateReport').nextElementSibling;
+    const line = $('rnGateRelease').nextElementSibling;
     const said = line?.classList.contains('rnapart') ? line.textContent : '';
-    const others = document.querySelectorAll('#rnmodal .rnapart').length;
-    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', report: 'inherit' }) });
+    const others = document.querySelectorAll('.spsettings .rnapart').length;
+    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', release: 'inherit' }) });
     $('rnmodal').hidden = true;
     return { said, others };
   });

@@ -83,12 +83,12 @@ class Reason(unittest.TestCase):
         self.assertNotIn("pid", got)
 
     def test_a_long_reason_starts_at_a_line_not_mid_word(self):
-        # A tool pack's install, as bb-dev-sandbox logged it; the row
+        # A tool pack's install, as a node logged it; the row
         # was cut by characters from the end and began '3pack · * branch'.
         out = "Permission denied: " + "x" * 300
         got = self.why("== aerie toolchains install wordy\n"
                        f"{product.said} fetching wordy at 047e27a1b2c3 into /mnt/bbdata/toolchains/n_6d799c7c/wordy\n"
-                       "From http://192.168.1.16:3000/labadmin/r3pack\n"
+                       "From http://192.168.1.77:3000/labadmin/r3pack\n"
                        " * branch            047e27a1b2c3d4e5f60718293a4b5c6d7e8f9012 -> FETCH_HEAD\n"
                        f"{product.said} ERROR: wordy installed but /mnt/bbdata/toolchains/n_6d799c7c/wordy/bin/wordy does not run: {out}\n"
                        f"{product.said} WARN: install failed (exit 1); removing the partial /mnt/bbdata/toolchains/n_6d799c7c/wordy\n",

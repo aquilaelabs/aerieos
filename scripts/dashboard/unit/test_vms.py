@@ -250,9 +250,9 @@ class Controller(unittest.TestCase):
         vms.node_retire = lambda by, nid: retired.append(nid)
         vms.node_mark = lambda nid, host: marked.append((nid, host))
         try:
-            r = self.new(node_agent=True, ctl="http://192.168.1.16:7680")
+            r = self.new(node_agent=True, ctl="http://192.168.1.77:7680")
             self.assertTrue(r.get("ok"), r)
-            self.assertEqual((made[0]["system"], made[0]["controller"], made[0]["sessions"]), ("debian", "http://192.168.1.16:7680", True))
+            self.assertEqual((made[0]["system"], made[0]["controller"], made[0]["sessions"]), ("debian", "http://192.168.1.77:7680", True))
             self.assertTrue(self.f.jobs[-1][2]["enroll"].startswith("#!/usr/bin/env bash\n# AerieOS: enroll"))
             self.assertEqual(marked, [("n_vm", "n1")])
             # Its own account is not the sessions', which cloud-init would give sudo.
@@ -334,6 +334,17 @@ class Controller(unittest.TestCase):
         self.assertTrue(r.get("ok"), r)
         vms.vm_done({"node": "n1", "spec": {"action": "disk-add", "domain": "bbvm-web-db", "gb": 50}}, "succeeded")
         self.assertEqual([v for v in vms.view() if v["name"] == "db"][0]["disks"], [50])
+
+    def test_a_vm_takes_seven_further_disks(self):
+        # Room for a NAS made in a VM: a pool of several disks and one for
+        # its backups; it was three, and a fourth could not be added.
+        self.new()
+        vms.vm_done({"node": "n1", "spec": {"action": "create", "domain": "bbvm-web-db"}}, "succeeded")
+        for _ in range(7):
+            self.assertTrue(vms.act("user:test", "web", "db", "disk-add", {"gb": 8}).get("ok"))
+            vms.vm_done({"node": "n1", "spec": {"action": "disk-add", "domain": "bbvm-web-db", "gb": 8}}, "succeeded")
+        self.assertEqual(len([v for v in vms.view() if v["name"] == "db"][0]["disks"]), 7)
+        self.assertIn("8 disks already", vms.act("user:test", "web", "db", "disk-add", {"gb": 8})["error"])
 
     def test_who_is_on_a_vm_is_on_its_row_while_it_lasts(self):
         self.new()
@@ -887,9 +898,9 @@ class Agent(unittest.TestCase):
                 self.assertTrue(self.av.DOMAIN_RE.fullmatch(spec["domain"]) and self.av.NETWORK_RE.fullmatch(spec["network"]), spec)
 
     def test_a_vm_reaches_the_internet_the_controller_and_its_own(self):
-        t = self.av.vmnet_table([("192.168.1.16", 7680)])
+        t = self.av.vmnet_table([("192.168.1.77", 7680)])
         self.assertIn('iifname "bbvm-n*" oifname "bbvm-n*" drop', t)
-        self.assertIn("elements = { 192.168.1.16 . 7680 }", t)
+        self.assertIn("elements = { 192.168.1.77 . 7680 }", t)
         self.assertIn("192.168.0.0/16", t)
         self.assertLess(t.index("@ctl accept"), t.index("192.168.0.0/16"), "the controller before the LAN's drop")
         self.assertIn('udp dport { 53, 67 } accept', t)
@@ -903,6 +914,25 @@ class Agent(unittest.TestCase):
         self.assertIn("vms { 10.231.0.5 . 10.232.0.0/24 }", sn.sessnet_fill([], [], [], vms=sn.sessnet_vms(sessions, own)))
         t = sn.sessnet_table()
         self.assertLess(t.index("@vms goto pass"), t.index("@local reject"))
+
+    def test_the_node_keeps_the_switch_that_lets_its_vms_onto_the_lan(self):
+        sn = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".sessnet"]
+        # What the controller sends is kept field by field: the LAN switch among them, which
+        # was dropped, so the VMs' table was never written with the LAN open whatever the page said.
+        said = {"on": True, "own": {"web": {"vmnets": ["10.232.0.0/24"]}}, "ctr_on": True, "ctr": {"web": {}}, "vm_lan": True}
+        kept = sn.session_net_kept(said)
+        self.assertEqual(kept, said)
+        self.assertIs(sn.session_net_kept({"on": True})["vm_lan"], False)
+        self.assertIs(sn.session_net_kept({"vm_lan": "yes"})["vm_lan"], False, "only the controller's true opens it")
+        self.assertIsNone(sn.session_net_kept(None))
+        # ...and every field a step reads off the node's state is one of the kept ones.
+        import inspect
+        import re
+        read = set(re.findall(r'state\.get\("session_net"\) or \{\}\)\.get\("([a-z_]+)"\)', inspect.getsource(sn)))
+        self.assertTrue(read and read <= set(kept), read - set(kept))
+        # With it kept, the table leaves the LAN open; without, the private ranges are dropped.
+        self.assertNotIn("192.168.0.0/16", self.av.vmnet_table([], lan=kept["vm_lan"]))
+        self.assertIn("192.168.0.0/16", self.av.vmnet_table([], lan=False))
 
     def test_the_screen_relay_takes_the_controller_s_signature_alone(self):
         sc = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".screen"]
@@ -1487,6 +1517,24 @@ class Record(unittest.TestCase):
             vms._file().write_text(bad)
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(vms._load(), {"vms": {}, "nets": {}}, bad)
+
+
+class SessionsReachTheirSpacesVms(unittest.TestCase):
+    """A session reaches the VMs of every repository of its space on a node,
+    and no other space's (vms.with_nets, what the agent's session rules are filled from)."""
+
+    def test_a_sibling_repository_s_vms_are_the_space_s(self):
+        was = vms.nets_on
+        self.addCleanup(setattr, vms, "nets_on", was)
+        vms.nets_on = lambda nid: {"bed": "10.232.0.0/24", "other": "10.233.0.0/24"} if nid == "n1" else {}
+        space = {"app": ["app", "bed"], "bed": ["app", "bed"], "other": ["other"]}
+        got = vms.with_nets("n1", {"app": {"compose": {"app-dev"}}}, lambda p: space.get(p))
+        self.assertEqual(got["app"], {"compose": {"app-dev"}, "vmnets": ["10.232.0.0/24"]}, "a session started in app reaches bed's VMs")
+        self.assertEqual(got["bed"]["vmnets"], ["10.232.0.0/24"])
+        self.assertEqual(got["other"]["vmnets"], ["10.233.0.0/24"], "another space's stays its own")
+        # With nobody to say which repositories a space has, a project's VMs are its own alone, as before.
+        self.assertEqual(vms.with_nets("n1", {}), {"bed": {"vmnets": ["10.232.0.0/24"]}, "other": {"vmnets": ["10.233.0.0/24"]}})
+        self.assertEqual(vms.with_nets("n2", {"app": {}}), {"app": {}})
 
 if __name__ == "__main__":
     unittest.main()

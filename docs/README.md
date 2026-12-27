@@ -1,10 +1,8 @@
 # AerieOS documentation
 
-AerieOS is your own server, with coding agents that keep working after you
-close the tab: open a space from any browser and Claude Code, Codex CLI,
-Copilot CLI, Grok Build or any model through OpenCode starts on a machine you
-own, already briefed; underneath is a real home server, your disks, shares,
-apps and VMs in the same dashboard. The **controller** serves this dashboard and keeps every space's plan, bugs
+AerieOS is your own server: your disks, shares, apps and VMs in one
+dashboard, and coding agents that keep working after you close the tab once
+you add one from the Library. The **controller** serves this dashboard and keeps every space's plan, bugs
 and rules; the machines it enrolls, the **nodes**, do the work: the agents'
 sessions, builds, tests, CI, Android emulators, containers and VMs. On a
 machine of its own it runs the storage too. These
@@ -36,21 +34,20 @@ dashboard's rail.
 
 - [projects.md](projects.md): the Spaces page: making, cloning and linking a space, its menu and settings, archiving and deleting it
 - [git-hosts.md](git-hosts.md): what an agent can do on your git host (GitHub, GitLab, Gitea): each ability, the token permission it needs, and the space's Allow or Deny over it
-- [notebook.md](notebook.md): a space's page: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki and Design, and where its other views (Sessions, Permissions, VMs, Kubernetes, Discord, Signing) are explained
-- [sessions.md](sessions.md): sessions of each agent, Claude, ChatGPT and Copilot: starting one, the Sessions page, what a session sees, what it is told and the rules it is held to
+- [notebook.md](notebook.md): a space's page: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki and Design, and where its other views (Sessions, Permissions, VMs, Kubernetes, Signing) are explained
+- [sessions.md](sessions.md): a coding agent's sessions: starting one, the Sessions page, what a session sees, what it is told and the rules it is held to
 
 ## Build, test and ship
 
 - [building.md](building.md): builds and tests on a node, CI runners and their logs, the scanner's findings, signing and releases
 - [scanners.md](scanners.md): setting up the static analysis stack (Semgrep, Trivy, mobsfscan) and the script that runs it
 - [versions.md](versions.md): a space's version, release lines (two releases built at once), and moving fixes forward and back between them
-- [toolchains.md](toolchains.md): the Build pages: Toolchains, the NVIDIA card, Android versions and the Emulator, and a Phone lent to a space
-- [agents.md](agents.md): the coding agents a session runs (Claude Code, Codex CLI, Copilot CLI, Grok Build, OpenCode): installing each on a node from the Library and signing in to it there
+- [toolchains.md](toolchains.md): the Build pages: Toolchains, the NVIDIA card, Android versions and the Emulator, and a phone connected to a node
+- [agents.md](agents.md): the coding agents a session runs, each a catalog entry: installing one on a node from the Library and signing in to it there
 - [tool-packs.md](tool-packs.md): writing a pack and adding it to your own install from a git repository: every field of a manifest, the words these pages use, what an install's downloads are held to, and how an entry is proven
 - [submitting.md](submitting.md): submitting a toolchain, a tool pack, a coding agent or a Docker app to the vetted catalog: a complete example of each, trying it, the form, the review and its proof, and releasing later versions
 - [containers.md](containers.md): the Containers page and nginx: dev instances, how one is reached, their networks and image updates
 - [vms.md](vms.md): the VMs page and `aerie vm`: VM host on a node, the OS catalog, Make VMs, the network, snapshots, a VM made a node
-- [discord.md](discord.md): a space's Discord server built out from the layout in its repository: connecting its bot, Pull, Plan and Apply, `aerie discord` and Manage Discord
 - [kubernetes.md](kubernetes.md): a space's Kubernetes environments, what a deploy is, Draft from the compose, the Kubernetes view, `aerie k8s` and Deploy to Kubernetes, when it deploys by itself
 - [nas.md](nas.md): the installed edition as a NAS, its design: Python the management plane and never the data path, the two storage profiles, and what AerieOS does not build
 - [image.md](image.md): AerieOS, the appliance image the installed editions are made from: Debian pinned to a snapshot, two root slots, what persists, how it boots and how it is built
@@ -79,4 +76,3 @@ dashboard's rail.
 - [decisions.md](decisions.md): the design decisions, with their dates and reasons
 - [nodes.md](nodes.md): the design record for the controller and its nodes, from one machine at home to many
 - [users.md](users.md): the design record for accounts, roles and what each one may reach
-- [journeys.md](journeys.md): what a person does with AerieOS, walked for real rather than reasoned about

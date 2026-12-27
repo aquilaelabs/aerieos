@@ -129,6 +129,31 @@ class Said(unittest.TestCase):
             again = self.rows(box(refused=BEFORE))
         self.assertEqual(len(bellseen.filter_rows("u1", again)[0]), 1, "another bundle refused is said again")
 
+    def test_a_node_with_no_bundle_from_before_is_said_to_run_nothing(self):
+        nodes.configure(state=tempfile.mkdtemp())
+        bare = box()
+        bare["reported"]["bundle_refused"]["bare"] = True
+        said = nodes.bundle_bare(bare)
+        self.assertIn("box refused this controller's bundle", said)
+        self.assertIn("has none from before", said)
+        self.assertIn("unsigned on", said)
+        self.assertEqual(nodes.bundle_bare(box()), "", "one that goes on with the bundle it had still installs")
+        self.assertEqual(nodes.bundle_bare(box(refused=None)), "")
+        with mock.patch.object(nodes, "bundle_digest", lambda: BEFORE):
+            self.assertEqual(nodes.bundle_bare(bare), "", "the bundle moved: the refusal was of another")
+        with mock.patch.object(nodes, "turns_of", lambda n: []), mock.patch.object(nodes, "spark_of", lambda nid: []):
+            got = nodes.tab_view([bare, box("n_2", "tower")], False)["nodes"]
+        self.assertEqual(got[0]["bundle_bare"], said)
+        self.assertNotIn("bundle_bare", got[1])
+
+    def test_the_census_keeps_bare_only_as_true(self):
+        out = {}
+        nodes._c_bundle_refused({"bundle_refused": {"digest": NOW, "why": WHY, "bare": True}}, out)
+        self.assertIs(out["bundle_refused"]["bare"], True)
+        out = {}
+        nodes._c_bundle_refused({"bundle_refused": {"digest": NOW, "why": WHY, "bare": "yes"}}, out)
+        self.assertNotIn("bare", out["bundle_refused"])
+
     def test_the_nodes_page_row_carries_what_was_wrong(self):
         nodes.configure(state=tempfile.mkdtemp())
         rows = [box(), box("n_2", "tower", refused=BEFORE), box("n_3", "quiet", refused=None)]

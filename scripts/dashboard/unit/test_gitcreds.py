@@ -50,6 +50,28 @@ class Sealed(unittest.TestCase):
         self.assertEqual(self.ask("github.com"), "", "another key opens nothing")
         self.assertEqual(gitcreds.read_line("web"), "")
 
+    def test_a_write_cut_short_leaves_the_token_that_was_there(self):
+        # Opened in place and cut to nothing before the write, a restart
+        # between the two left an empty file and the space without git.
+        from unittest import mock
+        signing.load_master(str(self.tmp / "none"))
+        gitcreds.write_line("web", "http://oauth2:first@gitea.lan:3000")
+        with mock.patch("os.replace", side_effect=OSError("the machine went down here")):
+            with self.assertRaises(OSError):
+                gitcreds.write_line("web", "http://oauth2:second@gitea.lan:3000")
+        self.assertEqual(gitcreds.read_line("web"), "http://oauth2:first@gitea.lan:3000")
+        folder = gitcreds.path("web").parent
+        self.assertEqual(sorted(f.name for f in folder.iterdir()), ["web"], "and nothing is left beside it")
+        gitcreds.write_line("web", "http://oauth2:second@gitea.lan:3000")
+        self.assertEqual(gitcreds.read_line("web"), "http://oauth2:second@gitea.lan:3000")
+        self.assertEqual(gitcreds.path("web").stat().st_mode & 0o777, 0o600)
+
+    def test_what_a_cut_write_left_beside_a_file_is_no_space(self):
+        signing.load_master(str(self.tmp / "none"))
+        gitcreds._write_givers("web", [("u_0000000a", "f1")], keep_own=False)
+        (gitcreds.path("web").parent / ".web.x1y2z3.tmp").write_text(f"{gitcreds.LINKED}u_0000000a:f1\n")
+        self.assertEqual(gitcreds.linked_projects("u_0000000a"), ["web"])
+
     def test_open_before_a_key_and_sealed_at_start(self):
         signing.load_master(str(self.tmp / "none"))
         gitcreds.write_line("web", "http://oauth2:tok@gitea.lan:3000")
@@ -110,6 +132,19 @@ class Sealed(unittest.TestCase):
         self.assertFalse(gitcreds.names_helper(old, "shop"))
         self.assertFalse(gitcreds.names_helper(f"!/opt/{OLD}/scripts/dashboard/other-helper {gitcreds.path('web')}", "web"))
         self.assertFalse(gitcreds.names_helper("!'unbalanced", "web"))
+
+    def test_a_givers_handout_for_the_project_is_its_helper_too(self):
+        # What a link by a person's token left in a repository: read as no
+        # credential, its Authentication said Off and its pushes were refused.
+        run = str(gitcreds.unlocks.RUN_DIR).rstrip("/")
+        mine = f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {run}/u_0123abcd/web"
+        self.assertTrue(gitcreds.names_helper(mine, "web"))
+        self.assertFalse(gitcreds.names_helper(mine, "shop"), "another project's handout")
+        if gitcreds.unlocks.STATE:
+            kept = f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {gitcreds.unlocks.STATE}/handouts/u_0123abcd/web"
+            self.assertTrue(gitcreds.names_helper(kept, "web"), "where a handout is kept when /run is not there")
+        self.assertFalse(gitcreds.names_helper(f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} /elsewhere/u_0123abcd/web", "web"))
+        self.assertFalse(gitcreds.names_helper(f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {run}/a/b/web", "web"))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ it. **CI runner** is in [building.md](building.md#ci-runners), and the
 companions to install on your own machines are Library cards
 ([reference.md](reference.md#the-apps-a-person-installs)). This doc covers the
 store, the Library and the Installed page, the NVIDIA card, Android
-versions and the emulator, and a phone lent to a space.
+versions and the emulator, and a phone connected to a node.
 
 ## The toolchain store lives outside the image
 
@@ -457,11 +457,11 @@ release ships still move with a release, and an install takes a coding
 agent's later pack from the catalog by Software update, as it takes any
 pack's.
 
-The five coding agents AerieOS carries are packs the tool reads too, each
-under its pack's name (`tools/pins.py check codex`): their downloads are
-declared in each manifest as any pack's are
-(`packs/agents/NAME/bbtool.json`), and a move writes the new version and
-digest there
+The catalog's coding agents are packs the tool reads too, each under its
+pack's name, in the catalog's own run (`tools/pins.py --catalog DIR check
+codex`): their downloads are declared in each manifest as any pack's are
+(the catalog's `packs/agents/NAME/bbtool.json`), and a move writes the new
+version and digest there
 ([agents.md](agents.md#how-an-agent-is-installed)).
 
 ```bash
@@ -597,8 +597,7 @@ and a sub-tab says *not here* when the node lacks what it
 needs). It browses as a store. With nothing typed it is shelves: **On
 this node** first (what is installed, anything with an update out ahead of
 the rest), then a shelf per kind with up to eight cards and **All N** for
-the rest: the coding agents a session runs (Claude Code, Codex CLI,
-Copilot CLI, Grok Build, OpenCode), the toolchains a space builds with,
+the rest: the coding agents the catalog serves, the toolchains a space builds with,
 the tool packs, the agent skills a space's sessions are given (AerieOS's
 own, and any [skills pack](tool-packs.md#agent-skills)), the services a
 node runs for the others (nginx, the
@@ -824,7 +823,7 @@ Library's card installed (it installs none itself, and the section's
 line opens the Library until the driver is there), which writes
 what it found to the display marker in `/run` and restarts a dead server
 three times before saying so. The driver takes the card only after a reboot,
-which the section says and Reboot under Advanced does; bb-session binds the
+which the section says and Reboot under Restart and shut down does; bb-session binds the
 server's socket into each session's own `/tmp`, so `aerie emu start` inside a
 session finds `:0`. `aerie emu start` **tests** for
 the hardware path rather than trusting it: EGL has to answer on an X server
@@ -857,7 +856,7 @@ free renders that phone in software.
   `.claude/settings.json` can name plugins everybody on it is offered. Each
   person's, and the MCP servers they added to each coding agent, are listed
   on that agent's row of the **Installed** page with the node picked, and every account's in
-  `aerie diag plugins`, since a plugin adds its own hooks and instructions beside
+  the downloaded diagnostics (`aerie diag read FILE plugins`), since a plugin adds its own hooks and instructions beside
   AerieOS's and a session that behaves oddly may be carrying one. The
   language-server plugins run a server a session cannot `npm install -g`
   into the store, so the Library carries them: **language-servers** (pyright
@@ -933,21 +932,6 @@ phone's owner and waits; on **Allow** the node runs it and hands back the
 output. The reason is required, not optional: approving a command you did
 not write, with no sentence saying what it is for, is a guess.
 
-**Lent to a space, a phone is driven without asking, and only for that
-space's app.** Its owner lends it from the space's menu (**Lend your phone**) to one space on its
-node, for an hour, four hours or until taken back. That space's sessions
-then install one of its own builds (`aerie phone install dist/APP.apk`, whose
-package the lease learns), start, stop or pick it as the keyboard, read its
-logcat, take screenshots and recordings into `dist/phone/`, read the
-screen's layout, and tap, swipe, glide and type, the last two only while one
-of the lease's apps is in front or is the keyboard. Everything else, another
-app, Settings, a shell, still goes through `aerie phone run --why`. The section
-shows the lease, the newest screenshot a session took (it updates on the
-next poll as a session works), Check now and Take back; a lease also ends
-when its time is up or the phone disconnects. All of it is adb from the node,
-nothing on the phone's side, so the companion app gains no permission for it
-and looks to Play Protect as it did.
-
 **The companion app connects the phone it runs on.** Its *This phone*
 screen (under More) picks the node and the address the node reaches the
 phone on, its VPN address first when a VPN is up, and offers Open Developer
@@ -955,8 +939,7 @@ options, Connect and Pair. Pair waits for Android's *Pair device with
 pairing code* screen to announce its port on the phone's own network,
 then posts a notification whose reply box takes the six digits over that
 screen, since leaving it cancels it; the controller pairs the node and
-connects it on the port debugging announces. The same screen lends the
-phone to a space and takes it back. Android still wants Wireless
+connects it on the port debugging announces. Android still wants Wireless
 debugging switched on by hand: no app can read the code or turn it on. Over a VPN it is the same: pair and
 connect by the phone's VPN address, and the node finds the port; Android
 still wants the phone on Wi-Fi for wireless debugging.

@@ -4,7 +4,7 @@
 # package manager, where docker comes from, and what the packages are
 # called. The core sources this file from beside it (the enroll script
 # puts the picked system's there) and calls nothing of a distribution's
-# by name. Written to the family's documentation and never run for real (dev).
+# by name. Run for real, end to end: one of the families the core asks no --dev for.
 FAMILY_PICKED=arch
 FAMILY_NAME="Arch Linux"
 # The os-release IDs (ID and ID_LIKE) this file is for.
@@ -39,7 +39,6 @@ pkg_names() {
         pycrypto) echo "python-cryptography" ;;
         session) echo "tmux jq git" ;;
         reel) echo "xorg-server-xvfb xdotool xorg-xdpyinfo" ;;
-        wg) echo "wireguard-tools" ;;
         nft) echo "nftables" ;;
         docker) echo "docker docker-buildx docker-compose" ;;
     esac
@@ -53,15 +52,13 @@ docker_install() {
             pkg $(pkg_names docker) \
                 || warn "docker did not install from the distribution's packages, so this machine is not a Docker host until it does"
 }
-# door_install NAME: a door's program (cloudflared, tailscale) from Arch's
-# own repositories, which carry both and whose packages pacman holds to the
+# door_install NAME: a door's program (cloudflared) from Arch's own
+# repositories, which carry it and whose packages pacman holds to the
 # distribution's keys. 2 where this system has no verified source for it,
 # DOOR_WHY saying why.
 door_install() {
     case "$1" in
         cloudflared) pkg cloudflared || return 1 ;;
-        tailscale)   pkg tailscale || return 1
-                     svc_enable tailscaled ;;
         *) return 2 ;;
     esac
 }

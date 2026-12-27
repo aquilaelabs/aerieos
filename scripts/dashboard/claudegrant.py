@@ -53,7 +53,7 @@ def _path(home, agent=""):
     one of the box's shared dotfiles (AERIE_SHARED_DOTFILES), so every account
     read and wrote one file, and a node's report that a second account had
     no Codex login took the first one's away."""
-    if agent in ("", agents.default().id):
+    if agent in ("", agents.default_id()):
         return Path(home) / ".claude" / MARK
     return Path(home) / ".claude" / f".bb-grant-{agent}.json"
 
@@ -65,7 +65,7 @@ def sealed_on(tokseal, uid, agent=""):
     said; only a sign-out takes it away."""
     sealed = (tokseal or {}).get("sealed") if isinstance(tokseal, dict) else None
     mine = sealed.get(str(uid or "")) if isinstance(sealed, dict) else None
-    return bool(uid) and isinstance(mine, dict) and isinstance(mine.get(agent or agents.default().id), dict)
+    return bool(uid) and isinstance(mine, dict) and isinstance(mine.get(agent or agents.default_id()), dict)
 
 
 def rev(home):
@@ -169,6 +169,25 @@ def report(home, node_id, email, plan="", signed_in=True, agent="", program="", 
     rows[str(node_id)] = row
     _write(home, {"nodes": dict(list(rows.items())[:MAX_NODES])}, agent)
     return {"ok": True, "plan": row["plan"], **({"refused": True} if row.get("refused") else {})}
+
+
+def accepted(home, node_id, agent=""):
+    """A sign-in made on a node just took (its job succeeded there): the
+    mark a refusal left on that node's row comes off. The node's reports say
+    the same account as before, which the heartbeat reads as no news, so
+    left to them the mark stood and the row went on reading the account
+    after every new sign-in. Whether a mark came off."""
+    if not home or not node_id:
+        return False
+    d = _read(home, agent)
+    rows = d.get("nodes") if isinstance(d.get("nodes"), dict) else {}
+    row = rows.get(str(node_id))
+    if not isinstance(row, dict) or not row.get("refused"):
+        return False
+    row.pop("refused", None)
+    row["at"] = int(time.time())
+    _write(home, {"nodes": rows}, agent)
+    return True
 
 
 def emails_of(home):

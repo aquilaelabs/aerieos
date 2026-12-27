@@ -392,7 +392,7 @@ fun TestsView(api: Api, project: String) {
 // waits its turn.
 
 @Composable
-fun SayBox(api: Api, session: JSONObject, agent: String = "Claude", onSaid: () -> Unit = {}) {
+fun SayBox(api: Api, session: JSONObject, agent: String, onSaid: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var text by remember(session.str("name")) { mutableStateOf("") }
     var said by remember(session.str("name")) { mutableStateOf("") }

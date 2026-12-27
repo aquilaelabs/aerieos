@@ -19,6 +19,7 @@ _acme-challenge.NAME) and cleanup takes it down again. Errors are
 AcmeError, whose text is the server's own problem detail where it gave one.
 """
 import base64
+import calendar
 import hashlib
 import json
 import time
@@ -238,8 +239,21 @@ class Client:
                         print(f"dashboard: acme: the {kind_} challenge for {name} was not taken down: {e}", flush=True)
 
 
+def _ends(c):
+    """When a certificate ends, as a unix time, on any cryptography the
+    image carries: not_valid_after_utc is 42's and later; the image's
+    Ubuntu python3-cryptography (41) has only the naive not_valid_after,
+    which is UTC. Read through the first alone, every read of a certificate's
+    end failed there, so the install's own certificate was made again at
+    every start and Apply, and none was ever seen as due."""
+    t = getattr(c, "not_valid_after_utc", None)
+    if t is not None:
+        return int(t.timestamp())
+    return calendar.timegm(c.not_valid_after.timetuple())
+
+
 def expires(cert_pem):
     """When a PEM certificate (the chain's first) ends, as a unix time."""
     first = cert_pem.split("-----END CERTIFICATE-----")[0] + "-----END CERTIFICATE-----\n"
     c = x509.load_pem_x509_certificate(first.encode())
-    return int(c.not_valid_after_utc.timestamp())
+    return _ends(c)

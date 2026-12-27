@@ -167,7 +167,7 @@ heavy_first() {
 # jobs in. A cgroup's room is its ceiling (the lower of where it is slowed
 # and where it is killed) less what it holds, its pages cached from disk
 # left out (all but shared memory, which only swap could free), as
-# MemAvailable leaves them out. On 22 Nov a CI run on bb-sandbox counted the
+# MemAvailable leaves them out. On 22 Nov a CI run on a node counted the
 # machine's memory alone, beside a session's Gradle build and emulator, and
 # the node ran out with both sessions on it.
 # mem_ceiling_mb: the most this process could ever hold, in MB: the
@@ -276,7 +276,7 @@ sdk_store_root() {
     # store is the agent's (root's) and the jobs account writes only its
     # node's directory, so judged on the store alone a local store read as
     # unwritable and every install went under BUILDER_HOME/.sdk, scoped
-    # again, where nothing looked (Rocky Linux on the dev pair).
+    # again, where nothing looked (Rocky Linux on a test install).
     if [ -d "$root" ] && { [ -w "$root" ] || [ -w "$root/$(sdk_scope)" ]; }; then
         # /sdk is the image's own default and exists in the image whether or
         # not anybody mapped a share there, so it has to prove it is a mount
@@ -833,12 +833,22 @@ AERIE_WORKTREES="${AERIE_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
 # or appear in the picker.
 
 # first_agent: the coding agent a session that names none is, by its id: the
-# stored word for it (lib/agentids.py first reads it). Its
-# sessions keep the owner's own tree and the worktree with no agent's name,
-# so nothing here names one. AERIE_FIRST_AGENT holds it once it is known.
+# stored word for it (lib/agentids.py first reads it), whether or not that
+# agent is installed here. Its sessions keep the owner's own tree and the
+# worktree with no agent's name, so nothing here names one, and no other
+# agent stands in for it where it is absent: a tree named by whichever
+# agent was installed first moved to another agent the day the stored
+# word's was added. AERIE_FIRST_AGENT holds it once it is known.
 first_agent() {
     [ -n "${AERIE_FIRST_AGENT:-}" ] || AERIE_FIRST_AGENT="$(python3 -I "${BASH_SOURCE[0]%/*}/agentids.py" --first 2>/dev/null)"
     printf '%s' "$AERIE_FIRST_AGENT"
+}
+
+# pick_agent: the coding agent a command that names none is about, for the
+# person typing it: the stored word's where it is installed here, else the
+# first of those that are (lib/agentids.py pick), "" with none.
+pick_agent() {
+    python3 -I "${BASH_SOURCE[0]%/*}/agentids.py" --pick 2>/dev/null
 }
 
 # session_dir PROJECT UID [AGENT]: where that account's session of that coding
@@ -896,7 +906,7 @@ session_dir() {
     wt="$AERIE_WORKTREES/$proj/$uid"
     [ "$agent" = "$first" ] || wt="$wt-$agent"
     [ "$slot" = 1 ] || wt="$wt-$slot"
-    if [ -d "$wt" ]; then printf '%s' "$wt"; return 0; fi
+    if [ -d "$wt" ] && ! worktree_left "$wt"; then printf '%s' "$wt"; return 0; fi
     branch="$agent/$(account_name "$uid" || printf '%s' "$uid")"
     [ "$slot" = 1 ] || branch="$branch-$slot"
     # An account that is its own user cannot make a folder beside the
@@ -911,6 +921,8 @@ session_dir() {
             made="$(sudo -n "${AERIE_SESSION_BIN:-/usr/local/sbin/bb-session}" worktree "$proj" "$agent" "$slot" "$branch" 2>/dev/null)" || made=""
             if [ "$made" = "$wt" ] && [ -d "$wt" ]; then printf '%s' "$wt"; return 0; fi ;;
     esac
+    # What a removed worktree left is taken away before git makes it again.
+    if worktree_left "$wt"; then rm -rf -- "$wt" 2>/dev/null || { printf '%s' "$wt"; return 0; }; fi
     mkdir -p "$(dirname "$wt")" 2>/dev/null || { printf '%s' "$src"; return 0; }
     # An existing branch is checked out rather than recreated: this is somebody
     # returning to work they left, and -b on a branch that exists fails.
@@ -922,6 +934,25 @@ session_dir() {
             || { printf '%s' "$src"; return 0; }
     fi
     printf '%s' "$wt"
+}
+
+# worktree_left DIR: whether DIR is what a removed worktree left behind: a
+# real folder whose .git file names a folder git no longer keeps, holding
+# nothing else but what the machine itself writes into a tree (.bb-map, the
+# sync's own file). A session started in one was told its tree is broken.
+# Anything of a person's in it and it is never this (bb-session's
+# worktree_left is the same test, for an account that is its own user).
+worktree_left() {
+    local d="$1" admin n
+    [ -d "$d" ] && [ ! -L "$d" ] && [ -f "$d/.git" ] && [ ! -L "$d/.git" ] || return 1
+    for n in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+        [ -e "$n" ] || [ -L "$n" ] || continue
+        case "${n##*/}" in .git|.bb-map|.bbsync-state) ;; *) return 1 ;; esac
+    done
+    IFS= read -r admin < "$d/.git" 2>/dev/null || [ -n "$admin" ] || return 1
+    case "$admin" in "gitdir: "*) admin="${admin#gitdir: }" ;; *) return 1 ;; esac
+    case "$admin" in /*) ;; *) admin="$d/$admin" ;; esac
+    [ ! -e "$admin" ] && [ ! -L "$admin" ]
 }
 
 # account_name UID: the account's name, for a branch a person has to read.

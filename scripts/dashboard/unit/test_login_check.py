@@ -13,6 +13,9 @@ import sys
 import tempfile
 import unittest
 
+# The coding agents' packs a child process is handed: none comes with AerieOS.
+FIXTURES = {"AERIE_TEST_AGENT_PACKS": os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "test", "agent-packs"))}
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.realpath(os.path.join(HERE, "..", "..", "lib"))
 sys.path.insert(0, LIB)
@@ -64,7 +67,7 @@ class Check(unittest.TestCase):
         out = os.path.join(self.d, "said")
         if os.path.exists(out):
             os.remove(out)
-        env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "STUB_OUT": out, "STUB_PLAN": plan, "AERIE_NODE": "box", "AERIE_NODE_ID": "n1"}
+        env = {**FIXTURES, "HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "STUB_OUT": out, "STUB_PLAN": plan, "AERIE_NODE": "box", "AERIE_NODE_ID": "n1"}
         r = subprocess.run([sys.executable, "-c", RUN, self.stub, LIB, os.path.join(LIB, "login-check.py"), *args],
                            env=env, capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stderr)

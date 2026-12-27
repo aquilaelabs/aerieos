@@ -44,6 +44,17 @@ class Repos(unittest.TestCase):
             self.assertTrue(repos.add(got["key"], d).get("ok"))
         return got["key"]
 
+    def test_an_edit_in_another_repository_is_judged_by_its_own_rules(self):
+        import hooks  # noqa: PLC0415
+        shop = self.project("Shop", "app", "server")
+        self.project("Other", "docs")
+        hooks.configure(repos=repos)
+        self.addCleanup(lambda: hooks.configure(repos=None))
+        self.assertEqual(repos.key_of("app"), shop)
+        self.assertTrue(hooks._same_space("app", "server"))
+        self.assertFalse(hooks._same_space("app", "docs"), "a repository of another space is never taken")
+        self.assertFalse(hooks._same_space("app", "nowhere"))
+
     def test_a_project_is_made_with_a_name_alone(self):
         got = repos.create("Shop front, v2!")
         self.assertTrue(got["ok"], got)
@@ -179,8 +190,11 @@ class Repos(unittest.TestCase):
         prefs.set_prefs("app", scope="project", devbuild="auto")
         repos.add(key, "docs")
         self.assertEqual(prefs.all_projects()["docs"]["devbuild"], "auto", "the status row reads the space's dial")
-        prefs.set_prefs("app", makevms="auto")             # app's own override: the project keeps no record of it
-        self.assertEqual(prefs.all_projects()["docs"]["makevms"], "deny", "...and a repository's override is not the space's")
+        prefs.set_prefs("app", kube="auto")                # app's own override: the project keeps no record of it
+        self.assertEqual(prefs.all_projects()["docs"]["kube"], "deny", "...and a repository's override is not the space's")
+        # A dial of the space's set from a repository's door is the space's.
+        prefs.set_prefs("app", makevms="auto")
+        self.assertEqual(prefs.all_projects()["docs"]["makevms"], "auto", "Make VMs is one switch on the space")
 
     def test_reads_go_by_the_project_and_take_in_a_repository_added_later(self):
         prefs.set_prefs("reader", reads=["app"])
@@ -215,6 +229,55 @@ class Briefing(unittest.TestCase):
             self.assertIn(want, text)
         self.assertNotIn("roadmap of app", text, "its own are the briefing's own parts")
         self.assertEqual(preamble.repos_part("other"), "")
+
+    def test_a_sessions_own_rules_say_whose_they_are_in_a_space_of_several(self):
+        import preamble  # noqa: PLC0415
+        fake = type("S", (), {})
+        rules = fake()
+        rules.fitted = lambda d, share: (f"House rules in effect here. rules of {d}", "")
+        preamble.configure(rules_mod=rules, roadmap_mod=fake(), bugs_mod=fake())
+        self.addCleanup(lambda: setattr(preamble, "repos_fn", None))
+        preamble.repos_fn = lambda p: ("Shop", "P9", [("app", "shop-app"), ("server", "server")])
+        text, _ = preamble.own_rules("app")
+        self.assertTrue(text.startswith("House rules in effect in shop-app, this session's own repository"), text)
+        self.assertIn("and only there", text)
+        self.assertTrue(text.endswith("rules of app"), text)
+        preamble.repos_fn = lambda p: ("Solo", "P1", [("app", "app")])
+        self.assertEqual(preamble.own_rules("app")[0], "House rules in effect here. rules of app",
+                         "a space of one repository keeps the plain lead")
+
+    def test_each_repository_says_its_own_dials_where_they_differ(self):
+        """A session told only its own repository's dials
+        took its Make VMs deny for the space's, where the other repository's
+        was auto: each other repository's section says its own."""
+        import preamble  # noqa: PLC0415
+        fake = type("S", (), {})
+        rules, roadmap, bugs = fake(), fake(), fake()
+        rules.fitted = lambda d, share: ("", "")
+        roadmap.brief = bugs.brief = lambda d: ""
+        preamble.configure(rules_mod=rules, roadmap_mod=roadmap, bugs_mod=bugs)
+
+        class Prefs:
+            DIALS, WORK_DIALS, dials_of = prefs.DIALS, prefs.WORK_DIALS, staticmethod(prefs.dials_of)
+            held = {"app": {}, "server": {"makevms": "auto"}, "web": {}}
+
+            @classmethod
+            def get(cls, p):
+                return cls.held[p]
+        was = preamble.prefs_mod, preamble.is_work, preamble.label_of, preamble.version_policy
+        self.addCleanup(lambda: (setattr(preamble, "prefs_mod", was[0]), setattr(preamble, "is_work", was[1]),
+                                 setattr(preamble, "label_of", was[2]), setattr(preamble, "version_policy", was[3]),
+                                 setattr(preamble, "repos_fn", None)))
+        preamble.prefs_mod, preamble.is_work, preamble.label_of, preamble.version_policy = Prefs, lambda _p: True, lambda p: p, None
+        preamble.repos_fn = lambda p: ("Shop", "P9", [("app", "app"), ("server", "server"), ("web", "web")])
+        text = preamble.repos_part("app")
+        server = text[text.index("### Repository server"):text.index("### Repository web")]
+        self.assertIn("in its tree these hold, not those): Make VMs auto.", server)
+        own = preamble.dials_line("app")
+        self.assertIn("Make VMs deny", own)
+        self.assertTrue(own.startswith("This repository's (app) Agents may"), own[:60])
+        web = text[text.index("### Repository web"):]
+        self.assertIn("set as this session's repository's", web)
 
     def test_a_session_is_briefed_as_its_project_with_every_repository_its_own(self):
         """A session in the second repository's project

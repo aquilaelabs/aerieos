@@ -210,7 +210,12 @@ class TheAgent(unittest.TestCase):
         # of the test held around it to its end.
         with mock.patch.dict(os.environ, self.env), mock.patch.object(self.am, "run_watched", watched):
             state, code, text, _ = self.run_job({"array": "sync"}, REC)
-            self.am._BG["thread"].join(5)
+            # Waited for to its end, however long a loaded machine takes: a
+            # thread that outlived five seconds wrote its last state after
+            # the test's environment was gone, and the state read as running.
+            thread = self.am._BG["thread"]
+            thread.join(120)
+            self.assertFalse(thread.is_alive(), "the sync's thread ended")
         self.assertEqual((state, bg), ("succeeded", [["/usr/bin/snapraid", "sync"]]), text)
         self.assertIn("in the background", text)
         with mock.patch.dict(os.environ, self.env):

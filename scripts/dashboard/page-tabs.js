@@ -22,13 +22,16 @@ const baseOf = path => path.replace(/\/+$/, "").split("/").pop() || "/";
 // after the tab is closed, when the session is all that is left.
 //
 // Two terminals in one directory would be indistinguishable, so the duplicates
-// (and only the duplicates) carry a number.
+// (and only the duplicates) carry a number. An agent's second session on a
+// space is no duplicate: it has its slot's own name (Claude 2), the one its
+// card, the Start dialog and its tab's own label say, where this said
+// "Claude: hello 1" and "Claude: hello 2" for Claude and Claude 2.
 function sessionLabels(){
   const list = (state?.sessions || []);
   // Through tmuxBase: an account's own sessions carry its prefix, and a
   // prefixed Claude session is still a Claude session.
   const of = s => { const b = tmuxBase(s.name), ag = agentOfSession(b);
-    return ag ? ag.agent.name + ": " + projLabel(projFor(ag.stem) ?? ag.stem)
+    return ag ? agentSlotName(ag.agent, ag.slot) + ": " + projLabel(projFor(ag.stem) ?? ag.stem)
            // A container's shell by the container, not by a
            // directory on the host it says nothing about.
            : b.startsWith("ctr-") ? "in " + b.slice(4)
@@ -203,7 +206,6 @@ const TOOL_ICONS = {
   machine: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1"/><path d="M5 12.5v1.5M11 12.5v1.5M5 6.5h3"/><circle cx="11" cy="6.5" r=".8"/></svg>`,
   // A clock, for the Schedules page.
   keys: `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="8" r="2.5"/><path d="M7.5 8H14M11.5 8v2.5M13.5 8v2"/></svg>`,
-  debug: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5a2.5 2.5 0 0 1 5 0v4a2.5 2.5 0 0 1-5 0z"/><path d="M8 7v5M3 6.5h2.5M10.5 6.5H13M3 10h2.5M10.5 10H13M6 3.5 5 2M10 3.5 11 2"/></svg>`,
   schedules: `<svg viewBox="0 0 16 16" aria-hidden="true">
     <circle cx="8" cy="8" r="5.8"/><path d="M8 4.6V8l2.4 1.6"/></svg>`,
   // A drive: two platters, for the Storage tab.
@@ -248,6 +250,10 @@ const TABKINDS = {
               icon: TOOL_ICONS.toolchains,
               render: (i) => renderEntryInto(i), live: () => `${readRev("entry")}/${readRev("nodes")}/${entryKey}`,
               open: () => { if (!entryLib) loadEntry(); } },
+  // A space's own page: the state's, opened by a press and named for
+  // the space; its form keeps itself between draws.
+  space:     { multi: false, label: () => spaceLabel(),
+              render: (i) => renderSpaceInto(i), live: "always" },
   // An installed thing's own page: Installed's read, one row
   // of it, opened by a press and named for the thing.
   thing:     { multi: false, label: () => thingLabel(),
@@ -333,9 +339,6 @@ const TABKINDS = {
               open: () => loadStorage() },
   // From the status read and the node list: drawn on every poll, painted
   // only when it changed.
-  debug:    { multi: false, label: () => "Debug",
-              icon: TOOL_ICONS.debug,
-              render: (i) => renderDebugInto(i), live: "always" },
   // the jobs' as well as its own: a schedule's run is a job.
   schedules: { multi: false, label: () => "Schedules",
               icon: TOOL_ICONS.schedules,
@@ -366,7 +369,7 @@ const TABKINDS = {
               icon: TOOL_ICONS.audit,
               render: (i) => renderAuditInto(i), live: () => readRev("audit"),
               open: () => loadAudit() },
-  clusters: { multi: false, label: () => "Clusters",
+  clusters: { multi: false, label: () => "Kubernetes",
               render: (i) => renderClustersInto(i), live: () => readRev("clusters"),
               open: () => loadClusters() },
   network:  { multi: false, label: () => "Network",

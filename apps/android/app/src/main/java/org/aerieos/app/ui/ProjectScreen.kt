@@ -473,8 +473,8 @@ private fun Artifacts(api: org.aerieos.app.Api, project: String) {
 // better place for it than a second control saying something similar.
 // They are read WHEN A SESSION STARTS, so changing one while a session is
 // open does nothing to that session until a new one starts. That is what the
-// chip is: it ENDS your open Claude session (the server's `restart` ends
-// Claude's alone), and the Agent view starts one on the new setting.
+// chip is: it ENDS your open session (the server's `restart` ends every
+// agent's on the space), and the Agent view starts one on the new setting.
 //
 // Chips rather than dropdowns: every one of these lists is short, a chip row
 // shows the current value without a tap, and it is the idiom already on this
@@ -496,7 +496,7 @@ private fun Settings(api: org.aerieos.app.Api, project: String, status: org.json
     var restart by remember(yours?.toString()) { mutableStateOf(true) }
     var said by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
-    // Your own Claude session running here, which is what the server's
+    // Your own session running here, which is what the server's
     // restart ends (not session_at, which names the node and is there
     // whether or not anything runs).
     val live = ownSessions(status, project).any { !it.first.rides }
@@ -544,7 +544,7 @@ private fun Settings(api: org.aerieos.app.Api, project: String, status: org.json
             Spacer(Modifier.height(8.dp))
             if (live && runs) {
                 FilterChip(selected = restart, onClick = { restart = !restart },
-                           label = { Text("end your Claude session now") })
+                           label = { Text("end your session now") })
                 Dim(if (restart)
                         "start it again from the Agent view, resuming the conversation; anything it is in the middle of is lost"
                     else "saved for the next session; the one running keeps what it started with")
@@ -564,7 +564,7 @@ private fun Settings(api: org.aerieos.app.Api, project: String, status: org.json
                             val why = r.str("error")
                             if (why.isNotBlank()) why
                             else if (!ending) "saved"
-                            else if (r.bool("ended")) "saved, and your Claude session ended: start it again from the Agent view"
+                            else if (r.bool("ended")) "saved, and your session ended: start it again from the Agent view"
                             else ("saved, but the session was not ended: " +
                                   r.str("why").ifBlank { "it is still on what it started with" })
                         } catch (e: Exception) { e.message ?: "it did not save" }

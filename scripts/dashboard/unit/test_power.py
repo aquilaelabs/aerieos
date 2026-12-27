@@ -154,6 +154,8 @@ class TheController(unittest.TestCase):
             got = nodes.power_attention()
         self.assertEqual([(r["kind"], r["what"], r["bad"], r["key"]) for r in got],
                          [("power", "battery", True, "ups:battery:n1"), ("host", "security", False, "host:security:n1:2"), ("host", "reboot", False, "host:reboot:n1")])
+        # Its packages are said as the own machine's: the page leads to This controller for them.
+        self.assertEqual([r.get("own") for r in got], [None, True, True])
         self.assertIn("at 80%, 15 min left", got[0]["said"])
         own["reported"]["ups"] = {"answers": False}
         own["reported"]["host_updates"] = {"pending": 4, "security": 0, "reboot": False}
@@ -174,6 +176,7 @@ class TheController(unittest.TestCase):
         with mock.patch.object(nodes, "node_list", return_value=[other]):
             got = nodes.power_attention()
         self.assertEqual([(r["kind"], r["what"], r["key"]) for r in got], [("host", "security", "host:security:n2:1")])
+        self.assertNotIn("own", got[0], "a node's own page is where its packages are said")
 
     def test_the_verb_is_the_own_machines_and_never_the_images(self):
         import nodes

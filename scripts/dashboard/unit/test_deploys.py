@@ -218,6 +218,7 @@ class Script(unittest.TestCase):
         self.assertIn("kubectl rollout status deployment.apps/web --timeout 15m", log)
         k = (self.work / "deploy" / "k8s" / "kustomization.yaml").read_text()
         self.assertIn("- web.yaml", k)
+        self.assertNotIn("- kustomization.yaml", k, "the file it writes is not one of its own resources")
         self.assertIn('newName: "aerieos.local/shop"', k)
         self.assertIn('newTag: "abc"', k)
 

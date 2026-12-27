@@ -155,24 +155,26 @@ def feed(project, since=0):
             if m.get("at", 0) > since]
 
 
-def unread(uid, others, projects, seen):
+def unread(uid, others, projects, seen, since=0):
     """{key: count} of what has arrived since this account last looked.
 
     `seen` is the account's own {key: timestamp}, kept on its user record;
     read state is per person, so it cannot live beside the messages.
+    `since` is when the account was made: a channel's history from before
+    it existed is there to read, not waiting to be read.
     """
     d = _load()
     out = {}
     for o in others:
         k = pair(uid, o)
         n = len([m for m in d["dm"].get(k, [])
-                 if m.get("at", 0) > seen.get(f"dm:{o}", 0)
+                 if m.get("at", 0) > max(seen.get(f"dm:{o}", 0), since)
                  and m.get("from") != uid])
         if n:
             out[f"dm:{o}"] = n
     for p in projects:
         n = len([m for m in d["project"].get(p, [])
-                 if m.get("at", 0) > seen.get(f"p:{p}", 0)
+                 if m.get("at", 0) > max(seen.get(f"p:{p}", 0), since)
                  and m.get("from") != uid])
         if n:
             out[f"p:{p}"] = n

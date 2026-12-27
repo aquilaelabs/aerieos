@@ -108,6 +108,36 @@ def house_rules(project, rel, told=()):
         return "", []
 
 
+def where(path, project, env):
+    """(repository, the path in it) for a file a session edited: "" and the
+    path under its own tree for its own repository, and for a file in
+    another repository of its space that repository and the path there, so
+    it is judged by THAT repository's rules: matched against this one's, by
+    its whole path, it fired neither's.
+
+    Recorded relative to a tree, so the same file in two worktrees is one
+    name, and the whole point is comparing across them. Another repository
+    is found by its own folder and by this session's worktree of it: only
+    the first was looked for, so a session whose trees are worktrees (every
+    one but its space's owner's first) had an edit there filed under its own
+    repository by an absolute path, which no rule of either matched and no
+    other session's note could meet."""
+    root = (env.get("AERIE_TREE") or "").rstrip("/")
+    rel = os.path.relpath(path, root) if root and (path == root or path.startswith(root + "/")) else path
+    ws = (env.get("WORKSPACE") or "/workspace").rstrip("/")
+    wts = (env.get("AERIE_WORKTREES") or f"{ws}/.worktrees").rstrip("/")
+    for d in (env.get("AERIE_WORKS") or "").split():
+        if not d or d == project:
+            continue
+        if path.startswith(f"{ws}/{d}/"):
+            return d, path[len(ws) + len(d) + 2:]
+        top = f"{wts}/{d}/"
+        if path.startswith(top) and "/" in path[len(top):]:
+            # .worktrees/REPO/FOLDER/the/file: any session's worktree of it.
+            return d, path[len(top):].split("/", 1)[1]
+    return "", rel
+
+
 def main():
     project, session = (sys.argv[1:3] + ["", ""])[:2]
     try:
@@ -120,10 +150,7 @@ def main():
         return
 
     here = os.path.dirname(os.path.abspath(__file__))
-    # Recorded relative to the tree, so the same file in two worktrees is one
-    # name, and the whole point is comparing across them.
-    root = os.environ.get("AERIE_TREE") or ""
-    rel = os.path.relpath(path, root) if root and path.startswith(root) else path
+    repo, rel = where(path, project, os.environ)
     symbol = symbol_for(path, spec.get("old_string"))
     rulehook = hooklib()
     if rulehook.on_node():
@@ -131,28 +158,36 @@ def main():
         # same record, posted with the session's own token, and the
         # answer is who else has the file, as names, since the
         # controller has the store this script does not.
-        r = rulehook.post_hook({"kind": "note", "path": rel, "symbol": symbol,
+        r = rulehook.post_hook({"kind": "note", "path": rel, "symbol": symbol, "repo": repo,
                                 "told": rulehook.fired(project, req.get("session_id"))[:200]})
         others = r.get("others") or []
         ruled, names = str(r.get("rules") or ""), list(r.get("names") or [])
+        # The repository the controller kept it under: the other one of the
+        # space where the file is its, this session's own otherwise.
+        under = str(r.get("under") or project)
     else:
         sys.path.insert(0, here)
         import overlap                                        # noqa: E402
         overlap.configure(state=os.environ.get("DASHBOARD_STATE", "/config"),
                           workspace=os.environ.get("WORKSPACE", "/workspace"),
                           write_json=rulehook.write_json)
-        # Keyed by account and agent, named the same way.
-        me = overlap.key(session, os.environ.get("AERIE_AGENT") or "")
-        others = [overlap.said(o) for o in overlap.others_touching(project, me, rel)]
-        overlap.note(project, me, rel, symbol)
-        ruled, names = house_rules(project, rel, rulehook.fired(project, req.get("session_id")))
+        # Under the repository the file is in (where() names another one
+        # only from this session's own): its notes are where its sessions
+        # and the space's others meet it.
+        under = repo or project
+        # Keyed by account and agent, named the same way; and among
+        # another repository's notes by the one this session is on.
+        me = overlap.key(session, os.environ.get("AERIE_AGENT") or "", home=project if under != project else "")
+        others = [overlap.said(o) for o in overlap.others_touching(under, me, rel)]
+        overlap.note(under, me, rel, symbol)
+        ruled, names = house_rules(repo or project, rel, rulehook.fired(project, req.get("session_id")))
     # ...and any house rule this file fires (roadmap #7). Here rather than in
     # the prompt hook because this is the half that knows which file is about
     # to be written: a rule keyed to scripts/agent/** should arrive when the
     # agent is edited, whether or not anybody said the word.
     said = []
     if others:
-        said.append(f"Another session on {project} has {rel} open: "
+        said.append(f"Another session on {under} has {rel} open: "
                     + ", ".join(others)
                     + ". You are each in your own worktree, so nothing is being "
                       "overwritten, but you will be merging against their version "

@@ -82,8 +82,8 @@ class EditRec(unittest.TestCase):
         self.assertEqual(self.kept()["alpha"]["main"]["at"], 9)
 
     def test_set_field_sets_and_takes_off(self):
-        self.assertTrue(devapp.set_field("alpha", "main", "gpu", "amd"))
-        self.assertEqual(self.kept()["alpha"]["main"], {"rev": "abc", "gpu": "amd"})
+        self.assertTrue(devapp.set_field("alpha", "main", "gpu", "nvidia"))
+        self.assertEqual(self.kept()["alpha"]["main"], {"rev": "abc", "gpu": "nvidia"})
         self.assertTrue(devapp.set_field("alpha", "main", "gpu", ""))
         self.assertEqual(self.kept()["alpha"]["main"], {"rev": "abc"})
         self.assertTrue(devapp.set_field("alpha", "third", "ref", "", create=True))

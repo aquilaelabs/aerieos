@@ -109,6 +109,18 @@ class TheAgent(unittest.TestCase):
         self.assertNotIn("[media]", open(self.smb).read())
         self.assertNotIn("/mnt/tank/media", open(self.nfs).read())
 
+    def test_an_nfs_client_works_in_a_folder_made_for_the_share_as_nobody(self):
+        # Mounted from a real client, its user was refused the folder: only
+        # the client's root, squashed to nobody, could open it.
+        nfs_on = {"on": True, "ro": False, "clients": ["10.0.0.5"]}
+        off = {"on": False, "guest": False, "ro": False, "users": []}
+        with mock.patch.object(self.sm, "_nobodys", lambda p: p.endswith("/made")), \
+                mock.patch.object(self.sm, "_nobody_ids", lambda: (65534, 65534)):
+            _smb, nfs = self.sm.render([{"name": "made", "path": "/mnt/tank/made", "smb": off, "nfs": nfs_on},
+                                        {"name": "theirs", "path": "/mnt/tank/theirs", "smb": off, "nfs": nfs_on}])
+        self.assertIn("/mnt/tank/made 10.0.0.5(rw,sync,no_subtree_check,all_squash,anonuid=65534,anongid=65534)", nfs)
+        self.assertIn("/mnt/tank/theirs 10.0.0.5(rw,sync,no_subtree_check,root_squash)", nfs, "a folder that was somebody's keeps its owners")
+
     def test_a_share_with_a_space_in_its_name_is_served_and_read_back(self):
         # Another NAS names one TV Shows; a doubled space, a
         # quote or a newline is still refused.
@@ -142,6 +154,13 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(adopt.top_folders(os.path.join(d, "none")), [])
 
     def test_a_time_machine_target_is_said_to_the_finder_and_read_back(self):
+        vfs = os.path.join(self.d, "vfs")
+        os.makedirs(vfs)
+        for m in ("catia", "fruit", "streams_xattr"):
+            open(os.path.join(vfs, m + ".so"), "w").close()
+        patch = mock.patch.dict(os.environ, {"AERIE_SAMBA_VFS": vfs})
+        patch.start()
+        self.addCleanup(patch.stop)
         smb, _nfs = self.sm.render([{"name": "tm", "path": "/mnt/tank/tm", "smb": {"on": True, "guest": False, "ro": False, "tm": True, "users": ["bbu-0a1b2c3d"]},
                                      "nfs": {"on": False, "ro": False, "clients": []}}])
         self.assertIn("vfs objects = catia fruit streams_xattr", smb)
@@ -153,6 +172,54 @@ class TheAgent(unittest.TestCase):
         smb, _nfs = self.sm.render([{"name": "plain", "path": "/mnt/tank/p", "smb": {"on": True, "guest": True, "ro": False, "tm": False, "users": [], "readers": []},
                                      "nfs": {"on": False, "ro": False, "clients": []}}])
         self.assertNotIn("time machine", smb)
+
+    def test_a_machine_without_samba_s_vfs_modules_names_none_so_the_share_opens(self):
+        # Debian and Ubuntu ship them apart from samba: a share naming one
+        # Samba cannot load is refused to every client.
+        vfs = os.path.join(self.d, "novfs")
+        os.makedirs(vfs)
+        row = [{"name": "tm", "path": "/mnt/tank/tm", "smb": {"on": True, "guest": False, "ro": False, "tm": True, "users": ["bbu-0a1b2c3d"]},
+                "nfs": {"on": False, "ro": False, "clients": []}}]
+        with mock.patch.dict(os.environ, {"AERIE_SAMBA_VFS": vfs}):
+            smb, _nfs = self.sm.render(row)
+        self.assertNotIn("vfs objects", smb)
+        self.assertNotIn("fruit:", smb)
+        self.assertIn("valid users = bbu-0a1b2c3d", smb)
+        # catia alone: it is named, and fruit's settings are not.
+        open(os.path.join(vfs, "catia.so"), "w").close()
+        with mock.patch.dict(os.environ, {"AERIE_SAMBA_VFS": vfs}):
+            smb, _nfs = self.sm.render(row)
+        self.assertIn("vfs objects = catia\n", smb)
+        self.assertNotIn("fruit:", smb)
+
+    def test_an_older_agent_s_share_file_is_written_again_as_this_one_writes(self):
+        # An agent before samba-vfs-modules was known named all three modules
+        # on a machine without them; today's writes them again at its start,
+        # so the share opens with nothing for the person to do.
+        novfs = os.path.join(self.d, "novfs2")
+        os.makedirs(novfs)
+        old = ("# Written by AerieOS (the Storage page): every share here is one it makes. Do not edit; the page writes it whole.\n"
+               "[Media]\n    path = /mnt/tank/Media\n    browseable = yes\n    read only = no\n    guest ok = no\n"
+               "    valid users = bbu-0a1b2c3d\n    vfs objects = catia fruit streams_xattr\n    fruit:metadata = stream\n\n")
+        open(self.smb, "w").write(old)
+        open(self.nfs, "w").write("# Written by AerieOS (the Storage page): do not edit; the page writes it whole.\n")
+        with mock.patch.dict(os.environ, {**self.env, "AERIE_SAMBA_VFS": novfs}):
+            self.assertTrue(self.sm.shares_again())
+            now = open(self.smb).read()
+            self.assertNotIn("vfs objects", now)
+            self.assertIn("valid users = bbu-0a1b2c3d", now)
+            self.assertIn("path = /mnt/tank/Media", now)
+            self.assertFalse(self.sm.shares_again(), "written as today's agent writes it, it is left alone after")
+
+    def test_a_doubled_include_is_made_one(self):
+        main = os.path.join(self.d, "smb2.conf")
+        with open(main, "w") as f:
+            f.write("[global]\n   username map = /m/map\n\n[printers]\n   path = /x\n\n# AerieOS: the shares the Storage page makes.\ninclude = /s/file\n   include = /s/file\n")
+        with mock.patch.dict(os.environ, {"AERIE_SMB_MAP": "/m/map", "AERIE_SMB_FILE": "/s/file"}):
+            self.assertTrue(self.sm._samba_hooks(main))
+        text = open(main).read()
+        self.assertEqual(text.count("include = /s/file"), 1, text)
+        self.assertIn("[printers]", text)
 
     def test_the_accounts_smb_passwords_are_imported_once_per_change_and_the_gone_removed(self):
         sm = self.sm
@@ -233,6 +300,13 @@ class TheAgent(unittest.TestCase):
         lines = once.split("\n")
         self.assertEqual(lines[1], "   username map = /m/map", "the map is [global]'s")
         self.assertEqual(lines[-2], "   include = /s/file", "the include comes last, since it starts sections of its own")
+        # The shares feature's install writes the include flush left: that
+        # one is the include, and no second is added beside it.
+        with open(main, "w") as f:
+            f.write("[global]\n   workgroup = WORKGROUP\n\n[printers]\n   path = /x\n\n# AerieOS: the shares the Storage page makes.\ninclude = /s/file\n")
+        with mock.patch.dict(os.environ, {"AERIE_SMB_MAP": "/m/map", "AERIE_SMB_FILE": "/s/file"}):
+            self.assertTrue(self.sm._samba_hooks(main))
+        self.assertEqual(open(main).read().count("include = /s/file"), 1, "an include written flush left is not written again")
 
     def test_a_shares_missing_folder_is_made_only_on_a_disk_the_machine_has(self):
         # The Storage page says it is made; never on the root's tmpfs.
@@ -362,6 +436,52 @@ class TheController(unittest.TestCase):
         import nodes
         nodes.configure(state=tempfile.mkdtemp())
         self.assertEqual(nodes.node_storage_share("user:t", "n_none", {"share": "remove", "name": "x"})["error"], "no such node")
+
+    def test_a_restored_machines_shares_are_served_again_at_its_hello(self):
+        # A configuration restored onto the machine it came from: the shares
+        # it served (kept by the restore's carry) are served again, in one
+        # job, at its first hello as itself; one it serves already is left.
+        import nodes
+        state = tempfile.mkdtemp()
+        nodes.configure(state=state)
+        kept = [{"name": "Media", "path": "/mnt/tank/Media", "smb": {"on": True, "users": ["bbu-0a1b2c3d"]}, "nfs": {"on": False}},
+                {"name": "Backups", "path": "/mnt/tank/Backups", "smb": {"on": True, "users": ["bbu-0a1b2c3d"]}, "nfs": {"on": False}}]
+        f = os.path.join(state, nodes.RESHARE)
+        open(f, "w").write(json.dumps({"node": "n_was", "shares": kept}))
+        sent = []
+        with mock.patch.object(nodes, "node_storage_share", lambda who, nid, req: sent.append((who, nid, req)) or {"ok": True}):
+            nodes.reshare_due("n_other", {"shares": []})
+            self.assertEqual(sent, [], "another node's hello is not this one's")
+            nodes.reshare_due("n_was", {"shares": [{"name": "Backups"}]})
+        self.assertEqual([(w, n, r["share"], [s["name"] for s in r["shares"]]) for w, n, r in sent], [("restore", "n_was", "set-many", ["Media"])])
+        self.assertFalse(os.path.exists(f), "served once")
+        # A job that could not be queued is tried at the next hello, three times at most.
+        open(f, "w").write(json.dumps({"node": "n_was", "shares": kept}))
+        with mock.patch.object(nodes, "node_storage_share", lambda *a: {"error": "not reachable"}):
+            for _ in range(3):
+                nodes.reshare_due("n_was", {"shares": []})
+        self.assertFalse(os.path.exists(f))
+
+    def test_a_second_record_of_this_machine_is_retired_at_its_hello(self):
+        # A restore from before the machine took its record back left two:
+        # at the live one's hello, the other own record with its fingerprint
+        # is retired; another machine's, a node of no fingerprint and one
+        # already retired are left.
+        import nodes
+        nodes.configure(state=tempfile.mkdtemp())
+        own = {"kind": "agent", "config": {"own": True}, "state": "online"}
+        rows = [{**own, "id": "n_live", "reported": {"machine": "abc"}},
+                {**own, "id": "n_twin", "reported": {"machine": "abc"}},
+                {**own, "id": "n_gone", "state": "retired", "reported": {"machine": "abc"}},
+                {**own, "id": "n_blank", "reported": {}},
+                {**own, "id": "n_far", "config": {}, "reported": {"machine": "abc"}},
+                {**own, "id": "n_else", "reported": {"machine": "xyz"}}]
+        done = []
+        with mock.patch.object(nodes, "node_list", lambda all=False: rows), \
+                mock.patch.object(nodes, "node_state", lambda who, nid, st: done.append((who, nid, st)) or {"ok": True}):
+            nodes.twins_retired("n_live", {"machine": "abc"})
+            nodes.twins_retired("n_live", {})
+        self.assertEqual(done, [("system", "n_twin", "retired")])
 
 
 if __name__ == "__main__":

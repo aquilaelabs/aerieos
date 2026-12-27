@@ -202,7 +202,7 @@ class AccountsMixin:
         user's too, made where it is missing: on a node's own disk (a synced
         copy) the session account's 0700 folder was one the account's user
         could not write, so its conversations stayed in its home and the
-        controller listed none (the dev pair's walk of 24 Oct). On a
+        controller listed none (a test install's walk of 24 Oct). On a
         share squashed to one owner the change is refused and not needed:
         the server takes the write as that owner."""
         root = os.path.join(SHARE, ".claude")

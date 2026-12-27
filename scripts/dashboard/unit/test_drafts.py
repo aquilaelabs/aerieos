@@ -1,22 +1,17 @@
 """Every release starts a draft: a draft is found by
 its tag where GitHub's by-tag look-up cannot see one, it is published only
-when whole, the update check sees drafts only with the debug-mode token on
-the dev channel, and that token is debug mode's alone."""
+when whole, and the update check never takes one."""
 import io
 import json
 import os
-import shutil
 import sys
-import tempfile
 import unittest
 import urllib.error
-from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import forgerelease  # noqa: E402
 import releasecheck  # noqa: E402
-import settings  # noqa: E402
 
 API = forgerelease.API
 REPO = "owner/proj"
@@ -159,50 +154,13 @@ class TheCheck(unittest.TestCase):
         p = mock.patch.object(releasecheck, "RELEASES_URL", "https://api.github.com/repos/o/r/releases")
         p.start()
         self.addCleanup(p.stop)
-        releasecheck._drafts.clear()
 
-    def configure(self, channel, token):
-        releasecheck.configure(version=lambda: "1.0.0", bare_metal=lambda: True, channel=lambda: channel, debug=lambda: True,
-                               draft_token=lambda: token)
-
-    def test_drafts_are_seen_with_the_token_on_the_dev_channel_alone(self):
-        self.configure("dev", "tok")
-        rec = releasecheck.check()
-        self.assertEqual(self.asked[-1], "Bearer tok")
-        self.assertEqual((rec["dev"]["tag"], rec["dev"]["draft"]), ("v1.0.1-dev.9", True))
-        self.assertTrue(releasecheck.is_draft("v1.0.1-dev.9"))
-        self.configure("dev", "")
-        rec = releasecheck.check()
-        self.assertEqual(self.asked[-1], "", "no token, nothing sent")
-        self.assertEqual(rec["dev"]["tag"], "v1.0.1-dev.5", "a draft is not seen without it")
-        self.configure("normal", "tok")
-        releasecheck.check()
-        self.assertEqual(self.asked[-1], "", "the normal channel never sends it")
-        self.assertFalse(releasecheck.is_draft("v1.0.1-dev.9"))
-
-
-class TheToken(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        saved = (settings.FILE, settings.write_json, os.environ.get("DEBUG_MODE"))
-
-        def back():
-            settings.FILE, settings.write_json = saved[:2]
-            os.environ.pop("DEBUG_MODE", None) if saved[2] is None else os.environ.__setitem__("DEBUG_MODE", saved[2])
-        self.addCleanup(back)
-        settings.FILE, settings.write_json = self.tmp / "settings.json", lambda p, d: Path(p).write_text(json.dumps(d))
-
-    def test_the_token_is_debug_modes_alone(self):
-        os.environ.pop("DEBUG_MODE", None)
-        self.assertIn("debug mode", settings.set_many({"release_token": "ghp_x"}).get("error", ""))
-        os.environ["DEBUG_MODE"] = "1"
-        self.assertTrue(settings.set_many({"release_token": "ghp_x"}).get("ok"))
-        self.assertEqual(settings.secret("release_token"), "ghp_x")
-        self.assertNotIn("ghp_x", json.dumps(settings.effective().get("release_token")), "never sent back to the page")
-        os.environ.pop("DEBUG_MODE")
-        settings.reset_debug()
-        self.assertEqual(settings.secret("release_token"), "", "cleared at a start out of debug mode")
+    def test_the_update_check_never_takes_a_draft(self):
+        for channel in ("dev", "normal"):
+            releasecheck.configure(version=lambda: "1.0.0", bare_metal=lambda: True, channel=lambda c=channel: c)
+            rec = releasecheck.check()
+            self.assertEqual(self.asked[-1], "", "nothing is sent with the ask")
+            self.assertEqual(rec["dev"]["tag"], "v1.0.1-dev.5", "a draft is not seen")
 
 
 if __name__ == "__main__":

@@ -89,17 +89,15 @@ DIALS = (("gate.roadmap", "Add to roadmap", "auto", "aerie roadmap add"),
          ("devbuild", "Run its container", "deny", "aerie devapp"),
          ("makevms", "Make VMs", "deny", "aerie vm"),
          ("kube", "Deploy to Kubernetes", "deny", "aerie k8s"),
-         ("discord", "Manage Discord", "deny", "aerie discord"),
          ("schedules", "Set schedules", "ask", "aerie schedule"),
          ("installpacks", "Install a tool pack", "ask", "aerie tool install"),
          ("report", "Report AerieOS bugs", "auto", "aerie report"),
          ("sign", "Sign a build", "ask", "aerie sign"),
          ("keys", "Manage signing keys", "ask", "aerie sign key"),
-         ("release", "Tag and publish a release", "ask", "aerie version release"),
-         ("pc", "Use a lent PC", "deny", "aerie pc"))
+         ("release", "Tag and publish a release", "ask", "aerie version release"))
 # The dials a space with no repository keeps: what a session may run and ask
 # for, none of what it would enter into a notebook or ship.
-WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report", "pc")
+WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report")
 
 
 def dial_label(key):
@@ -212,19 +210,26 @@ def configure(*, write_json, state):
 # session enters into its notebook) stays the repository's.
 GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "test_node",
                 "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "devbuild", "makevms", "vm_caps", "installpacks",
-                "kube", "discord", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
-# The dials a repository may set apart from its project:
-# the project's Agents may holds the defaults, and a
-# repository inherits each unless its record names the dial in `overrides`,
-# the notebook's own choice. A gate is named gate.KIND. "inherit" written
-# to one takes the override away.
-OVERRIDABLE = ("devbuild", "makevms", "kube", "discord", "schedules", "installpacks", "report", "sign", "keys", "release", "pc", "test_change", "test_node")
+                "kube", "schedules", "test_change", "gpu", "report", "sign", "keys", "release")
+# The dials a repository may set apart from its project: only those that
+# act on the repository itself (its tree, its git host, its releases and
+# version), since a session runs in the space and works in every one of its
+# repositories, so a dial for something of the space's (its VMs, its
+# schedules, the tool packs it may install, its notebook) is one switch on
+# the space.
+# The project's Agents may holds the defaults, and a repository inherits each
+# unless its record names the dial in `overrides`. A gate is named gate.KIND.
+# "inherit" written to one takes the override away.
+OVERRIDABLE = ("devbuild", "kube", "sign", "keys", "release", "test_change", "test_node")
+# The notebook's gates a repository may set apart: what a session fills in
+# of its build and test. The rest of the notebook's are the space's.
+REPO_GATES = ("settings",)
 INHERIT = "inherit"
 
 
 # What each dial reads as when nothing is set.
-DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "discord": "deny", "schedules": "ask", "installpacks": "ask", "report": "auto", "sign": "ask",
-                 "keys": "ask", "release": "ask", "pc": "deny", "test_change": "wait", "test_node": ""}
+DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "schedules": "ask", "installpacks": "ask", "report": "auto", "sign": "ask",
+                 "keys": "ask", "release": "ask", "test_change": "wait", "test_node": ""}
 
 
 def _dict_dials():
@@ -239,7 +244,11 @@ def _dict_dials():
 
 
 def _dial_parts():
-    return {f"{d}.{k}" for d, (keys, _) in _dict_dials().items() for k in keys}
+    """The parts of the dials made of parts that a repository may set apart:
+    how it pushes and what its git host allows, whole, and of the gates
+    REPO_GATES alone."""
+    return {f"{d}.{k}" for d, (keys, _) in _dict_dials().items() for k in keys
+            if d != "gate" or k in REPO_GATES}
 
 
 def _overrides_of(rec):
@@ -307,13 +316,18 @@ def _over(project, rec, raw):
     key = _rp()[0](project) if _rp() else ""
     if key:
         g = _clean(raw.get(key))
-        own = set(rec.get("overrides") or [])
+        # Only what a repository may set apart: an override of a space's
+        # dial left in a record from before is not read.
+        own = set(_overrides_of(rec))
         dicts = _dict_dials()
         mine = {d: dict(rec.get(d) or {}) for d in dicts}
         rec.update({f: g[f] for f in GROUP_FIELDS if not (f in OVERRIDABLE and f in own) and f not in dicts})
         for d, (keys, _) in dicts.items():
             rec[d] = {k: mine[d].get(k, g[d][k]) if f"{d}.{k}" in own else g[d][k] for k in keys}
-        rec["project_dials"] = {f: g[f] for f in OVERRIDABLE} | {d: dict(g[d]) for d in dicts}
+        rec["project_dials"] = {f: g[f] for f in DIAL_DEFAULTS} | {d: dict(g[d]) for d in dicts}
+        # Which dials this repository may set apart; the others are the
+        # space's, shown and saved as the space's from its notebook too.
+        rec["repo_dials"] = sorted(set(OVERRIDABLE) | _dial_parts())
         # The space's hosting nodes, less the ones this repository keeps its
         # containers off; the space's whole list beside them.
         off = set(rec.get("hosts_off") or [])
@@ -358,7 +372,10 @@ def adopt(key, first):
         moved = tuple(GROUP_FIELDS) + ("gate",)
         rec = {f: was[f] for f in moved if f in was}
         if rec:
-            d["projects"][key] = rec
+            # What the space holds already (a dial of the space's saved from
+            # this repository's door is written there) stands over the move.
+            have = d["projects"].get(key) if isinstance(d["projects"].get(key), dict) else {}
+            d["projects"][key] = rec | have
             for f in moved:
                 was.pop(f, None)
             was.pop("overrides", None)
@@ -484,7 +501,11 @@ def set_for_user(uid, project, patch):
         users = d.setdefault("users", {})
         mine = users.setdefault(str(uid), {})
         cur = _clean_user(mine.get(str(project)))
-        for k in list(USER_CHOICES) + list(USER_TEXT):
+        # Every key a person's record has (_clean_user): the lists' and the
+        # texts', and Any model's pick, which is on neither and was read,
+        # held to its shape and never written: the pick was dropped on every
+        # save and the next session ran on the program's own default.
+        for k in list(cur):
             if k in patch:
                 cur[k] = patch[k]
         cur = _clean_user(cur)
@@ -641,10 +662,6 @@ def _clean(rec):
             # `deny` by default, `ask` puts each in front of a person, `auto`
             # lets it; an environment marked production asks whatever it says.
             "kube": _devbuild(rec.get("kube")),
-            # Whether a session may apply its space's Discord layout,
-            # read as kube is; a change that removes, changes a permission or
-            # reaches members asks a person whatever it says.
-            "discord": _devbuild(rec.get("discord")),
             # Whether a session may add a tool pack from the vetted catalog:
             # `ask` by default puts it to a person who may
             # curate, `auto` adds it at the index's pin, `deny` refuses.
@@ -678,10 +695,6 @@ def _clean(rec):
             # controller with the project's own credentials, which no session
             # holds. Ask by default.
             "release": rec.get("release") if rec.get("release") in SIGN_MODES else "ask",
-            # Agents may: Use a lent PC, one of SIGN_MODES (aerie pc):
-            # the verbs a person's Windows companion lends this
-            # project. Deny by default: it is somebody's own machine.
-            "pc": rec.get("pc") if rec.get("pc") in SIGN_MODES else "deny",
             # How long a capture (a reel's sheet, an emulator shot) stays in
             # dist/ before the Artifacts tab's sweep removes it. By
             # age and never by need: two sessions on one project may each
@@ -698,36 +711,11 @@ def _clean(rec):
             # How many dev builds of each kind the Artifacts tab keeps in
             # dist/ before it removes the older; 0 keeps them all.
             "dev_keep": _dev_keep(rec.get("dev_keep")),
-            # What this project's sessions may read for debugging, by an
-            # administrator's grant: the machine logs
-            # of these nodes, and the controller's diagnostics. Per project,
-            # not per node: a node's tick reached every project on it.
-            "log_from": _log_from(rec),
-            "diag": rec.get("diag") is True,
             # Gradle builds on the node's own disk rather than the projects
             # share: a build folder emptied on NFS while the daemon
             # holds a file in it keeps a .nfs file and will not go. On unless
             # the project says otherwise.
             "build_local": rec.get("build_local") is not False}
-
-
-def _log_from(rec):
-    """The node ids this project's sessions may read machine logs from."""
-    got = rec.get("log_from") if isinstance(rec.get("log_from"), list) else []
-    out = []
-    for n in got:
-        n = str(n or "")[:40]
-        if n and n not in out:
-            out.append(n)
-    return out[:32]
-
-
-def debug_changed(project, req):
-    """Whether the dialog's debug grants differ from the stored ones: the
-    dialog sends every field on every save, and only a change is gated."""
-    cur = get(project) or {}
-    return (("log_from" in req and _log_from({"log_from": req.get("log_from")}) != cur.get("log_from"))
-            or ("diag" in req and (req.get("diag") is True) != cur.get("diag")))
 
 
 CAPTURE_DAYS = 7
@@ -839,12 +827,14 @@ def all_projects(workspace=None):
 def _agent_default(rec):
     """The coding agent a project's Start names: a live agent's id it does
     not switch off; when it names none (or one it switched off), the first
-    of the table's it leaves on."""
+    of the table's it leaves on; "" where no agent is installed, since none
+    comes with AerieOS and Start then names none."""
     a = agents.get(rec.get("agent_default"))
     off = _agents_off(rec)
     if a and a.id not in off:
         return a.id
-    return next((x.id for x in agents.live() if x.id not in off), agents.default().id)
+    d = agents.default()
+    return next((x.id for x in agents.live() if x.id not in off), d.id if d else "")
 
 
 # A person's sessions of one agent on one project at once, unless
@@ -1071,6 +1061,14 @@ def set_prefs(project, scope=None, **kw):
     if not key:
         return _set_prefs(project, **_no_inherit(kw))
     to_project = scope == "project"
+    # A gate of the space's, saved from a repository's door, is the space's.
+    if not to_project and isinstance(kw.get("gate"), dict):
+        space = {k: v for k, v in kw["gate"].items() if k not in REPO_GATES and v != INHERIT}
+        kw = kw | {"gate": {k: v for k, v in kw["gate"].items() if k in REPO_GATES}}
+        if space:
+            got = _set_prefs(key, gate=space)
+            if got.get("error"):
+                return got
     dial = lambda k: k in OVERRIDABLE or k in _dict_dials()            # noqa: E731
     mine = {k: v for k, v in kw.items() if (k not in GROUP_FIELDS or dial(k)) and not (to_project and dial(k))}
     theirs = {k: v for k, v in kw.items() if v is not None and ((k in GROUP_FIELDS and not dial(k)) or (to_project and dial(k)))}
@@ -1113,7 +1111,7 @@ def _no_inherit(kw):
     repository in none, has nothing to inherit from."""
     out = {}
     for k, v in kw.items():
-        if k in OVERRIDABLE and v == INHERIT:
+        if k in DIAL_DEFAULTS and v == INHERIT:
             continue
         if k in _dict_dials() and isinstance(v, dict):
             v = {gk: gv for gk, gv in v.items() if gv != INHERIT}
@@ -1126,8 +1124,8 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
               devbuild=None, tests_in=None, test_node=None, report=None, workspace=None, sign=None, keys=None,
               test_change=None, capture_days=None, reads=None, sees=None, gpu=None, dev_keep=None,
               snapshot_days=None, release_gate=None, files_table=None, files=None,
-              release=None, log_from=None, diag=None, build_local=None, reaches=None, hosts=None,
-              pc=None, tc_off=None, packs_on=None, makevms=None, kube=None, discord=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
+              release=None, build_local=None, reaches=None, hosts=None,
+              tc_off=None, packs_on=None, makevms=None, kube=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
               agent_default=None, agent_slots=None, overrides=None):
     """Change any of one project's settings; None leaves it, "" clears it.
     `overrides` is {dial name: True to set it apart from the project,
@@ -1171,11 +1169,12 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             bad = [x for x in got if x not in {a.id for a in agents.rows()}]
             if bad:
                 return {"error": f"agents_off names coding agents, not {', '.join(map(str, bad))}"}
-            if all(a.id in got for a in agents.live()):
+            # Where none is installed there is none to leave on: no coding agent comes with AerieOS.
+            if agents.live() and all(a.id in got for a in agents.live()):
                 return {"error": f"one coding agent stays on for {project}: leave at least one ticked"}
             cur["agents_off"] = _agents_off({"agents_off": got})
-        if agent_default is not None:
-            a = agents.get(str(agent_default or agents.default().id))
+        if agent_default is not None and (agent_default or agents.live()):
+            a = agents.get(str(agent_default)) if agent_default else agents.default()
             if not a:
                 return {"error": f"agent_default is one of {', '.join(x.id for x in agents.live())}, not {agent_default}"}
             if a.id in cur["agents_off"]:
@@ -1277,10 +1276,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             if kube not in DEVBUILD_MODES:
                 return {"error": f"kube is one of {', '.join(DEVBUILD_MODES)}, not {kube}"}
             cur["kube"] = kube
-        if discord is not None:
-            if discord not in DEVBUILD_MODES:
-                return {"error": f"discord is one of {', '.join(DEVBUILD_MODES)}, not {discord}"}
-            cur["discord"] = discord
         if installpacks is not None:
             if installpacks not in DEVBUILD_MODES:
                 return {"error": f"installpacks is one of {', '.join(DEVBUILD_MODES)}, not {installpacks}"}
@@ -1312,10 +1307,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             if release not in SIGN_MODES:
                 return {"error": f"release is one of {', '.join(SIGN_MODES)}, not {release}"}
             cur["release"] = release
-        if pc is not None:
-            if pc not in SIGN_MODES:
-                return {"error": f"pc is one of {', '.join(SIGN_MODES)}, not {pc}"}
-            cur["pc"] = pc
         if report is not None:
             if report not in REPORT_MODES:
                 return {"error": f"report is one of {', '.join(REPORT_MODES)}, not {report}"}
@@ -1382,19 +1373,14 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             cur["hosts"] = _hosts_of({"hosts": hosts if isinstance(hosts, list) else str(hosts).split(",")})
         if hosts_off is not None:
             cur["hosts_off"] = _hosts_of({"hosts": hosts_off if isinstance(hosts_off, list) else str(hosts_off).split(",")})
-        if log_from is not None:
-            cur["log_from"] = _log_from({"log_from": log_from})
-        if diag is not None:
-            cur["diag"] = diag is True
         if build_local is not None:
             cur["build_local"] = build_local is not False
         # An empty pair is removed rather than stored: the file then says only
         # what somebody chose, and a project left alone leaves no trace to read
         # past when its directory is renamed or deleted.
         if (cur["node"] or cur["hosts"] or cur["hosts_off"] or cur["reads"] or cur["sees"] or cur["reaches"]
-                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] != agents.default().id
+                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] not in ("", agents.default_id())
                 or cur["agent_slots"] != AGENT_SLOTS
-                or cur["log_from"] or cur["diag"]
                 or not cur["build_local"]
                 or cur["build"] or cur["test"] or cur["outputs"]
                 or any(v != "auto" for v in cur["gate"].values())
@@ -1404,7 +1390,9 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 or cur["snapshot_days"] != SNAPSHOT_DAYS
                 or cur["release_gate"] != "refuse" or not cur["files_table"] or cur["files"]
                 or cur["sign"] != "ask" or cur["keys"] != "ask" or cur["release"] != "ask"
-                or cur["pc"] != "deny" or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
+                or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
+                or cur["makevms"] != "deny" or cur["kube"] != "deny"
+                or cur["vm_caps"] != VM_CAPS
                 or cur["dev_keep"] != DEV_KEEP
                 or cur["overrides"]
                 or cur["gitpol"] != GITPOL_DEFAULT or cur["forgepol"] != FORGEPOL_DEFAULT):
@@ -1426,8 +1414,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("makevms", None)
             if cur["kube"] == "deny":
                 rec.pop("kube", None)
-            if cur["discord"] == "deny":
-                rec.pop("discord", None)
             if cur["installpacks"] == "ask":
                 rec.pop("installpacks", None)
             if cur["schedules"] == "ask":
@@ -1446,8 +1432,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("keys", None)
             if cur["release"] == "ask":
                 rec.pop("release", None)
-            if cur["pc"] == "deny":
-                rec.pop("pc", None)
             if cur["gpu"] == "on":
                 rec.pop("gpu", None)
             if cur["capture_days"] == CAPTURE_DAYS:
@@ -1464,7 +1448,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("dev_keep", None)
             if cur["build_local"]:
                 rec.pop("build_local", None)
-            if cur["agent_default"] == agents.default().id:
+            if cur["agent_default"] in ("", agents.default_id()):
                 rec.pop("agent_default", None)
             if cur["agent_slots"] == AGENT_SLOTS:
                 rec.pop("agent_slots", None)
@@ -1481,21 +1465,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
     return {"ok": True, "project": project} | cur
 
 
-def reset_debug():
-    """Every project's Debug grants (machine logs, the diagnostics) taken
-    off, on a controller started without DEBUG_MODE=1 (settings.reset_debug).
-    How many projects had any."""
-    n = 0
-    with _lock:
-        d = _load()
-        for rec in d["projects"].values():
-            if isinstance(rec, dict) and (rec.get("log_from") or rec.get("diag")):
-                rec.pop("log_from", None)
-                rec.pop("diag", None)
-                n += 1
-        if n:
-            write_json(FILE, d)
-    return n
+
 
 
 def forget(project):
@@ -1552,12 +1522,10 @@ end_agents = None
 net_nudge = None
 # ...and what its asks and refusals read: a node's row and whether it only
 # hosts (nodes.node, nodes.host_only), whether the node store opened,
-# whether debug mode can be on at all (settings.debug_available), and the
-# synced nodes told that a space's node set moved (wssync.held_changed).
+# and the synced nodes told that a space's node set moved (wssync.held_changed).
 node_of = None
 host_only = None
 nodes_up = None
-debug_available = None
 held_changed = None
 
 
@@ -1591,8 +1559,7 @@ def project_changes(name, req):
         if k in YOURS or k in ("project", "restart"):
             continue
         if k not in cur:
-            # A field the record does not keep under that name (diag,
-            # log_from and the like are kept; anything else is a change).
+            # A field the record does not keep under that name is a change.
             out.append(k)
             continue
         c = cur[k]
@@ -1624,9 +1591,7 @@ def project_changes(name, req):
 OWNER_ONLY = "which other spaces a space's sessions may read is set by AerieOS's owner alone"
 
 
-def debug_only(req):
-    """A save from the Debug page: its grants and nothing else."""
-    return set(req) <= {"project", "diag", "log_from"}
+
 
 
 def _nodes_sent(name, req):
@@ -1656,10 +1621,6 @@ def _nodes_fit(name, req):
         return {"error": f"{', '.join(host)} hosts containers only: no space's code "
                          "or sessions go there. Send a container to it from the "
                          "Containers page instead"}, 400
-    # A disabled node is kept but not offered.
-    off = _named([n for n in want if n and (node_of(n) or {}).get("state") == "disabled"])
-    if off:
-        return {"error": f"{', '.join(off)} is disabled on the Nodes page: Enable it there first"}, 400
     return None
 
 
@@ -1718,14 +1679,6 @@ def _reaches_fit(name, req):
     return None
 
 
-def _debug_fit(name, req):
-    # Granted only where debug mode can be on at all (DEBUG_MODE=1); a
-    # grant taken off is always allowed.
-    if not debug_available() and (req.get("diag") is True or req.get("log_from")):
-        return {"error": "the debug options are not available on this controller"}, 403
-    return None
-
-
 def _dial_change(key):
     return lambda name, req: req.get(key) is not None and str(req.get(key)) != get(name)[key]
 
@@ -1755,10 +1708,6 @@ SAVE_ASKS = (
     # The addresses its sessions may still reach where the node filters
     # their network: a hole in a shared node's firewall.
     ("nodes-write", _reaches_change, None, _reaches_fit),
-    # What its sessions may read for debugging (the machine logs of named
-    # nodes, the controller's diagnostics): the debug grant's.
-    ("", debug_changed, None, _debug_fit),
-    ("debug", debug_changed, None, None),
     # The dial that hands a session this space's container: it lets a
     # session create one and set its env, which is Docker configuration.
     ("docker-write", _dial_change("devbuild"), None, None),
@@ -1769,8 +1718,6 @@ SAVE_ASKS = (
     ("space:vms-write", _vm_change, None, None),
     # Deploy to Kubernetes: handing a session the space's deploys.
     ("space:deploy", _dial_change("kube"), None, None),
-    # Handing a session the space's Discord server: the connection's own.
-    ("space:settings", _dial_change("discord"), None, None),
     # Handing a session the space's own schedules, of what it may already do.
     ("space:settings", _dial_change("schedules"), None, None),
     # Then the rest: the space's own settings. What is the asker's own
@@ -1819,7 +1766,7 @@ def dialog_save(name, req, uid):
                   test=req.get("test"), outputs=req.get("outputs"),
                   gate=req.get("gate"), gitpol=req.get("gitpol"), forgepol=req.get("forgepol"),
                   devbuild=req.get("devbuild"),
-                  makevms=req.get("makevms"), kube=req.get("kube"), discord=req.get("discord"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"), schedules=req.get("schedules"),
+                  makevms=req.get("makevms"), kube=req.get("kube"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"), schedules=req.get("schedules"),
                   tests_in=req.get("tests_in"), test_node=req.get("test_node"),
                   test_change=req.get("test_change"), gpu=req.get("gpu"),
                   report=req.get("report"), capture_days=req.get("capture_days"),
@@ -1828,13 +1775,12 @@ def dialog_save(name, req, uid):
                   files_table=req.get("files_table") if isinstance(req.get("files_table"), bool) else None,
                   files=req.get("files"),
                   dev_keep=req.get("dev_keep"), sign=req.get("sign"), keys=req.get("keys"),
-                  release=req.get("release"), pc=req.get("pc"),
+                  release=req.get("release"),
                   reads=req.get("reads"), sees=req.get("sees"),
                   reaches=req.get("reaches"), hosts=req.get("hosts"), hosts_off=req.get("hosts_off"),
                   tc_off=req.get("tc_off"), packs_on=req.get("packs_on"),
                   agents_off=req.get("agents_off"), agent_default=req.get("agent_default"),
                   agent_slots=req.get("agent_slots"),
-                  log_from=req.get("log_from"), diag=req.get("diag") if isinstance(req.get("diag"), bool) else None,
                   build_local=req.get("build_local") if isinstance(req.get("build_local"), bool) else None,
                   workspace=WORKSPACE)
     # ...and what is the ASKING ACCOUNT's rather than the project's: the

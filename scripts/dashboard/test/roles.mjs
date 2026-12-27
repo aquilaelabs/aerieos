@@ -123,13 +123,12 @@ for (const who of CAST) {
 
   // Settings that are not theirs: refused, with a reason, and nothing moved.
   // A real change: the value flipped from what it is now.
-  const was = !!(await api(page, '/api/settings')).settings?.offer_unvetted?.value;
-  const ctl = await api(page, '/api/settings', { set: { offer_unvetted: !was } });
+  const was = !!(await api(page, '/api/settings')).settings?.count_install?.value;
+  const ctl = await api(page, '/api/settings', { set: { count_install: !was } });
   if (who.role === 'owner' || isAdmin) {
-    // Admin is built in with everything the owner may do,
-    // the debug settings included.
+    // Admin is built in with everything the owner may do.
     ok(ctl.status === 200, `${tag} changes a controller setting (${ctl.status})`);
-    await api(page, '/api/settings', { set: { offer_unvetted: was } });
+    await api(page, '/api/settings', { set: { count_install: was } });
   } else {
     ok(ctl.status === 403, `${tag} is refused the controller's settings (${ctl.status})`);
     for (const [path, body] of [['/api/users', { action: 'add', name: 'x.nope', password: 'nopenope1', role: 'user' }],
@@ -225,14 +224,14 @@ await section("meeting each other", async () => {
   ok(models.every(m => m === 'sonnet'), `each person's own model on alpha is their own setting (${models.join(', ')})`);
 });
 
-// ---- found walking the dev pair ----------------------------------------------
+// ---- found walking a test install ----------------------------------------------
 // A member whose role reads Project settings and does not write them
 // (lib.mjs MEMBER) is refused the project's own settings, and keeps what is
 // their own there; the page is told, to lock them with the reason.
 // Such a member is not handed every account name by the People view.
 // A role removed is taken off every account that held it, so a role
 // made later under its name gives them nothing.
-await section("found walking the dev pair", async () => {
+await section("found walking a test install", async () => {
   const u2 = await pageFor(CAST.find(c => c.name === 'w.user2'));
   const own = await api(u2, '/api/prefs', { project: 'alpha', capture_days: 9 });
   ok(own.status === 403, `a member without Space settings is refused a space setting (${own.status} ${own.error || ''})`);
@@ -333,6 +332,160 @@ await section("Accounts and roles Read alone", async () => {
     mem: !!document.querySelector(`#pane0 [data-project="${p}"]`) }), notTheirs);
   ok(!nb.loading && !nb.mem && nb.arg !== notTheirs,
      `a plain account sent to a space not theirs by link is not left on a notebook loading forever (${JSON.stringify(nb)})`);
+});
+
+// ---- what is not theirs to give is dead on the row -------------------------
+// An account that manages accounts through a role of its own gives what it
+// holds and nothing past it. Every role's box was live for it, and the ones
+// it may not give were refused at Save: the box is dead where the person
+// does not hold the role, with why on the row, and one the person holds
+// stays live to take away.
+await section("a role past the giver's own is dead on its row, with why", async () => {
+  const [owner] = CAST;
+  const who = { name: 'w.hr', pw: 'pw-w.hr-1', role: 'user', projects: [] };
+  make(who.name, 'user', []);
+  const sets = [
+    await api(owner.page, '/api/roles', { action: 'set', name: 'hr', scope: 'global', perms: { accounts: 'write' } }),
+    await api(owner.page, '/api/roles', { action: 'set', name: 'jobber', scope: 'global', perms: { jobs: 'write' } }),
+    await api(owner.page, '/api/roles', { action: 'assign', name: who.name, roles: ['hr'], project_roles: {} })];
+  ok(sets.every(r => r.status === 200), `hr (Accounts and roles Write) is ${who.name}'s, and jobber holds Jobs (${sets.map(r => r.status + (r.error ? ' ' + r.error : '')).join(', ')})`);
+  const page = await pageFor(who);
+  const rd = await api(page, '/api/roles');
+  ok(rd.status === 200 && !!rd.nogive?.roles?.jobber && !rd.nogive.roles.hr,
+     `the server names what is not his to give, and why (${JSON.stringify(rd.nogive?.roles)})`);
+  // The person's fields as the page draws them from a fresh read of the
+  // roles (the page's own read, as after a save).
+  const fields = async name => {
+    // What is staged is dropped once the read has landed: dropped before
+    // it, a draw in between staged the roles as they were again.
+    await page.evaluate(async () => { openUsersTab(); await loadRoles(); rolesPeopleDraft = null; });
+    await page.waitForSelector(`.userstab [data-upick="${name}"]`, { timeout: 15000 });
+    await page.click(`.userstab [data-upick="${name}"]`);
+    await page.waitForSelector('.userstab #ueAccess [data-rglobal="jobber"]', { timeout: 15000 }).catch(() => {});
+    await settled(page);
+  };
+  const look = async () => {
+    await fields('w.user1');
+    return page.evaluate(() => { const box = n => document.querySelector(`.userstab #ueAccess [data-rglobal="${n}"]`);
+      return { jobber: box('jobber') ? [box('jobber').disabled, box('jobber').checked] : null, hr: box('hr') ? box('hr').disabled : null,
+               admin: box('admin') ? [box('admin').disabled, box('admin').closest('label').classList.contains('nogive')] : null,
+               why: [...document.querySelectorAll('.userstab #ueAccess .rnogive')].filter(e => e.checkVisibility()).map(e => e.textContent.trim()),
+               red: [...document.querySelectorAll('.userstab #ueAccess .rnogive')].filter(e => e.classList.contains('bad')).length }; });
+  };
+  const dead = await look();
+  ok(dead.jobber && dead.jobber[0] === true && dead.jobber[1] === false && dead.hr === false
+     && dead.why.some(t => /^jobber holds .*Jobs.*, which you do not hold at that level: an administrator gives it\.$/.test(t)) && dead.red === 0,
+     `the box of a role past his own is dead, with why on the row and not in red; the one he holds is live (${JSON.stringify(dead)})`);
+  ok(dead.admin && dead.admin[0] === true && dead.admin[1] === true
+     && dead.why.some(t => /^Administrator holds \d+ areas, which you do not hold at that level: an administrator gives it\.$/.test(t)),
+     `...the built-in Administrator among them, ghosted, its many areas said as a count (${JSON.stringify(dead.admin)})`);
+  // Held by the person already, it is his to take away: live, ticked, and no line.
+  const giv = await api(owner.page, '/api/roles', { action: 'assign', name: 'w.user1', roles: ['jobber'] });
+  const kept = await look();
+  ok(giv.status === 200 && kept.jobber && kept.jobber[0] === false && kept.jobber[1] === true && !kept.why.some(t => /^jobber /.test(t)),
+     `...and one the person holds is live and ticked, to take away, with no line (${giv.status}; ${JSON.stringify(kept)})`);
+  await api(owner.page, '/api/roles', { action: 'assign', name: 'w.user1', roles: [] });
+  // The same on a space, where its line is inside the space's own row.
+  const all = await api(owner.page, '/api/roles');
+  const ALPHA = await owner.page.evaluate(ks => ks.find(k => projLabel(k) === 'alpha') || '', all.projects || []);
+  make('w.kept', 'user', ['alpha']);
+  const more = [
+    await api(owner.page, '/api/roles', { action: 'set', name: 'walker', scope: 'projects', perms: { projects: 'read' } }),
+    await api(owner.page, '/api/roles', { action: 'set', name: 'mover', scope: 'projects', perms: { projects: 'write' } }),
+    await api(owner.page, '/api/roles', { action: 'assign', name: who.name, project_roles: { [ALPHA]: ['walker'] } }),
+    await api(owner.page, '/api/roles', { action: 'assign', name: 'w.kept', project_roles: { [ALPHA]: ['walker', 'mover'] } })];
+  const onSpace = async () => {
+    await fields('w.kept');
+    return page.evaluate(a => { const box = n => document.querySelector(`.userstab #ueAccess [data-rproject="${a}"] [data-rprole="${n}"]`);
+      return { mover: box('mover') ? [box('mover').disabled, box('mover').checked] : null, walker: box('walker') ? box('walker').disabled : null,
+               why: [...document.querySelectorAll(`.userstab #ueAccess [data-rproject="${a}"] .rnogive`)].map(e => e.textContent.trim()) }; }, ALPHA);
+  };
+  const held = await onSpace();
+  ok(more.every(r => r.status === 200) && held.mover && held.mover[0] === false && held.mover[1] === true && held.walker === false
+     && !held.why.some(t => /^mover /.test(t)),
+     `a role the person holds on a space is live and ticked the same way (${more.map(r => r.status).join(',')}; ${JSON.stringify(held)})`);
+  await api(owner.page, '/api/roles', { action: 'assign', name: 'w.kept', project_roles: { [ALPHA]: ['walker'] } });
+  // Taken away by somebody else while it is still ticked in what is staged
+  // here: the tick is live, to take off, and never a dead box that is ticked.
+  const stale = await page.evaluate(async a => { await loadRoles(); usersRedraw();
+    const b = document.querySelector(`.userstab #ueAccess [data-rproject="${a}"] [data-rprole="mover"]`);
+    return b ? [b.disabled, b.checked] : null; }, ALPHA);
+  ok(stale && stale[0] === false && stale[1] === true,
+     `...taken away by somebody else while still ticked here, the tick stays live to take off (${JSON.stringify(stale)})`);
+  const gone = await onSpace();
+  ok(gone.mover && gone.mover[0] === true && gone.mover[1] === false
+     && gone.why.some(t => /^mover holds .* here, which you do not hold there: the space's owner or an administrator gives it\.$/.test(t)),
+     `...and opened afresh, its box is dead inside the space's row, with why (${JSON.stringify(gone)})`);
+  ok(page.errors.length === 0, `[${who.name}] no console errors${page.errors.length ? ': ' + page.errors.slice(0, 2).join(' | ') : ''}`);
+});
+
+// ---- requiring a second factor is the role's setting ---------------------
+// Its tick stages like the role's areas: nothing is written on the tick,
+// Save and Revert wake, Revert drops it, and Save writes it with the rest.
+await section("a role's two-factor tick stages behind Save", async () => {
+  const owner = await pageFor(CAST[0]);
+  const made = await api(owner, '/api/roles', { action: 'set', name: 'tfstage', scope: 'projects', perms: {}, note: 'staged two-factor' });
+  ok(!made.error, `a role to tick on (${made.error || 'made'})`);
+  await owner.evaluate(() => { rolesData = null; openRolesTab(); });
+  await owner.waitForSelector('.rolestab [data-rpick="tfstage"]', { timeout: 15000 });
+  await owner.click('.rolestab [data-rpick="tfstage"]');
+  await owner.waitForSelector('.rolestab #rolesTf', { timeout: 15000 });
+  const posts = [];
+  const count = r => { if (r.method() === 'POST' && /\/api\/roles/.test(r.url())) posts.push(r.postData() || ''); };
+  owner.on('request', count);
+  const bar = () => owner.evaluate(() => ({ tick: document.querySelector('#rolesTf').checked, save: !document.querySelector('#rolesSave').disabled,
+    revert: !document.querySelector('#rolesRevert').disabled, state: document.querySelector('#rolesSave').closest('.actbar')?.querySelector('.state')?.textContent || '' }));
+  await owner.click('.rolestab #rolesTf');
+  await settled(owner);
+  const staged = await bar(), wroteOnTick = posts.length;
+  await owner.click('.rolestab #rolesRevert');
+  await settled(owner);
+  const back = await bar();
+  await owner.click('.rolestab #rolesTf');
+  await owner.click('.rolestab #rolesSave');
+  await owner.waitForFunction(() => rolesData?.roles?.tfstage?.two_factor === true, null, { timeout: 15000 }).catch(() => {});
+  owner.off('request', count);
+  const kept = (await api(owner, '/api/roles')).roles?.tfstage?.two_factor === true;
+  ok(staged.tick && staged.save && staged.revert && staged.state === 'unsaved' && wroteOnTick === 0
+     && !back.tick && !back.save && kept && posts.some(b => /"two-factor"/.test(b)),
+     `the tick stages with Save and Revert, writing nothing until Save, which writes it (${JSON.stringify({ staged, wroteOnTick, back, kept, posts: posts.length })})`);
+  await api(owner, '/api/roles', { action: 'two-factor', name: 'tfstage', on: false });
+  await api(owner, '/api/roles', { action: 'remove', name: 'tfstage' });
+  await owner.close();
+});
+
+// A built-in role's areas are fixed, and its two-factor tick is still the
+// admin's to set: it has Save and Revert for that alone, and Save writes the
+// tick and nothing else (the tick once staged on a form with no Save).
+await section("a built-in role's two-factor tick has a Save of its own", async () => {
+  const owner = await pageFor(CAST[0]);
+  await owner.evaluate(() => { rolesData = null; openRolesTab(); });
+  await owner.waitForSelector('.rolestab [data-rpick="admin"]', { timeout: 15000 });
+  await owner.click('.rolestab [data-rpick="admin"]');
+  // The form the tab opened on has a tick too: wait for the one picked.
+  await owner.waitForFunction(() => document.querySelector('.rolestab .rhead b')?.textContent === 'Administrator' && document.querySelector('.rolestab #rolesTf'), null, { timeout: 15000 });
+  const posts = [];
+  const count = r => { if (r.method() === 'POST' && /\/api\/roles/.test(r.url())) posts.push(r.postData() || ''); };
+  owner.on('request', count);
+  const bar = () => owner.evaluate(() => ({ tick: document.querySelector('#rolesTf').checked, save: !!document.querySelector('#rolesSave') && !document.querySelector('#rolesSave').disabled,
+    revert: !!document.querySelector('#rolesRevert') && !document.querySelector('#rolesRevert').disabled }));
+  const idle = await bar();
+  await owner.click('.rolestab #rolesTf');
+  await settled(owner);
+  const staged = await bar();
+  await owner.click('.rolestab #rolesRevert');
+  await settled(owner);
+  const back = await bar();
+  await owner.click('.rolestab #rolesTf');
+  await owner.click('.rolestab #rolesSave');
+  await owner.waitForFunction(() => rolesData?.roles?.admin?.two_factor === true, null, { timeout: 15000 }).catch(() => {});
+  owner.off('request', count);
+  const kept = (await api(owner, '/api/roles')).roles?.admin?.two_factor === true;
+  await api(owner, '/api/roles', { action: 'two-factor', name: 'admin', on: false });
+  ok(!idle.tick && !idle.save && staged.tick && staged.save && staged.revert && !back.tick && !back.save && kept
+     && posts.length === 1 && /"two-factor"/.test(posts[0]),
+     `Save and Revert wake on the tick alone, and Save writes only the tick (${JSON.stringify({ idle, staged, back, kept, posts })})`);
+  await owner.close();
 });
 
 await done(browser);

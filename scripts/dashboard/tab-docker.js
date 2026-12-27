@@ -398,7 +398,10 @@ function dmUptime(cs){
 const DM_OUT = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M5 2H2v8h8V7M7 2h3v3M10 2 5.5 6.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>`;
 function dmOpenLink(d){
   if ((d.services || []).length > 1) return "";
-  const port = dmPorts(d)[0]?.pub;
+  // The app's own page where it was made from one, else the first port over
+  // TCP: a UDP port is no page, and docker lists them in no fixed order.
+  const ps = dmPorts(d);
+  const port = (d.app_port && ps.find(p => p.pub === String(d.app_port)) || ps.find(p => p.proto === "tcp"))?.pub;
   const url = d.route?.url && d.route.ready ? d.route.url : port ? `http://${daemonHost()}:${port}/` : "";
   if (!url) return "";
   return `<a class="btn primary dmopenb" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}">Open${port ? ` :${esc(port)}` : ""}${DM_OUT}</a>`;
@@ -528,7 +531,7 @@ function fillNodeSelect(sel, wrap, prefer, again, allow){
   // Every node when nothing narrows: a node does everything for the
   // projects bound to it (docs/nodes.md §13).
   const dnodes = (nodesList || []).filter(n =>
-    n.kind !== "local" && n.state !== "retired" && n.state !== "disabled"
+    n.kind !== "local" && n.state !== "retired"
     && (!allow || allow.includes(n.id)));
   // ...and drawn again when they land: loadNodes repaints only a Nodes tab,
   // so a draw here during a node-list reload lost the picker until something
@@ -546,7 +549,7 @@ function fillNodeSelect(sel, wrap, prefer, again, allow){
     const nums = s ? ` · cpu ${s.cpu_pct}% · ${Math.round(s.mem_used_mb / 1024 * 10) / 10}/${
         Math.round(s.mem_mb / 1024)}GB` : n.kind === "agent" ? " · quiet" : "";
     return `<option value="${esc(n.id)}"${n.id === want ? " selected" : ""}>${
-      esc(n.name)}: ${esc(n.state)}${nums}</option>`;
+      esc(n.name)}: ${esc(n.state === "draining" ? "paused" : n.state)}${nums}</option>`;
   }).join(""));
 }
 
@@ -689,13 +692,19 @@ function openRelocate(project, instance){
   $("rlmodal").hidden = false;
   postJSON("/api/devapp", {project, instance, action: "env-get"}).then(j => {
       if (!rlFor || rlFor.instance !== instance) return;
+      // A read the server refused answers {error}, not a throw: taken as an
+      // empty env, a Move then wrote nothing over the instance's own. Its
+      // env is left unread (envWas undefined), so it goes as it stands.
+      if (j.error){ $("rlEnvHint").textContent = `its env could not be read (${j.error}): it goes with it as it stands`; return; }
       $("rlEnv").value = j.text || "";
       rlFor.envWas = j.text || "";
       rlFor.seeded = !!j.seeded;
+      rlFor.pulls = !!j.pulls;
+      rlSay();
       $("rlEnvHint").textContent = j.seeded
         ? "It has no env of its own: this is its space's .env.example, written as its env only if you change it."
         : "Its env as it is now: change what the new node needs (a port, an address) before it starts there.";
-    }).catch(() => { $("rlEnvHint").textContent = "its env could not be read: what is written here becomes it"; });
+    }).catch(() => { $("rlEnvHint").textContent = "its env could not be read: it goes with it as it stands"; });
 }
 
 function rlSay(){
@@ -709,13 +718,16 @@ function rlSay(){
   // said before the press; kept as the archive for the row's Unpack later;
   // or nothing, the container alone.
   const data = document.querySelector('input[name="rlData"]:checked')?.value || "unpack";
+  // It arrives built and down: the person starts it there with Up on its
+  // row, so nothing serves from the new node before they say.
   $("rlModeHint").textContent = move
-    ? (data === "none" ? `It stops, and it is built and started on ${where} with empty volumes. `
-        : `It stops, its volumes and data directory go with it, and it is built and started on ${where}. `)
-      + "Once it is up there its containers here come down; this node keeps its volumes until you remove them. "
-      + "If it does not come up there, it comes back up here."
-    : data === "none" ? `Nothing here changes; the copy is built and started on ${where} with empty volumes.`
-    : `If it is running it stops for as long as its data takes to copy, then starts again here; the copy is built and started on ${where} with that data.`;
+    ? (data === "none" ? `It stops, and it is built on ${where} with empty volumes, `
+        : `It stops, its volumes and data directory go with it, and it is built on ${where}, `)
+      + "down there until you press Up on its row. Once it is built there its containers here come down; "
+      + "this node keeps its volumes until you remove them. If it does not build there, it comes back up here."
+    : data === "none" ? `Nothing here changes; the copy is built on ${where} with empty volumes, down until you press Up on its row there.`
+    : data === "archive" ? `If it is running it stops for as long as its data takes to pack, then starts again here; the copy is built on ${where} with empty volumes, its data beside it as an archive, down until you press Up on its row there.`
+    : `If it is running it stops for as long as its data takes to copy, then starts again here; the copy is built on ${where} with that data, down until you press Up on its row there.`;
   $("rlDataHint").className = data === "unpack" ? "hint warn" : "hint";
   $("rlDataHint").textContent = data === "archive"
     ? `The archive lands in its compose directory on ${where} and stays there; it starts on empty volumes, and its row there offers Unpack when you are ready.`
@@ -724,6 +736,9 @@ function rlSay(){
   const own = (state?.projects?.find(p => p.name === rlFor.whose)?.prefs?.nodes || []);
   const node = $("rlNode").value;
   $("rlNodeHint").textContent = !node ? "There is no other node to send it to."
+    // A written container that builds nothing pulls its image there, as it
+    // did here: nothing is built or shipped, and it has no codebase.
+    : rlFor.pulls ? `Its image is pulled on ${where}, as it was here.`
     : own.includes(node)
       ? `One of ${projLabel(rlFor.whose)}'s nodes: built and run there, where its sessions can work on it.`
       : `Not one of ${projLabel(rlFor.whose)}'s nodes: its image is built on ${projLabel(rlFor.whose)}'s node and shipped, `
@@ -840,9 +855,8 @@ async function openDevEnv(project, instance){
 }
 
 // The instance's route (docs/nodes.md §7): the URL it is reached at, and
-// the picker for how: lan on a published port, or Tailscale Funnel when
-// the node has tailscale. public is named as unbuilt rather than hidden, so
-// the record's third mode is visible for what it is. Drawn only for an
+// the picker for how: lan on a published port. public is named as unbuilt
+// rather than hidden, so the record's other mode is visible for what it is. Drawn only for an
 // instance that publishes something or already has a route set.
 // A route picked and not yet applied, per instance: the tab redraws when
 // the daemon answers, and a pick a redraw put back could never be applied.
@@ -865,7 +879,6 @@ function dmRouteLine(d){
     ? `<a href="${esc(r.url)}" target="_blank" rel="noreferrer"${r.ready ? "" : ' class="dim"'}>${esc(r.url)}</a>`
     : `<span class="dim">no address</span>`;
   const modes = [["lan", "lan: the node's address"],
-                 ["funnel", r.funnel_ok ? "public link (Tailscale Funnel)" : "public link: needs Tailscale on the node"],
                  ["public", "public (not available yet)"]];
   // A cell of the row's settings form: the address it answers at,
   // then how it is reached and, for a stack, through which port; the
@@ -875,7 +888,7 @@ function dmRouteLine(d){
   return `<div class="fcell dmroute"><span class="lbl dmreach">Reached at ${link}${r.why ? ` <span class="dim">· ${esc(r.why)}</span>` : ""}</span>
     <div class="ctl"><select data-route="mode" data-was="${esc(r.mode)}" aria-label="route" title="how this instance is reached">${
       modes.map(([v, l]) => `<option value="${v}"${v === mode ? " selected" : ""}${
-        v === "public" || (v === "funnel" && !r.funnel_ok) ? " disabled" : ""}>${esc(l)}</option>`).join("")}</select>${
+        v === "public" ? " disabled" : ""}>${esc(l)}</option>`).join("")}</select>${
     r.ports?.length > 1 ? `<select data-route="port" data-was="${esc(String(r.port))}" aria-label="port" title="which published port">${
       r.ports.map(p => `<option value="${p}"${String(p) === port ? " selected" : ""}>:${p}${
         whose[p] ? ` ${esc(whose[p])}` : ""}</option>`).join("")}</select>` : ""}</div></div>`;
@@ -964,25 +977,23 @@ function dmOverrideLine(d, list = dockerList){
     {cls: "dmov", help: "Another compose file from the tree, laid over this one for this container alone: its ports, env, volumes or an extra service. The next build takes it."});
 }
 
-// The machine's GPU given to the container: NVIDIA through
-// the container toolkit, AMD through its render devices; offered only on
-// a node that reports a card, staged and written by the grid's Apply, and
-// taken by the next build.
+// The machine's NVIDIA card given to the container through the container
+// toolkit; offered only on a node that reports a card, staged and written
+// by the grid's Apply, and taken by the next build.
 const dmGpuDraft = {};
 function dmGpuLine(d){
   if (!mayDocker()) return "";
   const node = (nodesList || []).find(x => x.id === d.node);
   const r = node?.reported || {};
-  if (!r.gpu_card && !r.gpu_amd && !d.gpu) return "";
+  if (!r.gpu_card && !d.gpu) return "";
   const key = `${d.project}|${d.instance}`;
   const saved = d.gpu || "";
   const pick = dmGpuDraft[key] ?? saved;
   const opts = [["", "none"],
-    ...(r.gpu_card || saved === "nvidia" ? [["nvidia", `NVIDIA card${r.gpu_card ? ` (${r.gpu_card})` : ""}, through the container toolkit`]] : []),
-    ...(r.gpu_amd || saved === "amd" ? [["amd", `AMD card or APU${r.gpu_amd ? ` (${r.gpu_amd})` : ""}, its render devices (/dev/dri)`]] : [])];
+    ...(r.gpu_card || saved === "nvidia" ? [["nvidia", `NVIDIA card${r.gpu_card ? ` (${r.gpu_card})` : ""}, through the container toolkit`]] : [])];
   const held = node?.reported?.features?.gpuvm?.installed ? `<div class="sub dim">The NVIDIA card is marked for a VM under its node's Features: a container does not get it while it is.</div>` : "";
   return formField("dmg-" + key, "GPU", `<select id="${esc("dmg-" + key)}" data-dmgpu="${esc(key)}">${optionList(opts, pick || "")}</select>${held}`,
-    {cls: "dmgpu", help: "The machine's card, given to every service of this container from the next build: an NVIDIA card through the container toolkit, an AMD card or APU through /dev/dri, which is how a media server transcodes."});
+    {cls: "dmgpu", help: "The machine's NVIDIA card, given to every service of this container from the next build through the container toolkit."});
 }
 
 function dmClaudeSaid(d, other = false){
@@ -1144,7 +1155,7 @@ function dmSetPills(pills){
 // starts on boot, what an agent may do and where tests run.
 function dmInstPills(d, managed, list = dockerList){
   const r = d.route;
-  const mode = {lan: "LAN", funnel: "public link", public: "public"}[r?.mode] || "";
+  const mode = {lan: "LAN", public: "public"}[r?.mode] || "";
   const url = r?.url ? `<a href="${esc(r.url)}" target="_blank" rel="noreferrer"${r.ready ? "" : ' class="dim"'}>${esc(r.url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>` : "";
   const refs = list?.refs?.[d.project] || [];
   return [
@@ -1152,7 +1163,7 @@ function dmInstPills(d, managed, list = dockerList){
     d.source !== "file" && d.owner && d.project !== d.owner ? ["Built from", esc(projLabel(d.project))] : null,
     d.source !== "file" && refs.length ? ["Branch", d.ref ? esc(d.ref) : "follows space"] : null,
     d.override ? ["Override", esc(d.override)] : null,
-    d.gpu ? ["GPU", d.gpu === "nvidia" ? "NVIDIA card" : "AMD card or APU"] : null,
+    d.gpu ? ["GPU", "NVIDIA card"] : null,
     r && (mode || url) ? ["Reached via", [esc(mode), url].filter(Boolean).join(" · ")] : null,
     dmRoutesOf(d, list).length ? ["nginx", dmRoutesOf(d, list).map(dmRouteLink).join(" · ")] : null,
     d.exists && !managed ? ["", d.boot ? "✓ Starts on boot" : "not on boot", d.boot ? "ok" : ""] : null,
@@ -1270,7 +1281,13 @@ async function dmAction(project, instance, act, btn, at = {}){
       + (dmBlind(list)
           ? `Docker is not answering, so it is not taken down; only the row goes. `
           : `It is taken down first. `)
-      + `Its env file and data stay for a remake.`)) return;
+      // ...and what stays, which differs by kind: a space's instance keeps
+      // its env and data; one made from an app keeps its settings for New
+      // container on that app; one written by hand keeps only its folders.
+      + (() => { const r = (list?.instances || []).find(d => d.project === project && d.instance === instance) || {};
+          return r.source !== "file" ? `Its env file and data stay for a remake.`
+            : r.app ? `Its folders stay, and its settings are kept: New container on ${r.app} makes it again as it was.`
+            : `Its compose file and env go; the folders it wrote to stay.`; })())) return;
   let ack = "", beside = "";
   if (act === "up" || act === "rebuild"){
     // The full state for this one instance, asked now rather than computed
@@ -1571,6 +1588,9 @@ async function openEditContainer(name){
   try{
     const j = await postJSON("/api/container", {action:"read", name}, {read: true});
     if (cEditing !== name) return;          // reopened on another one meanwhile
+    // Refused, not thrown: said as the read failing is, the editor not
+    // filled with nothing as though that were the container's own.
+    if (j.error) throw new Error(j.error);
     $("cYml").value = j.compose || "";
     $("cEnv").value = j.env || "";
     // Made from an app: Configure on its panel, each value
@@ -1728,6 +1748,8 @@ let cApps = null;
 let cAppRoots = [];       // the node's pools and shares a folder field suggests
 let cAppRootsAt = null;   // ...read for this node
 let cAppRouters = [];     // the model routers a router field can be given a key at
+let cAppKept = {};       // the settings an app's removed container was kept with, by its name
+let cAppRunsAs = "";     // the account an app is offered to run as on the node: its shares' on the controller's own machine
 let cAppWant = "";        // the app the Library asked New container to open on
 let cAppCur = null;       // the app on the panel: the Library's, or a container's own copy on Configure
 let cAppHand = false;     // its definition was edited by hand, so its panel no longer applies
@@ -1745,7 +1767,7 @@ function openNewContainerApp(id, node = ""){
 async function loadNasApps(node = "", fresh = false){
   if (fresh || !cApps || cAppRootsAt !== node) await reading("nasapps", async () => {
     const j = await getJSON("/api/nasapps" + (node ? "?node=" + encodeURIComponent(node) : ""));
-    cApps = j.apps || []; cAppRoots = j.roots || []; cAppRootsAt = node; cAppRouters = j.routers || [];
+    cApps = j.apps || []; cAppRoots = j.roots || []; cAppRootsAt = node; cAppRouters = j.routers || []; cAppRunsAs = j.runs_as || ""; cAppKept = j.kept || {};
     cAppTaken = j.taken || {names: [], ports: [], apps: []};
   });
   return cApps;
@@ -1812,7 +1834,11 @@ function cAppFieldHtml(f, v, i){
 // default and a folder at the first place the node offers.
 function cAppDraw(a, vals = null){
   cAppCur = a; cAppHand = false;
-  const v = vals || {}, own = a.own || [];
+  // A new one under the name a removed one of this app had starts from the
+  // settings that one was removed with, as Remove promises: the data it
+  // kept is its account's, on its ports and folders.
+  const kept = !vals ? cAppKept[cAppFreeName(a.id)] || null : null;
+  const v = vals || kept || {}, own = a.own || [];
   const fresh = !vals;
   const row = {...a, kind: "app", label: a.name};
   drawHTML($("cAppHead"), `${libIcon(row)}<div class="aptitle"><b>${esc(a.name)}</b><span class="apby">${libPills(row)}</span></div>`);
@@ -1827,17 +1853,18 @@ function cAppDraw(a, vals = null){
   // A port starts at the app's own, or the next free one where another
   // container holds it.
   const given = new Set();
-  const start = f => !fresh ? (v[f.var] ?? (f.kind === "folder" ? "" : f.default ?? ""))
+  const start = f => !fresh || kept?.[f.var] !== undefined ? (v[f.var] ?? (f.kind === "folder" ? "" : f.default ?? ""))
     : f.kind === "folder" ? (f.default && cAppFolders(f)[0] || "") : f.kind === "router" ? (cAppRouters[0]?.node || "")
     : f.kind === "port" ? cAppFreePort(f.default, given) : f.default ?? "";
-  const ids = v.PUID !== undefined ? `${v.PUID}:${v.PGID ?? v.PUID}` : "1000:1000";
+  const ids = v.PUID !== undefined ? `${v.PUID}:${v.PGID ?? v.PUID}` : cAppRunsAs || "1000:1000";
   const tz = v.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   drawHTML($("cAppFields"), (a.fields || []).map((f, i) => cAppFieldHtml(f, start(f), i)).join("")
     + (own.includes("PUID") || own.includes("PGID") ? formField("cAppIds", "Runs as", `<input id="cAppIds" value="${esc(ids)}" autocomplete="off" spellcheck="false">`,
       {help: "uid:gid, the user that owns its folders: a share's files are written as it"}) : "")
     + (own.includes("TZ") ? formField("cAppTz", "Time zone", `<select id="cAppTz">${tzOptions(tz)}</select>`) : "")
     + (own.includes("PORT") ? formField("cAppPort", "Its port", `<input id="cAppPort" type="number" min="1" max="65535" value="${esc(v.PORT || (fresh ? cAppFreePort(a.port, given) : a.port))}">`,
-      {help: "what it answers on, on the node; a hostname and a certificate for it are the node's nginx page", short: true}) : ""));
+      {help: "what it answers on, on the node; a hostname and a certificate for it are the node's nginx page", short: true}) : "")
+    + (kept ? `<div class="fcell fwide sub dim" id="cAppKeptSay">Starts from the settings ${esc(cAppFreeName(a.id))} was removed with, so it finds its kept data as its own.</div>` : ""));
   // What a new one was offered, so a node or a name picked after moves
   // only what the person has not changed.
   if (fresh) $("cAppFields").querySelectorAll('input[data-avar], #cAppPort').forEach(e => { e.dataset.auto = e.value; });
@@ -2135,7 +2162,9 @@ async function cSubmit(){
       // off the one on screen.
       const made = $("cNodeField").hidden ? "" : $("cNode").value;
       if (made && made !== dockerNode){ openDockerOn(made); return; }
-      dockerList = null; readMoved("docker"); loadDocker();
+      // ...and on the Docker page, where its Build is, when the panel was
+      // opened from elsewhere (the Library's New container).
+      dockerList = null; readMoved("docker"); openDocker();
       return;
     }
     if (j.job && j.name && j.name !== editing){
@@ -2214,6 +2243,7 @@ function dmState(d, job, mine, busy, blind){
       d.built_rev ? `; still on ${esc(d.built_rev)}` : ", and nothing was built"}`;
   // The pill on the name says it is running; this says how many, worded.
   if (d.running) return `${d.containers} container${d.containers === 1 ? "" : "s"} up`;
+  if (d.restarting) return "stops as it starts, and docker keeps starting it again: its Log says why";
   if (d.exists) return "stopped: its containers are still there";
   if (d.built_rev) return `${dmBuilt(d)}, not running`;
   return "never built";
@@ -2307,7 +2337,7 @@ function dmRowsHtml(ins, job, blind, list = dockerList){
       : d.running && hl.includes("unhealthy") ? ["unhealthy", "bad"]
       : d.running && hl.includes("starting") ? ["starting", "warn"]
       : d.running && hl.length && hl.every(h => h === "healthy") ? ["healthy", "ok"]
-      : d.running ? ["running", "ok"] : d.exists ? ["stopped", "off"] : ["down", "off"];
+      : d.running ? ["running", "ok"] : d.restarting ? ["restarting", "bad"] : d.exists ? ["stopped", "off"] : ["down", "off"];
     // Its running containers, for the Shell, and why one
     // cannot open, said under the row.
     const shellAt = !blind && mayShell() && mayDocker() && !dmHostOnly(list) && (d.services || []).filter(c => c.state === "running").length
@@ -2401,7 +2431,7 @@ function dmRowsHtml(ins, job, blind, list = dockerList){
           // Live while a job runs: the server queues it behind that one.
           !mayDocker() ? "" : `<button type="button" class="danger" data-dm="remove" ${
             going === "remove" ? "disabled" : ""}
-            title="take it down and drop it from this list; its env and data stay for a remake">Remove</button>`])}
+            title="take it down and drop it from this list">Remove</button>`])}
         </div>
         </div>
         ${
@@ -3045,7 +3075,7 @@ const DM_STAGED = [
    saved: dmInstSaved("gpu"),
    post: (key, kind, {project, instance}) => ["/api/devapp", {project, instance, action: "gpu", kind}],
    said: (key, kind, j, {called}) => kind
-     ? `${called} gets the ${kind === "nvidia" ? "NVIDIA card" : "AMD card"} from the next build`
+     ? `${called} gets the NVIDIA card from the next build`
      : `${called} gets no GPU from the next build`},
   // The route does both itself: its draft is two controls' picks (how it is
   // reached, and through which port), dropped when both are back at what is
@@ -3067,10 +3097,6 @@ const DM_STAGED = [
      const sel = row.querySelector('[data-route="mode"]');
      const mode = sel?.value || "lan";
      const port = row.querySelector('[data-route="port"]')?.value || "";
-     if (mode === "funnel" && sel.dataset.was !== "funnel" && !await askYes(
-         `Open ${called} to the internet?\n\nAnyone with the link can reach the port until the route goes back to lan.`)){
-           row.querySelectorAll("[data-route]").forEach(x => { x.value = x.dataset.was; });
-           delete dmRouteDraft[k]; return; }
      delete dmRouteDraft[k];
      const j = await postJSON("/api/devapp", {project, instance, action:"route", mode, port});
      if (j.error) notify(j.error, true);

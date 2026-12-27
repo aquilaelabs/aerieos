@@ -42,26 +42,18 @@ const postJson = (body, api = '/api/create') => page.evaluate(async ([b, u]) => 
 }, [body, api]);
 
 // ---- what is offered --------------------------------
-// Off, the dialog's host list is the vetted hosts and the catch-all, and a
-// clone naming another is refused with the sentence that names the switch;
-// on, every host is listed and the unvetted ones carry `dev`.
+// The dialog's host list is the vetted hosts and the catch-all, and a clone
+// naming another is refused in a sentence.
 await section("what is offered", async () => {
   const hosts = async () => (await page.evaluate(async () => (await (await fetch('/api/pubkeys')).json()))).forges || [];
   const off = await hosts();
   // Forgejo joined the proven ones on 13 Oct (lab-forge.mjs against the
-  // lab's Forgejo, a runner registered with it from bb-dev-sandbox).
-  ok(off.map(f => f.name).join(', ') === 'Forgejo, Gitea, GitHub, Another git host' && off.every(f => !f.dev),
-     `with unvetted features off, the hosts offered are the proven ones and the catch-all (${off.map(f => f.name).join(', ')})`);
+  // lab's Forgejo, a runner registered with it from a node).
+  ok(off.map(f => f.name).join(', ') === 'Forgejo, Gitea, GitHub, Another git host' && off.every(f => !('dev' in f)),
+     `the hosts offered are the proven ones and the catch-all, none marked (${off.map(f => f.name).join(', ')})`);
   const refused = await postJson({ mode: 'clone', url: 'https://gitlab.com/group/thing', forge: 'gitlab', name: 'thing' });
-  ok(refused.status === 400 && /GitLab is dev, not yet vetted/.test(refused.body.error || '')
-     && /Offer dev features/.test(refused.body.error || ''),
-     `a clone naming an unvetted host is refused, and the sentence names the switch (${refused.body.error})`);
-  await postJson({ set: { offer_unvetted: true } }, '/api/settings');
-  const on = await hosts();
-  ok(on.length === 7 && on.filter(f => f.dev).map(f => f.name).join(', ') === 'Bitbucket, Codeberg, GitLab'
-     && on[on.length - 1].name === 'Another git host',
-     `on, every host is offered, the unproven three tagged dev, the catch-all still last (${on.map(f => f.name + (f.dev ? '*' : '')).join(', ')})`);
-  await postJson({ set: { offer_unvetted: false } }, '/api/settings');
+  ok(refused.status === 400 && /GitLab is not yet vetted, so it is not offered here/.test(refused.body.error || ''),
+     `a clone naming an unvetted host is refused in a sentence (${refused.body.error})`);
 });
 
 // ---- the dialog --------------------------------------------------------
@@ -137,62 +129,62 @@ await section("projects first", async () => {
      `the list carries a row for it: no git, nothing wrong, named as the space (${JSON.stringify(workRow)})`);
   const nb = await page.evaluate(async k => (await (await fetch('/api/roadmap?project=' + encodeURIComponent(k))).json()).error || '', key);
   ok(/has no repository, so it has no notebook/.test(nb), `its notebook routes are refused with why (${nb})`);
-  const tabsWas = await page.evaluate(() => tabs.length);
   await page.evaluate(k => openNotebook(k), key);
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 5000 });
-  ok(await page.evaluate(() => tabs.length) === tabsWas, 'opening its notebook opens its settings dialog instead, no tab');
-  await page.click('#rnCancel');
-  await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
-  // The card's Settings is the project's own dialog: on a project
-  // with no repository the sections and dials that need code are not drawn.
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 5000 });
+  ok(await page.evaluate(k => !tabs.some(t => t.kind === 'notebook' && t.arg === k), key),
+     'opening its notebook opens its settings page instead, no notebook');
+  const backToCard = async c => {
+    await page.evaluate(() => openProjectsTab());
+    await page.waitForSelector(c, { timeout: 10000 });
+    if (await page.$eval(c, el => el.classList.contains('flipped'))){
+      await page.click(`${c} .pcback [data-pedit]`);
+      await page.waitForFunction(x => !document.querySelector(x).classList.contains('flipped'), c, { timeout: 5000 });
+    }
+  };
+  await backToCard(card);
+  // The card's Settings is the space's own page: on a space with no
+  // repository the sections and dials that need code are not drawn.
   await page.click(`${card} .pcfront [data-pedit]`);
   await page.waitForSelector(`${card}.flipped .pcback [data-rn]`, { timeout: 5000 });
   ok(!await page.$(`${card} .pcback [data-bug]`), 'its back offers no Report bug: there is no tracker');
   await page.click(`${card} .pcback [data-rn]`);
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 5000 });
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 5000 });
   await rnAtRest();
-  const dlg = await page.evaluate(() => {
-    const vis = sel => !!document.querySelector(sel)?.offsetParent;
-    const box = document.querySelector('#rnmodal > .box');
-    return { title: $('rnTitle').textContent, cls: [box.classList.contains('rnproject'), box.classList.contains('rnwork')],
-      note: $('rnProjectNote').textContent.trim(), name: vis('#rnNameField'), del: vis('#rnDelete'),
-      repo: vis('details[data-sect="rn:repo"]'), build: vis('details[data-sect="rn:build"]'), files: vis('details[data-sect="rn:files"]'),
-      snaps: vis('details[data-sect="rn:snapshots"]'), runs: vis('details[data-sect="rn:runs"]'), people: vis('details[data-sect="rn:people"]'),
-      roadmapDial: vis('#rnGateRoadmap'), signDial: vis('#rnGateSign'), dockerDial: vis('#rnGateDocker'), vmsDial: vis('#rnGateVms'),
-      commit: vis('#rnGitName'), jump: [...document.querySelectorAll('#rnmodal .sectjump a')].map(a => a.textContent) };
+  // What a page of settings shows: its list, and each section's fields once
+  // it is picked from it.
+  const look = () => page.evaluate(async () => {
+    const root = document.querySelector('.doc.on .spsettings > .box');
+    const list = [...root.querySelectorAll(':scope > .snav [data-spick]')].map(b => b.dataset.spick);
+    const vis = {};
+    for (const k of list){
+      root.querySelector(`:scope > .snav [data-spick="${k}"]`).click();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      for (const id of ['rnNameField', 'rnDelete', 'rnGateRoadmap', 'rnGateSign', 'rnGateDocker', 'rnGateVms', 'rnGitName'])
+        vis[id] = vis[id] || !!$(id)?.checkVisibility?.();
+    }
+    return { list, vis, cls: [root.classList.contains('rnproject'), root.classList.contains('rnwork')], note: $('rnProjectNote').textContent.trim(),
+             inherit: !!document.querySelector('#rnGateDocker option[value="inherit"]'),
+             head: document.querySelector('.doc.on .sphead')?.textContent.replace(/\s+/g, ' ').trim() || '' };
   });
-  ok(dlg.title === 'Web shop, v2 settings' && dlg.cls[0] && dlg.cls[1] && /no repository/.test(dlg.note) && !dlg.name && !dlg.del
-     && !dlg.repo && !dlg.build && !dlg.files && !dlg.snaps && dlg.runs
-     && !dlg.roadmapDial && !dlg.signDial && dlg.dockerDial && dlg.vmsDial && !dlg.commit
-     && !dlg.jump.includes('Repository') && !dlg.jump.includes('Build and test'),
-     `Settings opens the space's dialog: no repository, build, files or snapshots, no notebook or shipping dial, no commit identity (${JSON.stringify(dlg)})`);
-  await page.click('#rnCancel');
-  await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
-  await page.click(`${card} .pcback [data-pedit]`);
-  await page.waitForFunction(c => !document.querySelector(c).classList.contains('flipped'), card, { timeout: 5000 });
-  // ...and on a project with a repository the same door holds what is the
-  // project's as a whole, the dials included, and says where the rest is.
+  const dlg = await look();
+  ok(/Web shop, v2/.test(dlg.head) && dlg.cls[0] && dlg.cls[1] && /no repository/.test(dlg.note) && !dlg.vis.rnNameField && !dlg.vis.rnDelete
+     && !['repo', 'build', 'files', 'snapshots', 'project', 'deploy'].some(k => dlg.list.includes(k)) && dlg.list.includes('runs')
+     && !dlg.vis.rnGateRoadmap && !dlg.vis.rnGateSign && dlg.vis.rnGateDocker && dlg.vis.rnGateVms && !dlg.vis.rnGitName,
+     `Settings opens the space's page: no repository, build, files or snapshots, no notebook or shipping dial, no commit identity (${JSON.stringify(dlg)})`);
+  await backToCard(card);
+  // ...and on a space with a repository the same door holds what is the
+  // space's as a whole, the dials included, and says where the rest is.
   const alpha = '.pgrid .pcard[data-row="alpha"]';
   await page.click(`${alpha} .pcfront [data-pedit]`);
   await page.waitForSelector(`${alpha}.flipped .pcback [data-rn]`, { timeout: 5000 });
   await page.click(`${alpha} .pcback [data-rn]`);
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 5000 });
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 5000 });
   await rnAtRest();
-  const adlg = await page.evaluate(() => {
-    const vis = sel => !!document.querySelector(sel)?.offsetParent;
-    const box = document.querySelector('#rnmodal > .box');
-    return { cls: [box.classList.contains('rnproject'), box.classList.contains('rnwork')], note: $('rnProjectNote').textContent.trim(),
-      repo: vis('details[data-sect="rn:repo"]'), build: vis('details[data-sect="rn:build"]'), roadmapDial: vis('#rnGateRoadmap'),
-      signDial: vis('#rnGateSign'), commit: vis('#rnGitName'), runs: vis('details[data-sect="rn:runs"]'),
-      inherit: !!document.querySelector('#rnGateDocker option[value="inherit"]') };
-  });
-  ok(adlg.cls[0] && !adlg.cls[1] && /each repository's/.test(adlg.note) && !adlg.repo && !adlg.build && adlg.roadmapDial && adlg.signDial
-     && adlg.commit && adlg.runs && !adlg.inherit,
-     `on alpha the dialog keeps every dial and the space's sections, and says the repository's are in its notebook (${JSON.stringify(adlg)})`);
-  await page.click('#rnCancel');
-  await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
-  await page.click(`${alpha} .pcback [data-pedit]`);
-  await page.waitForFunction(c => !document.querySelector(c).classList.contains('flipped'), alpha, { timeout: 5000 });
+  const adlg = await look();
+  ok(adlg.cls[0] && !adlg.cls[1] && /each repository's/.test(adlg.note) && !adlg.list.includes('repo') && !adlg.list.includes('build')
+     && adlg.vis.rnGateRoadmap && adlg.vis.rnGateSign && adlg.vis.rnGitName && adlg.list.includes('runs') && !adlg.inherit,
+     `on alpha the page keeps every dial and the space's sections, and says the repository's are in its notebook (${JSON.stringify(adlg)})`);
+  await backToCard(alpha);
   await page.click(`${card} .pcfront [data-repadd]`);
   await page.waitForSelector('#pmodal:not([hidden])', { timeout: 5000 });
   const into = await page.evaluate(() => ({ title: $('pTitle').textContent, node: $('pNodeField').hidden, gate: $('pGateField').hidden }));
@@ -210,21 +202,24 @@ await section("projects first", async () => {
   await page.waitForFunction(() => document.querySelector('.nb[data-project="webshop"] .nbview[data-view="permissions"]:not([hidden]) #rnGateDocker option'), null, { timeout: 20000 });
   // The dials filled for this repository, which is what is read next.
   await page.waitForFunction(() => $('rnGateDocker').options[0]?.value === 'inherit' && $('rnGateDocker').value === 'inherit'
-    && $('rnGateRoadmap').value === 'inherit' && $('rnTestChange').value === 'inherit', null, { timeout: 10000 }).catch(() => {});
+    && $('rnGateRoadmap').value === 'auto' && $('rnTestChange').value === 'inherit', null, { timeout: 10000 }).catch(() => {});
   const inh = await page.evaluate(() => ({ first: $('rnGateDocker').options[0].value, word: $('rnGateDocker').options[0].textContent,
     value: $('rnGateDocker').value, gate: $('rnGateRoadmap').value, tc: $('rnTestChange').value }));
-  ok(inh.first === 'inherit' && /^as the space \(deny\)$/.test(inh.word) && inh.value === 'inherit' && inh.gate === 'inherit' && inh.tc === 'inherit',
-     `a new repository's Permissions start on "as the space" with the space's word beside it (${JSON.stringify(inh)})`);
+  ok(inh.first === 'inherit' && /^as the space \(deny\)$/.test(inh.word) && inh.value === 'inherit' && inh.gate === 'auto' && inh.tc === 'inherit',
+     `a new repository's own dials start on "as the space" with the space's word beside it, and the space's own read as they stand (${JSON.stringify(inh)})`);
   // Set one apart, and the project's default stays what it was.
   const over = await page.evaluate(async () => {
-    const a = await postJSON('/api/prefs', { project: 'webshop', makevms: 'auto' });
-    const b = await postJSON('/api/prefs', { project: 'webshop', scope: 'project', makevms: 'deny', installpacks: 'auto' });
+    const a = await postJSON('/api/prefs', { project: 'webshop', kube: 'auto' });
+    const b = await postJSON('/api/prefs', { project: 'webshop', scope: 'project', kube: 'deny', installpacks: 'auto' });
+    const c = await postJSON('/api/prefs', { project: 'webshop', makevms: 'auto' });
     await refresh();
     const p = state.projects.find(x => x.name === 'webshop');
-    return { a: a.error || a.overrides, b: b.error || b.makevms, makevms: p.prefs.makevms, over: p.prefs.overrides, dflt: p.prefs.project_dials.makevms, packs: p.prefs.installpacks };
+    return { a: a.error || a.overrides, b: b.error || b.kube, c: c.error || c.overrides, kube: p.prefs.kube, over: p.prefs.overrides,
+             dflt: p.prefs.project_dials.kube, packs: p.prefs.installpacks, vms: p.prefs.project_dials.makevms };
   });
-  ok(JSON.stringify(over.a) === '["makevms"]' && over.makevms === 'auto' && over.dflt === 'deny' && over.packs === 'auto',
-     `a dial set in the notebook is that repository's override; the door's scope sets the space's defaults (${JSON.stringify(over)})`);
+  ok(JSON.stringify(over.a) === '["kube"]' && over.kube === 'auto' && over.dflt === 'deny' && over.packs === 'auto'
+     && JSON.stringify(over.c) === '["kube"]' && over.vms === 'auto',
+     `a repository's own dial set in its notebook is its override, the door's scope sets the space's defaults, and a dial of the space's set there is the space's (${JSON.stringify(over)})`);
   await page.evaluate(() => openProjectsTab());
   await page.waitForSelector(card, { timeout: 15000 });
   // A project with something in it offers no Delete project; empty, it does.
@@ -1003,7 +998,7 @@ out['issued'] = issued
 # A credential is filed under the host it is for. git matches a stored line on
 # the scheme and the host, so one written against the wrong server is a file it
 # reads and ignores: a token that looks stored and authenticates nothing.
-m.write_token('gitea', 'abc123def456', 'git.home.lan:3000', 'http', 'sean')
+m.write_token('gitea', 'abc123def456', 'git.home.lan:3000', 'http', 'robin')
 out['gitea_line'] = open(os.path.join(d, 'gitcreds', 'gitea')).read().strip()
 print(json.dumps(out))
 `], { encoding: 'utf8' });
@@ -1016,7 +1011,7 @@ ok(aj.opts_on_key.now === 'ssh' && aj.opts_on_key.token && aj.opts_on_key.ssh,
    'with both credentials present the dialog is offered a real choice');
 ok(aj.issued[0] === 'https://github.com/Owner/Repo.git',
    'switching to the token rewrites origin to https, with the repository still spelled the way it is spelled');
-ok(aj.gitea_line === 'http://sean:abc123def456@git.home.lan:3000',
+ok(aj.gitea_line === 'http://robin:abc123def456@git.home.lan:3000',
    'a token is filed under the host, the port and the scheme its remote uses');
 ok(aj.now_https === 'https' && aj.token_kept,
    '...and the token file it now uses is still the space\'s own');

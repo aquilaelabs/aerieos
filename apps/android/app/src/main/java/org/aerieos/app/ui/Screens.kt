@@ -409,16 +409,16 @@ fun ApprovalsScreen(store: Store) {
                     Dim("${a.str("asker").ifBlank { "a session" }} in ${a.str("project")} · ${a.int("left") / 60} min left to answer")
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                         Spacer(Modifier.weight(1f))
-                        OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), false); reloadPh() } }) { Text("Deny") }
+                        OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), false, at = a.optLong("at")); reloadPh() } }) { Text("Deny") }
                         // A phone's commands come one after another: the rest
                         // from this session run without asking until taken
                         // back.
-                        if (kind == "phone" || kind == "phone-use") {
+                        if (kind == "phone") {
                             Spacer(Modifier.width(8.dp))
-                            OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), true, session = true); reloadPh() } }) { Text("This session") }
+                            OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), true, session = true, at = a.optLong("at")); reloadPh() } }) { Text("This session") }
                         }
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = { scope.launch { said = answer(api, a.int("id"), true); reloadPh() } }) { Text("Allow") }
+                        Button(onClick = { scope.launch { said = answer(api, a.int("id"), true, at = a.optLong("at")); reloadPh() } }) { Text("Allow") }
                     }
                 }
             }
@@ -450,8 +450,8 @@ fun ApprovalsScreen(store: Store) {
     }
 }
 
-suspend fun answer(api: Api, id: Int, allow: Boolean, session: Boolean = false): String = try {
-    api.decide(id, allow, session)
+suspend fun answer(api: Api, id: Int, allow: Boolean, session: Boolean = false, at: Long = 0L): String = try {
+    api.decide(id, allow, session, at)
     if (session) "allowed for this session: the rest run without asking" else if (allow) "allowed: the node is running it" else "denied"
 } catch (e: Exception) { e.message ?: e.toString() }
 
@@ -822,12 +822,12 @@ fun ProfileScreen(store: Store) {
         }
     }
     }
-    // The account's conversations with Claude, on every project it has
+    // The account's conversations with its agents, on every project it has
     // them, newest first: the Profile tab's list, with the two things a
     // phone does with one.
     if (pf.value != null) item {
         SectionHead("Conversations")
-        if (logs.isEmpty()) Column(Modifier.padding(horizontal = 16.dp)) { Dim("none yet: a Claude session of yours writes one as it goes") }
+        if (logs.isEmpty()) Column(Modifier.padding(horizontal = 16.dp)) { Dim("none yet: a session of yours writes one as it goes") }
     }
     items(logs) { r -> LogRow(api, r, showProject = true) }
     }
@@ -906,7 +906,7 @@ fun MoreScreen(store: Store, isAdmin: Boolean, nav: NavHostController, onSignOut
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Tell me when Claude can take a message")
+                Text("Tell me when the agent can take a message")
                 Dim("a note, naming the space, when a session of yours is waiting on you: " +
                     "at once where the space's During-a-test-run setting interrupts a run, " +
                     "and when its tests finish where it waits for them")

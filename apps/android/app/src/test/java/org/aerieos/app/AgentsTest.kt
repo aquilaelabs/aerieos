@@ -69,11 +69,15 @@ class AgentsTest {
     }
 
     @Test fun startOffersWhatTheNodeHasAndTheSpaceAllows() {
-        assertEquals(listOf("claude"), Agents.offered(emptyList(), emptyList(), "claude").map { it.id })
-        assertEquals(listOf("copilot", "claude", "codex"),
+        // Only what the node has installed: no agent comes with a node, so
+        // one that has none offers none, the table's first included.
+        assertEquals(emptyList<String>(), Agents.offered(emptyList(), emptyList(), "claude").map { it.id })
+        assertEquals(listOf("copilot", "codex"),
                      Agents.offered(listOf("codex", "copilot"), emptyList(), "copilot").map { it.id })
-        assertEquals(listOf("claude", "copilot"),
+        assertEquals(listOf("copilot"),
                      Agents.offered(listOf("codex", "copilot"), listOf("codex"), "claude").map { it.id })
+        assertEquals(listOf("claude", "codex"),
+                     Agents.offered(listOf("codex", "claude"), emptyList(), "claude").map { it.id })
         // A space may switch the first off too, as long as one stays on.
         assertEquals(listOf("codex"), Agents.offered(listOf("codex"), listOf("claude"), "codex").map { it.id })
         assertTrue(Agents.offered(listOf("dunlin"), emptyList(), "dunlin").map { it.id }.contains("dunlin"))

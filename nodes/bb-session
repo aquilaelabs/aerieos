@@ -18,6 +18,8 @@ mount, PID and IPC namespace in which:
     which is kept in the project's cache folder and outlives a restart of
     the session; /run/user is an empty
     folder, so no user manager's bus or socket of the host's is reached;
+  * /dev/pts is a devpts of the view's own: no terminal of the machine's
+    is a name in it, and one the session makes is seen by nobody else;
   * the agent's stores show only what a session reads: its own CI logs and
     artifacts, and the emulator's logs; jobs, compose files, the runner's
     checkouts and the terminal log are gone, and so is everything else in
@@ -79,6 +81,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import signal
 import socket
 import stat
@@ -245,6 +248,16 @@ def _real(path):
     name is the link, the folder was not covered at all."""
     path = (path or "").rstrip("/")
     return os.path.realpath(path) if path else ""
+
+
+def _tty_gid():
+    """The machine's tty group, which a terminal's write bit is for, or
+    None where it has none."""
+    import grp
+    try:
+        return grp.getgrnam("tty").gr_gid
+    except KeyError:
+        return None
 
 
 def _real_dir(path):
@@ -882,7 +895,7 @@ def plan(c, a, uid, wall=None):
     # session drop a `git` into jdk/bin that the next job ran as the job
     # account, which is in the docker group. Installing and updating a
     # toolchain is a job the agent runs outside every view, so a session loses
-    # nothing it should have. Measured on bb-dev-sandbox, 18 Sep, as the
+    # nothing it should have. Measured on a node, 18 Sep, as the
     # session account under a read-only store: a clean Android build and a
     # Playwright Chromium launch both work.
     #
@@ -929,6 +942,17 @@ def plan(c, a, uid, wall=None):
     for t in ("/tmp", "/var/tmp", "/dev/shm"):
         if _real_dir(t):
             steps.append(("tmpfs", t, "mode=1777"))
+    # The node's terminals. Every terminal of the machine is a name in
+    # /dev/pts, and one account's sessions are one user's: a session of one
+    # space wrote to its person's terminal in another space, and opened it
+    # to read what was typed there (measured 26 Dec). The view has a devpts
+    # of its own. No other terminal is in it, one the session makes (a tmux
+    # of its own, script, ssh) is made there and seen by nobody else, and
+    # the session's own goes on through the descriptors it was started
+    # with. That one has no name inside (tty says "not a tty"); /dev/tty is
+    # it, as ever.
+    if _real_dir("/dev/pts"):
+        steps.append(("devpts", "/dev/pts"))
     # Not over a flutter this space switched off: its cover stays as it is.
     if flutter and "flutter" not in off:
         steps.append(("overlay", flutter, "/tmp/.bb-flutter"))
@@ -1257,6 +1281,14 @@ def _apply(step, uid, gid):
             opts = opts[: -len(",owned")] + f",uid={uid},gid={gid}"
         os.makedirs(target, exist_ok=True)
         _mount("tmpfs", target, "tmpfs", MS_NOSUID | MS_NODEV, opts)
+    elif kind == "devpts":
+        # An instance of the view's own, its multiplexer open to the
+        # session's account (/dev/ptmx leads to the instance mounted beside
+        # it), a terminal made in it its maker's, with the tty group's
+        # write bit where the machine has that group. Devices, so no nodev.
+        tty = _tty_gid()
+        _mount("devpts", target, "devpts", MS_NOSUID | MS_NOEXEC,
+               "newinstance,ptmxmode=0666,mode=0620" + (f",gid={tty}" if tty is not None else ""))
     elif kind == "bind":
         src = step[1]
         if not os.path.isdir(target):
@@ -1318,7 +1350,7 @@ def _apply(step, uid, gid):
     elif kind == "bindrw":
         # A writable bind INSIDE a read-only one. A bind copies the flags
         # of the mount it is taken from, read-only included (measured on
-        # bb-dev-sandbox: a plain bind of flutter under the read-only store
+        # a node: a plain bind of flutter under the read-only store
         # came out read-only), so the flag is cleared with a remount of its
         # own. The file system underneath is writable; only this mount was not.
         src = step[1]
@@ -1812,6 +1844,9 @@ def worktree(c, argv):
     if not _own_repository(src):
         raise Refused(f"bb-session worktree: {project} is not a repository here")
     wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent == unnamed_agent(c) else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
+    if worktree_left(wt):
+        # What a removed worktree left: taken away, and made again below.
+        shutil.rmtree(wt, ignore_errors=True)
     if not os.path.isdir(wt):
         st = os.stat(src)
         for d in (f"{ws}/.worktrees", f"{ws}/.worktrees/{project}"):
@@ -1870,6 +1905,34 @@ def _own_repository(src):
     return admin.startswith(os.path.realpath(src) + "/") and os.path.isdir(admin)
 
 
+# What the machine itself keeps in a tree, which is no work of anybody's.
+_LEFT_OK = (".git", ".bb-map", ".bbsync-state")
+
+
+def worktree_left(wt):
+    """Whether `wt` is what a removed worktree left behind: a real folder
+    whose .git file names a folder git no longer keeps, holding nothing else
+    but what the machine itself writes into a tree. A session started in one
+    was told its tree is broken, and nothing repaired it. A folder with
+    anything of a person's in it is never this."""
+    try:
+        if os.path.islink(wt) or not os.path.isdir(wt) or any(n not in _LEFT_OK for n in os.listdir(wt)):
+            return False
+        st = os.lstat(os.path.join(wt, ".git"))
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 4096:
+            return False
+        with open(os.path.join(wt, ".git"), encoding="utf-8") as f:
+            line = f.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        return False
+    if not line.startswith("gitdir: "):
+        return False
+    admin = line[len("gitdir: "):]
+    if not os.path.isabs(admin):
+        admin = os.path.normpath(os.path.join(wt, admin))
+    return not os.path.lexists(admin)
+
+
 def worktree_unfilled(wt):
     """Whether `wt` is a git worktree made with no checkout: its .git a file
     naming the folder git keeps for it, which has no index yet."""
@@ -1884,6 +1947,43 @@ def worktree_unfilled(wt):
     if not os.path.isabs(admin):
         admin = os.path.normpath(os.path.join(wt, admin))
     return os.path.isdir(admin) and not os.path.exists(os.path.join(admin, "index"))
+
+
+def works_unfilled(c, a, env):
+    """This session's own trees of its space's other repositories that hold
+    no files yet: the paths its environment names (AERIE_WORK_DIRS, which
+    bb-tty writes from session_dir), each held to .worktrees/<a repository
+    this session works in>/, so nothing else is ever laid out from here."""
+    ws = c["WORKSPACE"].rstrip("/")
+    out = []
+    for p in (env.get("AERIE_WORK_DIRS") or "").split():
+        if not os.path.isabs(p):
+            continue
+        p = os.path.normpath(p)
+        if p not in out and any(p.startswith(f"{ws}/.worktrees/{w}/") for w in a.get("works", [])) and worktree_unfilled(p):
+            out.append(p)
+    return out
+
+
+def lay_out(wt, env):
+    """The files of a worktree made with none, laid out by the account that
+    enters it. Said where git would not: a tree left empty reads as every
+    file deleted, and a commit made in it takes them off its branch."""
+    r = subprocess.run(["git", "-C", wt, "checkout", "-q", "-f", "HEAD"], env=env, stdin=subprocess.DEVNULL, check=False)
+    if r.returncode:
+        sys.stderr.write(f"the files of {wt} were not laid out (git checkout ended with {r.returncode}): "
+                         "run git checkout -f HEAD in it before anything is committed there\n")
+    return r.returncode == 0
+
+
+def fill_trees(c, a, env):
+    """Every tree of this session that was made with no files, laid out: the
+    one it starts in and its trees of the space's other repositories. Only
+    the first was, so a session that is not its space's owner's first had
+    each other repository as an empty folder: it read the owner's own tree
+    instead, and a commit in its own took every file off that branch."""
+    for wt in ([a["cwd"]] if worktree_unfilled(a["cwd"]) else []) + works_unfilled(c, a, env):
+        lay_out(wt, env)
 
 
 # What the controller granted each account on this node, kept by root where
@@ -2120,15 +2220,11 @@ def enter(c, a, command):
         try:
             _default_signals()
             os.chdir(a["cwd"])
-            # A worktree this helper made with no files in it (worktree):
-            # laid out here, as the account and inside its view, where
-            # whatever the repository's configuration runs is the session's own.
-            if worktree_unfilled(a["cwd"]):
-                r = subprocess.run(["git", "-C", a["cwd"], "checkout", "-q", "-f", "HEAD"], env=env,
-                                   stdin=subprocess.DEVNULL, check=False)
-                if r.returncode:
-                    sys.stderr.write("this worktree's files were not laid out (git checkout ended with "
-                                     f"{r.returncode}): run git checkout -f HEAD in it\n")
+            # The worktrees this helper made with no files in them
+            # (worktree): laid out here, as the account and inside its view,
+            # where whatever a repository's configuration runs is the
+            # session's own.
+            fill_trees(c, a, env)
             os.execvpe(command[0], command, env)
         except OSError as e:
             sys.stderr.write(f"bb-session: could not run {command[0]}: {e}\n")
@@ -2340,6 +2436,59 @@ def _tty_env():
     return {str(k): str(v) for k, v in got.items() if ENV_NAME.fullmatch(str(k))} if isinstance(got, dict) else {}
 
 
+# Where the agent leaves a terminal's session token for this helper: a file
+# of its own in a folder only root reads, named by a word of the command
+# (tokf:NAME). As a word itself (tok:) the token was written whole to the
+# machine's log by sudo, with the command, each time a terminal opened.
+TOKEN_DIR = "/run/bb-session/tok"
+TOKEN_FILE = re.compile(r"[0-9a-f]{32}")
+# What bb-tty says where it reads the token from its environment.
+TOKEN_ENV = "AERIE_TTY_TOKEN"
+
+
+def _token(argv, owner=0):
+    """The session token a terminal came with: from the agent's file, read
+    once and removed whatever it held, or as a word from an agent before
+    that. A file that is not root's own, or that anybody else reads, is not
+    one the agent wrote."""
+    for x in argv[1:]:
+        if not (x.startswith("tokf:") and TOKEN_FILE.fullmatch(x[5:])):
+            continue
+        path, got = os.path.join(TOKEN_DIR, x[5:]), ""
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError:
+            continue
+        try:
+            st = os.fstat(fd)
+            if stat.S_ISREG(st.st_mode) and st.st_uid == owner and not st.st_mode & 0o077:
+                got = os.read(fd, 512).decode("ascii", "replace").strip()
+        finally:
+            os.close(fd)
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+        if TOKEN.fullmatch(got):
+            return got
+    return next((x[4:] for x in argv[1:] if x.startswith("tok:") and TOKEN.fullmatch(x[4:])), "")
+
+
+def _tty_words(bbtty, argv, tok, env):
+    """bb-tty's words with the token off them: in its environment where
+    that bb-tty reads it there, a word as it always was for one that does
+    not (a bundle from before). Never both, and never the file's name."""
+    words = [x for x in argv if not x.startswith(("tok:", "tokf:"))]
+    try:
+        with open(bbtty, encoding="utf-8", errors="replace") as f:
+            reads = TOKEN_ENV in f.read(4 << 20)
+    except OSError:
+        reads = False
+    if reads:
+        env[TOKEN_ENV] = tok
+    else:
+        words.append("tok:" + tok)
+    return words
+
+
 def tty(c, argv, ro=False):
     """Start a terminal as the account the controller says it is for."""
     if os.geteuid() != 0:
@@ -2351,7 +2500,7 @@ def tty(c, argv, ro=False):
     # account is its answer to give, as bb-tty strips it before asking.
     if target.startswith("u:"):
         target = target[2:].partition(":")[2]
-    tok = next((x[4:] for x in argv[1:] if x.startswith("tok:") and TOKEN.fullmatch(x[4:])), "")
+    tok = _token(argv)
     if not tok:
         raise Refused("this terminal came without a session token, which only the controller's "
                       "proxy adds, so it was not opened through the dashboard")
@@ -2388,7 +2537,7 @@ def tty(c, argv, ro=False):
         os.setgid(sa.pw_gid)
         os.setuid(sa.pw_uid)
         os.chdir(sa.pw_dir)
-        os.execve(bbtty, [bbtty, *argv], env)
+        os.execve(bbtty, [bbtty, *_tty_words(bbtty, argv, tok, env)], env)
     if not stat.S_ISDIR(hst.st_mode) or hst.st_uid != pw.pw_uid:
         raise Refused(f"{home} belongs to neither this account's user nor the session account")
     # SHELL too: tmux runs every pane's command through it, and an account
@@ -2403,7 +2552,7 @@ def tty(c, argv, ro=False):
     os.setgid(pw.pw_gid)
     os.setuid(pw.pw_uid)
     os.chdir(home)
-    os.execve(bbtty, [bbtty, *argv], env)
+    os.execve(bbtty, [bbtty, *_tty_words(bbtty, argv, tok, env)], env)
 
 
 def main(argv):

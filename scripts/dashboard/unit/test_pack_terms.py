@@ -14,7 +14,7 @@ import library  # noqa: E402
 import services  # noqa: E402
 import toolpacks  # noqa: E402
 
-AGENTS = os.path.join(ROOT, "packs", "agents")
+AGENTS = os.path.join(ROOT, "test", "agent-packs")
 # Whose site each agent's terms are read on: its maker's own, and the
 # repository its program is released from.
 OWN = {"claude": ("https://www.anthropic.com/",),

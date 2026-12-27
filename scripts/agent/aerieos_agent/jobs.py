@@ -16,7 +16,7 @@ import urllib.request
 from . import http80
 from . import legacy
 from . import names
-from .base import ROOT_BUNDLE_DIR, NotHeld, agent_signins, fs_holds, log, oom_first, root_docker_env, unnamed_agent
+from .base import ROOT_BUNDLE_DIR, NotHeld, agent_signins, fs_holds, log, oom_first, open_dir, root_docker_env, unnamed_agent
 from .toolchains import sdk_env, store_changing
 
 
@@ -164,6 +164,41 @@ def spec_env(spec, by_root=False):
                 continue
             out[str(k)] = str(v)
     return out
+
+
+
+def link_input(cwd, name, dest, who):
+    """A job's fetched input, kept in its account's own folder, linked at
+    its name in the job's folder. As the job's account, like the fetch: by
+    its path as root, a job's folder the account had made a link had root
+    remove an entry where it led and put a link in its place. Where the
+    machine cannot act as the account, there is no link (and there was no
+    fetch either: that one says so)."""
+    link = os.path.join(cwd, name)
+    with contextlib.suppress(OSError, NotHeld), fs_holds(who):
+        if os.path.lexists(link):
+            os.remove(link)
+        os.symlink(dest, link)
+
+
+def stamp_used(cache):
+    """A project's cache marked as used now, which the room keeper's prune
+    by age reads (cache_clear's older_days): a directory's own mtime moves
+    only when an entry is added, not when a build reads what is there. The
+    stamp is in a folder the job's account writes, so it is opened there by
+    the folder itself and through no link at its name: by its path, root
+    made an empty file, or moved a file's time, wherever a link the account
+    had left there led."""
+    with contextlib.suppress(OSError):
+        at = open_dir(cache)
+        try:
+            fd = os.open(".used", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o644, dir_fd=at)
+            try:
+                os.utime(fd)
+            finally:
+                os.close(fd)
+        finally:
+            os.close(at)
 
 
 class Job(threading.Thread):
@@ -379,7 +414,7 @@ class Job(threading.Thread):
                 # A recipe landed or left: the session environment is built
                 # from the store's layout when the session half is set up,
                 # so a session opened after this would still not find the
-                # new tool on PATH (lint-tools on bb-sandbox, measured). The
+                # new tool on PATH (lint-tools on a node, measured). The
                 # loop makes it again; tmux sessions are untouched. A check
                 # writes nothing, so nothing has moved.
                 if spec.get("action") != "check":
@@ -505,15 +540,44 @@ class Job(threading.Thread):
             env["PATH"] = ":".join([*older, env["PATH"]])
         return env
 
+    def report_env(self, env, spec):
+        """What a sign-in reports with, put into its environment: the token
+        the controller minted for it, the controller's address with the pin
+        this node holds for it, and the node shape aerie's own checks look
+        for. The pin with the address, always: without it the report checked
+        the controller's certificate against the system's CAs, which a
+        controller's own certificate never passes, so the sign-in was kept
+        here and its row said reading the account until the next heartbeat
+        that reads sign-ins said so, minutes later."""
+        if spec.get("token"):
+            env["AERIE_TOKEN"] = str(spec["token"])
+        env.setdefault("AERIE_CONTROLLER", str(self.agent.state.get("controller") or ""))
+        env.setdefault("AERIE_CONTROLLER_PIN", str(self.agent.state.get("pin") or ""))
+        names.hand(env, "ROLE", "node", unless_set=True)
+        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
+        return env
+
+    def store_bundle(self):
+        """The controller's bundle fetched into the toolchain store as the
+        job account, whose store it is; the directory it is in, or ''. A
+        sign-in or a sign-out runs as the session account or as the
+        account's own user, and fetching as that user gave it the store's
+        own folder (WorkspaceMixin.bundle makes the store the fetcher's):
+        the job account could then no longer write its store, the listing
+        it reports its toolchains from looked elsewhere and found none, and
+        the controller read the node as having no coding agent the moment
+        a person signed in to one."""
+        return self.agent.bundle(self, self.agent.drop_privileges({}))
+
     def login_bundle(self, agent, into, who, rooted):
         """The bundle a coding agent's sign-in runs from: the controller's,
         fetched now, since what an agent's manifest says of its sign-in is
         in the controller's bundle the moment its pack is added or updated
         and in the copy kept here only once something fetches it (a sign-in
-        ran a flow from before its pack's update, met on the dev pair);
+        ran a flow from before its pack's update, met on a test install);
         `into`, the copy here, when the controller's cannot be had. ''
         with the refusal said when neither carries the agent's sign-in."""
-        fresh = self.agent.bundle(self, who)
+        fresh = self.store_bundle()
         if fresh and rooted:
             fresh = os.path.realpath(os.path.join(ROOT_BUNDLE_DIR, "current"))
         for at in (fresh, into):
@@ -557,7 +621,7 @@ class Job(threading.Thread):
         except RuntimeError as e:
             self.say(f"refused: {e}\n")
             return "failed", 78
-        into = root_bb or self.agent.bundle(self, who)
+        into = root_bb or self.store_bundle()
         if not into:
             return "failed", 69
         into = self.login_bundle(agent, into, who, bool(root_bb))
@@ -572,11 +636,7 @@ class Job(threading.Thread):
         # What the flow reports with, and where: the token the controller
         # minted for this sign-in, the controller's address, and the node
         # shape bb's own checks look for.
-        if spec.get("token"):
-            env["AERIE_TOKEN"] = str(spec["token"])
-        env.setdefault("AERIE_CONTROLLER", str(self.agent.state.get("controller") or ""))
-        names.hand(env, "ROLE", "node", unless_set=True)
-        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
+        self.report_env(env, spec)
         argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow", "--agent", agent]
         # Where sign-ins are sealed, the folder its opened copy lives
         # in is there before the login writes through the home's link to it;
@@ -665,7 +725,7 @@ class Job(threading.Thread):
         except RuntimeError as e:
             self.say(f"refused: {e}\n")
             return "failed", 78
-        into = root_bb or self.agent.bundle(self, who)
+        into = root_bb or self.store_bundle()
         if not into:
             return "failed", 69
         into = self.login_bundle(agent, into, who, bool(root_bb))
@@ -694,7 +754,10 @@ class Job(threading.Thread):
             forget(uid, agent)
         return ("succeeded" if p.returncode == 0 else "failed"), p.returncode
 
-    def exec(self, spec):
+    def exec(self, spec, own=False):
+        """`own`: the argv is one of this agent's own programs (carry.py),
+        said by the caller in this process and never by a job's spec, so
+        the root agent runs it where it runs docker alone."""
         need = spec.get("requires") or []
         if isinstance(need, str):
             need = [need]
@@ -723,7 +786,7 @@ class Job(threading.Thread):
         # ...and docker alone, held here and not only by what the controller
         # queues: the mark turned any argv into root's on this machine, and
         # a job's env could point PATH at another docker.
-        if by_root and (argv[:1] != ["docker"] or spec.get("bb")):
+        if by_root and ((argv[:1] != ["docker"] and not own) or spec.get("bb")):
             self.say("refused: a job run by the root agent here is docker itself, nothing else\n")
             return "failed", 77
         if by_root:
@@ -777,11 +840,7 @@ class Job(threading.Thread):
                 self.say(f"fetched {f} ({os.path.getsize(dest)} bytes)"
                          + (f" into {keep}" if keep else "") + "\n")
             if keep and os.path.dirname(dest) != cwd:
-                link = os.path.join(cwd, name)
-                with contextlib.suppress(OSError):
-                    if os.path.lexists(link):
-                        os.remove(link)
-                    os.symlink(dest, link)
+                link_input(cwd, name, dest, who)
         # A job with a source runs in a workspace of its own (docs/nodes.md
         # §6): the snapshot, materialized under the data store, with the
         # project's persistent cache beside it in the environment.
@@ -799,10 +858,7 @@ class Job(threading.Thread):
             # Its last use, which the room keeper's prune by age reads
             # (cache_clear's older_days): a directory's own mtime moves only
             # when an entry is added, not when a build reads what is there.
-            with contextlib.suppress(OSError):
-                with open(os.path.join(cache, ".used"), "a"):
-                    pass
-                os.utime(os.path.join(cache, ".used"))
+            stamp_used(cache)
             names.hand(env, "CACHE", cache)
             names.hand(env, "JOB_PROJECT", project)
             self.say(f"workspace {ws} ({src.get('files', '?')} files); cache {cache}\n")

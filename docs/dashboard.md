@@ -44,9 +44,9 @@ away and honest about being a shell.
 **The page is a rail, a top bar, a page on show and the dock.** The rail
 down the left edge is eleven groups, each one press, in this order:
 **Home**; **Spaces** (Spaces, Analysis); **Build** (Library, Emulator,
-Phone); **Containers** (Containers, VMs); **Controller** (This
+Phone); **Containers** (Containers, VMs, Kubernetes); **Controller** (This
 controller on a bare-metal install, Settings, Network, Keys, Audit);
-**Machines** (Nodes, Clusters, Storage, Installed, CI runner, Files);
+**Machines** (Nodes, Storage, Installed, CI runner, Files);
 **Sessions**; **Jobs** (Jobs, Schedules); **People** (Users, Roles);
 **You** (Profile); and **Help**. A group with several pages shows them as a sub-nav at the top of
 its page. A page an account's grants forbid is not drawn: People only for
@@ -467,7 +467,8 @@ rather than about the dashboard, so it is not taken on your behalf.
 ## Reporting a problem with AerieOS
 
 A problem with AerieOS itself goes to the **diagnostics**, where whoever
-looks after this AerieOS reads it (`aerie diag reports`). It is a log, not a
+looks after this AerieOS reads it (Controller settings, **AerieOS bug
+reports**). It is a log, not a
 conversation: nothing goes back to whoever sent it, and **Clear reports**
 empties it. A session sends one with `aerie report "what happened"`, under the
 space's **Agents may: Report AerieOS bugs**. A person sends one from a

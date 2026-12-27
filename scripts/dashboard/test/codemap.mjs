@@ -7,7 +7,8 @@
 // beside the copy and never in the checkout.
 import { ok, done, DIR, section, REPO, aerie } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, statSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, chmodSync, statSync, renameSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const map = (...args) => execFileSync('python3', [`${REPO}/scripts/lib/codemap.py`, '--root', REPO, ...args],
@@ -94,7 +95,18 @@ ok(names.includes('toolchains') && !names.some(n => n.startsWith('lab-')),
 
 // aerie tests preflight: the plan from named files (the copy this runs in has
 // no .git, so the branch half is not asked here).
-const pre = (...files) => aerie(['tests', 'preflight', '--dry', '--files', ...files], { env: { AERIE_TREE: REPO } });
+const RULES_STATE = mkdtempSync(join(tmpdir(), 'codemap-rules.'));
+// The space is named: the rules are a space's, and with none named the verb
+// took it from the directory the suite was started in, so the plans held
+// only where that was a space's own tree (not on a CI runner).
+const preEnv = { AERIE_TREE: REPO, DASHBOARD_STATE: RULES_STATE, AERIE_PROJECT: 'gate' };
+const pre = (...files) => aerie(['tests', 'preflight', '--dry', '--files', ...files], { env: preEnv });
+// The checks are the repository's own rules that carry one: with none,
+// none is planned, and a repository is never failed for lacking a lint.
+ok(/checks:\s+none: no rule here carries a check/.test(pre('README.md')),
+   'a repository with no rule carrying a check plans no check');
+for (const [n, c] of [['lint', 'aerie lint'], ['voice', 'true'], ['design', 'true']])
+  aerie(['rules', 'add', n, `The ${n} check.`, '--check', c], { env: preEnv });
 const plan = pre('scripts/dashboard/tab-docker.js');
 ok(/suites:.*\bdevapp\b/.test(plan),
    `a dashboard script change plans the suites that reach it (${plan.match(/suites:.*/)?.[0].slice(0, 60)})`);
@@ -122,13 +134,13 @@ ok(/suites:\s+none/.test(pre('README.md')) && /checks:\s+lint voice$/m.test(pre(
 ok(/suites:.*\bphone\b/.test(pre('scripts/dashboard/page-bell.js')),
    'a file named outright is placed by the suites that reach it, changed lines or none');
 
-// A file no browser suite reaches but a unit file runs (the provisioner's
-// root helper, which test_sandbox_gpu.py runs as the bash it is) is placed
+// A file no browser suite reaches but a unit file runs (the session's
+// network cut, which test_netcut.py runs as the bash it is) is placed
 // by that unit file, since the unit tier is the first thing a preflight
 // runs: before this a change there could never come out clean.
 await section("A file no browser suite reaches but a unit file runs", async () => {
-  const prov = pre('nodes/provision-macos.sh');
-  ok(/unit:\s+nodes\/provision-macos\.sh is run by .*test_provision_rerun\.py/.test(prov) && !/no suite reaches/.test(prov),
+  const prov = pre('nodes/bb-netcut');
+  ok(/unit:\s+nodes\/bb-netcut is run by .*test_netcut\.py/.test(prov) && !/no suite reaches/.test(prov),
      `a change only the unit tier runs is placed by the unit file that names it (${prov.match(/unit:.*/)?.[0].slice(0, 80)})`);
   // ...and one a unit file and a suite both name is the suite's too
   // (config/toolchains.json, which a unit test names, planned no suite).

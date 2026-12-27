@@ -334,6 +334,9 @@ class Project:
         self.moving = {}         # rel -> entry seen last tick, waiting to hold still
         self.pulled_at = 0.0
         self.hinted = False
+        self.held = ()            # the paths the last pull held, in its order
+        self.resent = False       # sent whole once, to a controller that had no folder for it
+        self.held_said = None     # the held paths last named in the log
         self.copying = 0
         self.error = ""
         self.watch = None         # its Watcher, once there is a tree to watch
@@ -430,8 +433,11 @@ class WorkspaceSync:
             with contextlib.suppress(OSError):
                 for uid in sorted(os.listdir(d)):
                     name = f".worktrees/{proj}/{uid}"
+                    # One git still has a worktree for: a folder a removal
+                    # left, its .git line naming a record that is gone, is
+                    # nobody's worktree, and the controller refuses it.
                     if WT_UNIT.fullmatch(name) and os.path.isdir(os.path.join(d, uid)) \
-                            and os.path.exists(os.path.join(d, uid, ".git")):
+                            and worktree_git(os.path.join(d, uid, ".git")):
                         out.append(name)
         return out
 
@@ -921,6 +927,24 @@ class WorkspaceSync:
         st_, r = self.agent.ctl.call("sync", {"action": "since", "project": p.name, "rev": p.rev}, timeout=60)
         if st_ != 200:
             p.error = str(r.get("error") or f"the controller answered {st_}")
+            if 400 <= st_ < 500:
+                # Refused, which asking again does not change: asked at the
+                # slow pace and said once. Left as it was, a copy the
+                # controller refused had never been asked "at" any time, so
+                # it was asked on every pass for as long as it stood.
+                p.pulled_at = time.monotonic()
+                if st_ == 404 and p.wt and not p.resent and worktree_git(os.path.join(top, ".git")):
+                    # A worktree git has here and the controller has no
+                    # folder for: this copy's record says every file went
+                    # up, so nothing would. Started over, once: the first
+                    # copy finds nothing there and the tree goes up whole.
+                    p.resent, p.ready = True, False
+                    log(f"sync: {p.name}: the controller has no folder for this worktree, so it is sent whole")
+                    return
+                log_once(f"sync-since-{p.name}", f"sync: {p.name}: the controller refused to say what changed ({st_}: {p.error}): "
+                                                 f"asked again every {PULL_EVERY:.0f}s, not every pass")
+            else:
+                p.hinted = True                   # not reached: what it was asked for is still owed
             return
         p.pulled_at = time.monotonic()
         if r.get("reset"):
@@ -933,6 +957,13 @@ class WorkspaceSync:
                 continue
             path = os.path.join(top, rel)
             e = entry(path)
+            if p.wt and rel == ".git" and e is not None:
+                # A worktree's own .git line, which push never sends: the
+                # controller's is its own, and one made here has no record
+                # of it. Read as a change on both sides it was held, so this
+                # copy never reached the revision and asked again on every
+                # pass for as long as the worktree stood.
+                continue
             rec = p.files.get(rel)
             clean = (e is None and rec is None) or (rec is not None and e is not None and tuple(rec[1:]) == e)
             if not clean and not p.ro:
@@ -964,8 +995,20 @@ class WorkspaceSync:
             moved |= p.rev != int(r.get("rev") or p.rev)
             p.rev = int(r.get("rev") or p.rev)
             p.error = ""
+            p.held = ()
         else:
-            p.hinted = True
+            # Asked again on the next pass only while what holds it is
+            # moving: a push that sends a held path brings the answer back
+            # by itself. The same paths held twice running are asked about
+            # at the slow pace, and said once, by name: held for as long as
+            # they stood, each such copy asked the controller on every pass.
+            same = tuple(held) == p.held
+            p.hinted = not same
+            if same and p.held_said != p.held:
+                p.held_said = p.held
+                log(f"sync: {p.name}: held at revision {p.rev} by {len(held)} path(s) changed on both sides and not sent "
+                    f"({', '.join(repr(x)[:60] for x in held[:3])}): asked again every {PULL_EVERY:.0f}s, not every pass")
+            p.held = tuple(held)
         if moved:
             p.save()
 
@@ -1120,6 +1163,10 @@ class WorkspaceSync:
         path = os.path.join(top, rel)
         if code != 200:
             p.error = f"{rel}: {r.get('error') or code}"[:200]
+            if 400 <= code < 500:
+                # A refusal, said once a unit and not once a path: it was
+                # kept as the unit's state and written nowhere.
+                log_once(f"sync-refused-{p.name}", f"sync: {p.name}: the controller refused a change sent up ({code}: {p.error})")
             return False
         if r.get("conflict"):
             # The controller kept another version; ours is beside it as

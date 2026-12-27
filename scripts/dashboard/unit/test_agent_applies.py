@@ -25,7 +25,6 @@ APPLIES = {
     "storage": ("_apply_storage", "cfg"),
     "network": ("_apply_network", "cfg"),
     "runner": ("_apply_runner", "cfg"),
-    "funnel": ("_apply_funnel", "cfg"),
     "uninstall": ("_apply_uninstall", "cfg"),
     "reboot": ("_apply_power", "what"),
     "poweroff": ("_apply_power", "what"),

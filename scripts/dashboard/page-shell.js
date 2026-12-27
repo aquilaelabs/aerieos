@@ -83,6 +83,9 @@ const PAGE_KINDS = {
 
   projects: {group: "projects", label: "Spaces", open: () => openProjectsTab()},
   findings: {group: "projects", label: "Analysis", open: () => openFindingsTab()},
+  // A space's own page (tab-space.js), opened by a press: its card's
+  // Settings, a repository's Open the space's settings.
+  space: {group: "projects", label: "Space", back: "projects"},
 
   // The Library: the toolchains and the coding agents as one, so
   // either area draws it; what each row offers is the server's to gate.
@@ -130,6 +133,12 @@ const PAGE_KINDS = {
       return Array.isArray(hs) && hs.length && !hs.some(h => h.id === nid) ? "VM host is not installed on this node" : "";
     }},
 
+  // Kubernetes is a place things run, as a node's Docker and its VMs are:
+  // every cluster a space may deploy to and what runs on each. A page about
+  // no one node, so it wears the group's name where the picker stands. It
+  // was Machines' Clusters page, and #/machines/clusters still opens it.
+  clusters: {group: "containers", label: "Kubernetes", open: () => openClustersTab(), may: a => !!a.clusters},
+
   // This machine: a bare-metal install's own, drawn only
   // where the install has one; the container edition shows Settings first.
   machine: {group: "controller", label: "This controller", open: () => openMachineTab(), may: a => !!a.controller && !!state?.own_node},
@@ -137,16 +146,9 @@ const PAGE_KINDS = {
   network: {group: "controller", label: "Network", open: () => openNetworkTab(), may: a => !!a.controller},
   keys: {group: "controller", label: "Keys", open: () => openKeysTab(), may: a => !!a.controller},
   audit: {group: "controller", label: "Audit", open: () => openAuditTab(), may: a => !!a.controller},
-  // The Debug page only where DEBUG_MODE=1 started the controller,
-  // and for an account with the debug grant, whatever its areas say.
-  debug: {group: "controller", label: "Debug", open: () => openDebugTab(), early: true,
-    may: () => !!state?.settings?.debug_available && state?.can?.debug !== false},
 
   nodes: {group: "machines", label: "Nodes", open: () => openNodesTab(), may: a => !!a.nodes,
     node: () => nodesPick, setNode: v => { nodesPick = v; }, moved: "nodes"},
-  // The Kubernetes clusters a space may deploy to, beside
-  // the nodes: infrastructure the install keeps, an area of its own.
-  clusters: {group: "machines", label: "Clusters", open: () => openClustersTab(), may: a => !!a.clusters},
   // Storage has an area of its own.
   storage: {group: "machines", label: "Storage", open: () => openStorageTab(), may: a => !!a.storage,
     node: () => storageNode, setNode: v => { storageNode = v; }, keep: "bb.stnode", moved: "storage"},
@@ -363,6 +365,8 @@ function routeOf(t){
   if (t.kind === "home") return "#/home";
   // An installed thing's page names its node and itself under Installed's.
   if (t.kind === "thing") return `#/machines/installed/${encodeURIComponent(instNode || "")}/${encodeURIComponent(thingKey)}`;
+  // ...and a space's page the space's key under Spaces.
+  if (t.kind === "space") return `#/spaces/space/${encodeURIComponent(spaceKeyOf(spaceArg))}`;
   // ...and a Library entry's page its node and itself under the Library's.
   if (t.kind === "entry") return `#/build/library/${encodeURIComponent(libNode || "")}/${encodeURIComponent(entryKey)}`;
   const node = NODE_PICKED[t.kind]?.() || "";
@@ -392,6 +396,14 @@ function openRoute(hash){
   const m = /^#\/([a-z]+)(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?/.exec(hash || "");
   if (!m) return false;
   const [, key, a, b, c, d] = m;
+  // A space's page: #/spaces/space/KEY.
+  if (key === "projects" && a === "space" && b){
+    railWant = "projects";
+    const name = spaceNameOf(routeDecode(b));
+    if (name !== spaceArg && !spaceFormFree(name, "project")) return true;
+    spaceGo(name);
+    return true;
+  }
   if (key === "projects" && a && !RAIL[1].tools.some(([k]) => k === a)){
     const name = routeDecode(a);
     if (!(state?.projects || []).some(p => p.name === name)) return false;
@@ -493,11 +505,17 @@ function keepFront(to){
   frontKept = to;
   try{ localStorage.setItem(FRONT_KEY, to); }catch(e){ /* private mode */ }
 }
+// The bare address, come to rather than reloaded: typed, a bookmark, a link,
+// the app's icon. It opens Home, as a site's address opens its front page;
+// a reload, a tab the browser put back and Back keep what was in front.
+function freshVisit(){
+  try{ return performance.getEntriesByType("navigation")[0]?.type === "navigate"; }catch(e){ return false; }
+}
 // ...read by the boot, before anything is drawn: the address the page will
 // open on.
 function bootFront(hash){
   if (hash && hash !== "#/") return hash;
-  if (signedOut()) return "#/home";
+  if (signedOut() || freshVisit()) return "#/home";
   try{ return localStorage.getItem(FRONT_KEY) || ""; }catch(e){ return ""; }
 }
 function shellSync(){
@@ -516,14 +534,15 @@ function shellSync(){
   else if (!to && location.hash) history.replaceState(null, "", location.pathname + location.search);
 }
 // Once, on the first draw that had state: an address the page was opened on
-// wins over the strip's remembered front tab, unless it names that very tab.
+// wins over the strip's remembered front tab, unless it names that very tab,
+// and the bare address come to afresh is Home's (freshVisit).
 let shellBooted = false;
 function shellBoot(){
   if (shellBooted || !state) return;
   shellBooted = true;
   const h = location.hash, out = signedOut(true);
   if (h && h !== "#/" && h !== routeOf(tabOf(panes[0]))) openRoute(h);
-  else if (out && (!h || h === "#/") && routeOf(tabOf(panes[0])) !== "#/home") openRoute("#/home");
+  else if ((out || freshVisit()) && (!h || h === "#/") && routeOf(tabOf(panes[0])) !== "#/home") openRoute("#/home");
 }
 
 // A page on show in a visible pane: what a watch asks before fetching for it
@@ -607,7 +626,7 @@ function shellBar(t, i){
   // A group that wears one header over its sub-nav: the node
   // picked once for every page of the group, the group's actions on the
   // sub-nav's line at its right.
-  // A page of the group about no one node (Clusters) wears the group's name
+  // A page of the group about no one node (Kubernetes) wears the group's name
   // where the picker stands, as a space's header wears the space's.
   // The group's actions wait on the node list, which the picker's header
   // reads; a page with none still asks for it.
@@ -636,6 +655,7 @@ function kindOfRoute(hash){
   if (!m) return "";
   if (m[1] === "machines" && m[2] === "installed" && m[4]) return "thing";
   if (m[1] === "build" && m[2] === "library" && m[4]) return "entry";
+  if (m[1] === "projects" && m[2] === "space" && m[3]) return "space";
   if (m[1] === "projects" && m[2] && !RAIL[1].tools.some(([k]) => k === m[2])) return "notebook";
   const g = RAIL.find(x => x.key === m[1]);
   // A page that moved group is still named by its old address (openRoute).
@@ -742,7 +762,7 @@ function liveAgents(){
 function primaryNodes(own = ""){
   const removed = new Set((state?.projects || []).filter(p => p.node_removed).map(p => p.prefs?.node).filter(Boolean));
   return (nodesList || []).filter(n => n.kind !== "local" && n.state !== "retired"
-    && (n.state !== "disabled" || n.id === own) && !removed.has(n.id) && !n.config?.host_only);
+    && !removed.has(n.id) && !n.config?.host_only);
 }
 // The node a page opens on: the one it shows now (`cur`) while that is among
 // the nodes there are (`have`, each named by `idOf`), else the one this
@@ -808,7 +828,10 @@ function groupKeep(g, nid, picked = false){
 }
 function groupNode(g, kind){
   const live = machinesLive(kind);
-  const ok = id => !!id && live.some(n => n.id === id);
+  // A node a door just opened the Nodes page on counts while the list read
+  // after the ask is out (nodesAsked): a list from before it enrolled does
+  // not hold it, and the pick is not handed to another node for that.
+  const ok = id => !!id && (live.some(n => n.id === id) || id === nodesAsked);
   const page = machinesNode(kind);
   let cur = ok(NODE_CUR) ? NODE_CUR : ok(GROUP_CUR[g.key]) ? GROUP_CUR[g.key] : groupKept(g);
   const sent = kind in PAGE_SEEN && ok(page) && page !== PAGE_SEEN[kind];
@@ -994,8 +1017,10 @@ function jumpItems(q){
   const needle = (q || "").trim().toLowerCase();
   if (!needle) return [];
   const rows = [];
+  // A page only a press opens (a space's own, a Library entry's, an
+  // installed thing's) has no opener of its own: a row for it went nowhere.
   for (const g of railGroups()){
-    for (const [k, label] of g.tools) if (railAllows(k))
+    for (const [k, label] of g.tools) if (railAllows(k) && OPENERS[k])
       rows.push([label, g.tools.length > 1 ? `${g.label} page` : "page", () => railGo(g.key, k)]);
   }
   for (const p of state?.projects || [])
@@ -1255,7 +1280,7 @@ function agentInstall(p, ag){
   // is no node to start on: the server names it (no_agent).
   if (p.no_agent) return mayToolchains(p.no_agent) ? p.no_agent : "";
   const n = (p.session_nodes || []).find(x => x.id === p.session_node);
-  return n && n.where === "node" && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";
+  return ag && n && n.where === "node" && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";
 }
 // The agent a project's Start agent opens first: this account's pick for it,
 // else Claude.
@@ -1296,6 +1321,13 @@ function agentButton(p){
   const dead = claudeDeadWhy(p);
   // What this account's roles do not give is left out, not drawn dead.
   if (isBroken(p) || (!p.locked_me && !!writeWhy(p))) return "";
+  // No coding agent in this install's Library at all (none ships with
+  // AerieOS, and none has been added): the button is the door to the
+  // Library for an account that may install, and is left out otherwise.
+  if (!ag){
+    const on = p.no_agent || p.session_node || (p.session_nodes || [])[0]?.id || "";
+    return mayToolchains(on) ? `<button type="button" data-tcinst="${esc(on)}" data-agent="" title="No coding agent is in the Library yet: add one there to start a session">Add an agent</button>` : "";
+  }
   // What a press does, or why it is dead, in the button's own words: a
   // screen reader hears it, and a press on a dead one is told.
   const live = liveSessions();
@@ -1303,8 +1335,12 @@ function agentButton(p){
   // Start agent for every one of them.
   const said = dead ? dead
     : p.session_why ? p.session_why
-    : othersOn(name).length ? `${othersOn(name).join(", ")} also working here, in a checkout of their own: start yours`
-    : !agentSigned(ag, {id: p.session_node || ""}) && !live.has(myAgentSession(ag.id, name))
+    // Asked of the repository its sessions run in (`at`), as the session
+    // and the press are: asked of the row's own name, a space's second
+    // repository never said who else was working there, and said nobody
+    // was signed in while that person's session ran.
+    : othersOn(at).length ? `${othersOn(at).join(", ")} also working here, in a checkout of their own: start yours`
+    : !agentSigned(ag, {id: p.session_node || ""}) && !live.has(myAgentSession(ag.id, at))
       ? `${ag.name}: you are not signed in on ${p.session_at}, this space's node. Press for its sign-in`
     : p.session_at ? `${ag.name}: a session on ${p.session_at}, this space's node`
     : mine ? `${agentOfSession(tmuxBase(sess))?.agent.name || ag.name}: your session is running; open its tab, restart or end it`
@@ -1332,8 +1368,6 @@ function projectActions(p){
     p.git_ok && !isBroken(p) && state?.can?.["git-auth"] !== false
       ? `<button type="button" data-l="${esc(name)}">${
           p.linked ? `${esc(p.forge_name || "Remote")} settings` : "Link to a git host"}</button>` : "",
-    p.phone?.mine ? `<button type="button" data-ph="${esc(name)}"${phoneWhy(p) ? " disabled" : ""}>${
-        p.phone?.lease?.project === name ? "Take your phone back" : "Lend your phone"}</button>` : "",
     p.mine === false ? "" : `<button type="button" data-bug="${esc(name)}">Report an AerieOS bug</button>`,
     // Archive is out of sight only: its card
     // folds away at the foot of the Projects page and leaves Home, and the

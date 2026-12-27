@@ -505,9 +505,8 @@ refreshes them itself.)
 
 **Enroll node is one script (9 Oct).** The dialog asks the name, the
 account jobs run as, which system the machine runs (a pulldown of the
-systems walked on a node, Ubuntu and Rocky Linux, the rest behind Offer dev
-features and tagged dev; `scripts/dashboard/systems.py` is the list and its
-vetting), whether sessions run there, how the machine reaches the controller
+systems walked on a node, Ubuntu and Rocky Linux;
+`scripts/dashboard/systems.py` is the list and its vetting), whether sessions run there, how the machine reaches the controller
 and at what address, and answers with a file: the provisioner core with the
 picked system's family file (`nodes/families/`) beside it, those answers and
 the token inside, built on the press and kept nowhere. The core sources the
@@ -621,9 +620,10 @@ takes work.
 
 Optional at every tier, exactly as the brief says: a way for the controller to
 be reachable without a public port, and a way for the operator to reach a
-node's own services. Nothing in the model may require it. Where it earns its
-place is **Funnel for preview URLs** (§7) and controller reachability for a
-homelab with off-LAN nodes.
+node's own services. Nothing in the model may require it, and nothing in
+it does: what it offers a homelab (a preview URL by Funnel, an SSH door on
+the tailnet) is the person's own to set up on a machine, and AerieOS neither
+installs nor drives it.
 
 ## 5. Storage
 
@@ -758,7 +758,7 @@ controller is.
   hundred to a call (the sync verb's `gone`), since a `git gc` that packs
   the loose objects removes thousands at once. One path that cannot be sent
   is that path's error, counted as waiting, and the rest go on.
-- **Down.** A put, a write from VS Code (files.py tells wssync.py) or a
+- **Down.** A put, a write made on the controller (wssync.changed) or a
   change a scan of the share finds bumps the space's revision and leaves
   a hint the node's held work request takes at once; the agent then asks
   what changed since its revision. It also asks every ten seconds, which is
@@ -1096,7 +1096,7 @@ plus a route. What must be uniform is the *record*, not the implementation:
 
 ```jsonc
 { "id": "d_04", "project": "…", "node": "n_…", "compose": "…",
-  "route": { "mode": "lan | funnel | public", "url": "https://…", "port": 8080 },
+  "route": { "mode": "lan | public", "url": "https://…", "port": 8080 },
   "state": "up | down | failed" }
 ```
 
@@ -1104,10 +1104,7 @@ The modes are tiers of the same thing, built in this order:
 
 1. **`lan`**: publish a port, show `http://<node-ip>:<port>`. What the Docker
    manager does today; most of the homelab value.
-2. **`funnel`**, Tailscale Funnel on the node: a public HTTPS URL with no
-   DNS, no certificate, no firewall change. For "show someone a build", this
-   is the answer, and it is a small agent feature.
-3. **`public`**: a reverse proxy (Caddy, for zero-config ACME) on nodes with
+2. **`public`**: a reverse proxy (Caddy, for zero-config ACME) on nodes with
    a public IP and a wildcard record: `<project>-<id>.preview.example.com`.
    **This is the enterprise mode, not an over-engineered homelab mode**: the
    first pass cut it; this pass sequences it last instead. The traffic never
@@ -1118,15 +1115,8 @@ The modes are tiers of the same thing, built in this order:
 manager's row as the URL plus a picker. `lan` is the published port at the
 instance's node's address (`nodes.route_host`: an ssh node's address, an
 agent node's the one it last dialed in from): what the manager always
-linked, now a record. `funnel` is a `system` job with `apply: funnel` on the
-instance's node: the agent runs `tailscale funnel --bg --https=443
-http://127.0.0.1:<port>`, and the census reports tailscale: installed, the
-MagicDNS name, and which https ports forward where, read from `tailscale
-serve status` so a funnel set by hand reports the same, which is what
-makes the row's `https://<name>/` say *ready* rather than *asked for*. One
-funnel per node on 443; switching the route back to lan turns it off. The
-picker grays funnel on a node without tailscale and names `public` as
-unbuilt rather than hiding it; the Artifacts row's Open uses the route's
+linked, now a record. The picker names `public` as unbuilt rather than
+hiding it; the Artifacts row's Open uses the route's
 URL when it is ready. No deployment record of its own: an instance up on a
 node with a route IS the deployment, and the compose job is its long-lived
 job. The unhardwiring this phase owes: deploy targets touch no environment
@@ -1169,7 +1159,9 @@ over anything a volume of that name there already holds, which the dialog
 warns of) or keep it as the archive it came as, `data.tar` in the
 instance's compose directory on the node, the row then saying so and
 offering *unpack it now* (one job: stop, unpack over what is there, start;
-`relocate.unpack_start`); then the new instance's ordinary rebuild. The
+`relocate.unpack_start`); then the new instance's build, which leaves it
+down there: the person starts it with Up on its row when it is to serve
+from the new node (`devactions._plan`, arriving). The
 third choice, *Leave it here*, sends the container alone: nothing is
 packed, it starts on the new node with empty volumes, and the old node
 keeps its volumes and data directory. One that is running is stopped
@@ -1178,10 +1170,10 @@ stopped is left as it is, and a failed move brings it back up at home
 only if it was up. A
 copy starts the original again after packing and is a new record carrying
 the original's ref, compose file, space and risk acknowledgement; a move
-keeps its name, takes its old node's containers down only once it is up
+keeps its name, takes its old node's containers down only once it is built
 there (`down`, so the old node keeps a copy of its volumes until somebody
-removes them), and goes back and starts there again if it does not come
-up. The row says each step, and why the last one did not happen. A
+removes them), and goes back and starts there again if it does not
+build. The row says each step, and why the last one did not happen. A
 person's only: a session cannot copy or move one.
 
 **A hosting-only node: a public box that runs containers and reaches back
@@ -1189,7 +1181,7 @@ for nothing (10 Oct).** For a cloud VPS that should run a space's
 workers and web-facing containers and never be a way into the home network,
 the pieces stack:
 
-1. *Enroll it through a one-way tunnel.* Two kinds. Through a public
+1. *Enroll it through a one-way tunnel*, through a public
    hostname: a tunnel at home (Cloudflare Tunnel, Tailscale Funnel,
    ngrok, frp, or another) publishes the controller at a name
    (`bb.example.com`), forwarding `/api/v1/agent/` and answering
@@ -1209,7 +1201,7 @@ the pieces stack:
    through the tunnel.
 1a. *Its journal is kept across boots*: the provisioner writes a
    journald drop-in (`Storage=persistent`), and the agent does the same on
-   a managed node enrolled before, so `aerie logs --node NAME --crash` has the
+   a managed node enrolled before, so the node's crash log has the
    boot before a crash to read; a fresh VPS keeps its journal in memory.
 2. *Make it hosting only*, ticked in the Enroll dialog or later on its page
    (`nodes.host_only`): no space may list it, so no code, synced copy or
@@ -1230,7 +1222,8 @@ the pieces stack:
    volumes and data, its image built on the space's own node at home and
    shipped, its env changed on the way where the VPS needs another port or
    address. A service that runs a registry image (mariadb) is pulled on the
-   VPS. One that does not come up goes back where it was, and why is
+   VPS. Each arrives built and down, and Up on its row there starts it.
+   One that does not build goes back where it was, and why is
    a note in the bell, not a line on the row. Its name is its own and can be
    changed in Edit while it is down, the node carrying its volumes and data
    directory to the new one. Its registry images keep up to date
@@ -1298,15 +1291,15 @@ the pieces stack:
    (`door_key` in `nodes/provision-linux.sh`, never a key fetched while
    installing); otherwise it is the distribution's own package:
 
-   | System | cloudflared | Tailscale |
-   |---|---|---|
-   | Debian, Ubuntu | Cloudflare's apt repository | Tailscale's apt repository |
-   | RHEL and its rebuilds, CentOS Stream, Fedora | Cloudflare's rpm repository | Tailscale's rpm repository |
-   | openSUSE, SLES | the distribution's package where it carries one (Tumbleweed), else Cloudflare's rpm repository | the distribution's package where it carries one (Tumbleweed), else Tailscale's rpm repository |
-   | Arch | Arch's package | Arch's package |
-   | Alpine | none, and the script says so | Alpine's package (community) |
-   | Void | Void's package | Void's package |
-   | Gentoo | Gentoo's package | Gentoo's package |
+   | System | cloudflared |
+   |---|---|
+   | Debian, Ubuntu | Cloudflare's apt repository |
+   | RHEL and its rebuilds, CentOS Stream, Fedora | Cloudflare's rpm repository |
+   | openSUSE, SLES | the distribution's package where it carries one (Tumbleweed), else Cloudflare's rpm repository |
+   | Arch | Arch's package |
+   | Alpine | none, and the script says so |
+   | Void | Void's package |
+   | Gentoo | Gentoo's package |
 
    A system with no verified source for a door is told so in one line and
    nothing is downloaded: install the program yourself and run the script
@@ -1398,7 +1391,7 @@ hosting-only node is opened to a space's sessions only by its containers'
 ports, never whole (`devapp.reach`). A job placed by selector is taken only
 if it is one the node may run by name (`fits`). Data brought home from it is
 unpacked only into the moved instance's own volumes: a manifest naming
-another, or a part it could not have packed, is refused (`UNPACK_PY`).
+another, or a part it could not have packed, is refused (the agent's own `carry.py`, which holds the pack, unpack and rename programs a step names).
 Refused verbs are audited once an hour each, sixteen to a node an hour
 (`host_refused_audit`). A node enrolled through a public hostname stays
 hosting only. **Lock down**, first under the node's Advanced, is the press
@@ -1417,7 +1410,7 @@ provisioner `--firewall`, which it refuses on a node with sessions. It
 writes its own nftables table (`aerieos_hosting`, re-applied at boot by
 `aerieos-hosting-fw`): what comes in is 80 and 443, ICMP, DHCP and what
 the box itself opened, and port 22 as the door left it (open, or from the
-tailnet and the loopback once `--door-close22` closed it). Docker's
+loopback alone once `--door-close22` closed it). Docker's
 published ports are rewritten before the input hook and never reach it, so
 the table's forward chain drops any rewritten connection from outside the
 box's own bridges but on 80 and 443: a compose that publishes
@@ -1439,7 +1432,10 @@ before. The census reports each (`features`), and the section reads that.
 group and never by a session; it needs `/dev/kvm`, which a node that is
 itself a VM has only when its host passes virtualization through (CPU mode
 host-passthrough, nested KVM on), and without it the row says so rather
-than offering a software-emulated VM. Its remove is refused while any VM is
+than offering a software-emulated VM. On a machine started from the USB
+edition before first setup has made or adopted its system pool, where its
+VMs are kept, the row says VM host waits for that pool, with the Storage
+page's link, and offers no Install. Its remove is refused while any VM is
 there. The firewall above is the second feature, a hosting-only node's
 alone. The third is the **IOMMU**: `intel_iommu=on` or `amd_iommu=on`
 with `iommu=pt` on the kernel's command line, written as one marked block
@@ -1562,14 +1558,22 @@ engines is a one-way door for a cosmetic gain.
 The **Nodes page**, under Machines on the rail, is the screen: one node at
 a time, picked in its bar, with state, the toolchains
 its census reports (capabilities stopped being toggles on 2 Sep, §2),
-services, labels, pool, concurrency, last seen, and Enroll, Test, Drain,
+services, labels, pool, concurrency, last seen, and Enroll, Test, Pause new work,
 Un-enroll, Reboot and Shut down, plus the approval queue when a bulk
-token is in play. Drain means "finish what you are running, accept nothing
-new", and it is what makes a node safe to patch, at home and in a fleet alike.
-Reboot and Shut down are the machine's own, asked for from its Advanced
-section: a system
-job the agent answers by scheduling `systemctl reboot` or `poweroff` a few
-seconds out, so the job reports before the agent goes with it. The press
+token is in play. Pause new work means "what runs here goes on, nothing new
+starts": no new job and no new session, stored as the state draining, until
+Take work again. Reboot and Shut down are the machine's own, asked for from
+its Restart and shut down section, and each is an orderly stop by itself:
+from the press the node is handed nothing new, what it is running is waited
+for (the section says the wait, and Go now ends it), and then a system
+job has the agent end the sessions, ask its VMs to shut down and wait for
+them, and schedule `systemctl reboot` or `poweroff` a few
+seconds out, so the job reports before the agent goes with it. Its
+containers are stopped by Docker as the machine goes down, and the ones set
+to restart come back at the boot. A node that was taking work takes it again
+when it is back. Force shut down, the section's one press in the danger
+color, is for a machine that is stuck: a power-off that waits for nothing
+and stops nothing first. The press
 names the sessions open there, since a reboot ends them; the buttons are
 dead, with the reason under them, while the agent is away (nothing from the
 controller reaches the machine then: its console or its hypervisor does),
@@ -1700,10 +1704,10 @@ caches, the artifacts, a dev instance's data, the synced space copies,
 dashboard after enrolling (the mounts AerieOS used, `/workspace` and
 whatever a store sits on, taken out of fstab; the runners' units; the GPU
 display); `--doors`, ticked by default for a hosting node, shuts what it was
-given as a host (cloudflared and its token, Tailscale's login, the port 22
-rule, the nginx container written for it). Without them the machine keeps
-those and can be enrolled again, here or on another controller, from Enroll
-node. What stays is shared with the rest of the machine:
+given as a host (cloudflared and its token, the port 22 rule, the nginx
+container written for it, and a Tailscale login an earlier build made).
+Without them the machine keeps those and can be enrolled again, here or on
+another controller, from Enroll node. What stays is shared with the rest of the machine:
 docker and the packages the provisioner installed (nfs-common, python3,
 tmux, jq, curl), the empty mountpoint directories, and
 everything on the shares, which other nodes may be using. The row's verb
@@ -1922,7 +1926,7 @@ so nobody is asked to allow what the node would refuse. A node can be LOCKED (`c
 `root_wait` refuse with `node_locked`'s sentence, a root ask is refused at
 ask time, and the Nodes page ghosts both Apply buttons saying why, for a machine
 whose fstab, address and root are managed at its own console. The runner
-and funnel jobs are not covered. The controller offers system jobs only to an
+job is not covered. The controller offers system jobs only to an
 online agent node whose census says sandbox, one at a time per node; the
 agent refuses them without bb-sandbox whatever the row says. On the Nodes
 page these are the Storage and Network sections: the editor is a draft that
@@ -1996,8 +2000,8 @@ pickers offer the set and nothing outside it, a container is only given to
 a space that works on the node it is on, starting a session asks which
 node when there is more than one, and each session's firewall reaches the
 space's containers on the set's other nodes by their published ports (a
-Mac, Windows or guest node of the set is reached whole, having no
-containers to narrow to). There is no default node
+Windows or guest node of the set is reached whole, having no containers to
+narrow to). There is no default node
 for a space with none: it is told to set one. Storage:
 node *bindings* go in the database (they reference node ids, must survive a
 node's rename, and want auditing); the existing model/effort prefs stay where
@@ -2008,7 +2012,7 @@ list on 2 Sep; see §2): the
 **Nodes tab**, a document tab opened from the Tools card beside Docker manager
 and Analysis. Row anatomy in the house language: name, state as a pill
 (online / offline / draining / pending: the severity-pill palette already
-says how), the toolchains its census reports, labels, last-seen, and per-row Test / Drain /
+says how), the toolchains its census reports, labels, last-seen, and per-row Test / Pause new work /
 Un-enroll; Enroll at the top; the pending-approval strip above the list when a
 bulk token is in play, in the same held-above-the-fold shape the Phone tab's
 asks use. *Where it stands (19 Oct):* the **Nodes page**, under Machines
@@ -2346,7 +2350,7 @@ otherwise. Put the session on the node and most of that is simply not needed.
 `aerie toolchains` on the node already answers for the node. `aerie build` is a build.
 
 It also settles a question §18 could not. The operator hit it on 4 September:
-this box's toolchain store and bb-sandbox's are **one store under two
+this box's toolchain store and one node's are **one store under two
 names**: `/sdk` here through the host's user-share layer, `/mnt/SDK` there over NFS,
 store id identical, so "the container has Flutter" and "the node has Flutter"
 were one fact, and nothing could be taken off the container without taking it
@@ -2385,7 +2389,7 @@ each is a real fork rather than a detail:
    problem arriving somewhere new.
 6. **The shielding.** The sibling-project deny list, the shielded ssh keys and
    the PAT stash are all mechanisms of this image. They have to exist on the
-   node or the bargain quietly changes. And measured on bb-sandbox on 4 Sep:
+   node or the bargain quietly changes. And measured on a node on 4 Sep:
    a job runs as `aerie`, which has no sudo and cannot read `/etc/aerieos`
    (0700 root, so the node token is out of reach), but it IS in the `docker`
    group, which is root-equivalent on any machine running a daemon. That is
@@ -2483,7 +2487,11 @@ local, the node (`reported.session.up` and `/workspace` mounted), or
 refused with the reason (offline, no session half, no mount) rather than
 quietly started on the wrong machine, and `/termws` carries the terminal to
 the node's screen relay on the address it enrolled from, with `tok:` and
-`name:` after the account. The space's card carries the same decision (`session_at`,
+`name:` after the account. On the node the token leaves the command line
+there, which is what `ps` shows and what sudo writes to the journal: the
+agent puts it in a file only root reads and names the file in the word's
+place (`tokf:`), `bb-session tty` reads it once and removes it, and bb-tty
+is handed it in its environment (`term.handed`). The space's card carries the same decision (`session_at`,
 `session_why`), so Start agent is dead with the sentence before
 anything is asked. Two of its refusals are passing and say to wait rather
 than to unbind: the agent not answering (a reboot, an update), and a node
@@ -2524,7 +2532,9 @@ once (`nodes.session_kill`, `{"kill_sessions": [...]}` in the work reply).
 The two hooks a session runs post from a node too: `POST /api/v1/hook`
 with the session's token takes a `note` (the file an edit is about to
 touch, answered with who else has it open: `aerie work` reads the same
-record), an `asked` line for the space's feed, and `started`, which
+record, kept under the repository the file is in, which is another of the
+session's space where its hook names one), an `asked` line for the
+space's feed, and `started`, which
 bb-tty sends when it is about to make the session, since the controller cannot
 see one start on a node. The account is the token's, never the request's.
 Keys reach a node's session the same way: the key row, the read-only
@@ -2575,7 +2585,7 @@ that is not a sandbox VM.
 
 ## 20. Three rules from 6 September
 
-Set by the operator after a session ran on bb-sandbox for the first time and
+Set by the operator after a session ran on a node for the first time and
 the bill for it came in (roadmap #24, step 4). They bound §19 rather than
 replace it.
 

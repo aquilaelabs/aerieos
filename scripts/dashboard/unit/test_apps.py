@@ -38,15 +38,20 @@ def setUpModule():
 class Apps(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.settings = {"apps_android": True, "apps_vscode": True, "apps_companion": True}
+        self.settings = {"apps_android": True, "apps_desk": True}
+        # A second app of two files: what the table may hold beside the
+        # Android app.
+        desk = mock.patch.dict(apps.APPS, {"desk": {"title": "Desk app", "setting": "apps_desk",
+                                                    "does": "an app of two files",
+                                                    "files": [("aerieos-desk-", ".exe"), ("aerieos-desk-", ".pyz")]}})
+        desk.start()
+        self.addCleanup(desk.stop)
 
         def write(path, data):
             Path(path).parent.mkdir(parents=True, exist_ok=True)
             Path(path).write_text(json.dumps(data))
         apps.configure(state=self.tmp, version=lambda: "0.7.0-dev.12+abc", setting=self.settings.get,
                        write_json=write)
-        self.dev = True
-        apps.unvetted_ok = lambda: self.dev
         # An install that names the stable key, every release here signed by
         # it over its files' own bytes: these are the sha256's own rules, and
         # the signed list's are test_release_signing.py's.
@@ -127,67 +132,51 @@ class Apps(unittest.TestCase):
         self.assertEqual(apps._pick(rels, "0.9.0"), (rels[1], False))
 
     def test_only_what_matches_its_sha256_is_kept_and_served(self):
-        rel = self.release("v0.7.0", ["aerieos-app-0.7.0.apk", "aerieos-vscode-0.7.0.vsix",
-                                      "aerieos-companion-0.7.0.exe", "aerieos-companion-0.7.0.pyz"],
-                           bad={"aerieos-companion-0.7.0.pyz"})
+        rel = self.release("v0.7.0", ["aerieos-app-0.7.0.apk",
+                                      "aerieos-desk-0.7.0.exe", "aerieos-desk-0.7.0.pyz"],
+                           bad={"aerieos-desk-0.7.0.pyz"})
         (self.tmp / "releases.json").write_text(json.dumps([rel]))
         apps.RELEASES_URL = f"file://{self.tmp / 'releases.json'}"
         v = apps.check()
         held = {a["name"]: [f["file"] for f in a["files"]] for a in v["apps"]}
-        self.assertEqual(held["companion"], ["aerieos-companion-0.7.0.exe"])
+        self.assertEqual(held["desk"], ["aerieos-desk-0.7.0.exe"])
         self.assertIn("does not match its sha256", v["problem"])
         self.assertTrue(apps.path("android", "aerieos-app-0.7.0.apk"))
         self.assertIsNone(apps.path("android", "../index.json"))
-        self.assertIsNone(apps.path("companion", "aerieos-companion-0.7.0.pyz"))
+        self.assertIsNone(apps.path("desk", "aerieos-desk-0.7.0.pyz"))
 
     def test_a_release_with_no_file_of_an_app_says_so_on_its_row(self):
         # 0.5.3 went out with no APK: every install's Apps page said its look
         # at the release did not work, where the look was fine.
-        rel = self.release("v0.7.0", ["aerieos-vscode-0.7.0.vsix", "aerieos-companion-0.7.0.exe"])
+        rel = self.release("v0.7.0", ["aerieos-desk-0.7.0.exe"])
         (self.tmp / "releases.json").write_text(json.dumps([rel]))
         apps.RELEASES_URL = f"file://{self.tmp / 'releases.json'}"
         v = apps.check()
         rows = {a["name"]: a for a in v["apps"]}
         self.assertEqual(rows["android"]["absent"], "v0.7.0")
         self.assertEqual(rows["android"]["files"], [])
-        self.assertEqual(rows["vscode"]["absent"], "")
-        self.assertIn("aerieos-companion-0.7.0.pyz not in v0.7.0", v["problem"])
+        self.assertEqual(rows["desk"]["absent"], "")
+        self.assertIn("aerieos-desk-0.7.0.pyz not in v0.7.0", v["problem"])
         self.assertNotIn("Android", v["problem"])
 
     def test_the_file_named_for_the_release_is_taken_never_an_older_ones(self):
         # An older release's file and its signed list attached to the newest
         # were served as current (review of 22 Nov): the version in the
         # name is the one asked for, as the OS updater and the installer ask.
-        rel = self.release("v0.7.0", ["aerieos-app-0.6.9.apk", "aerieos-vscode-0.6.9.vsix", "aerieos-vscode-0.7.0.vsix"])
+        rel = self.release("v0.7.0", ["aerieos-app-0.6.9.apk", "aerieos-desk-0.6.9.exe", "aerieos-desk-0.7.0.exe"])
         (self.tmp / "releases.json").write_text(json.dumps([rel]))
         apps.RELEASES_URL = f"file://{self.tmp / 'releases.json'}"
         v = apps.check()
         rows = {a["name"]: a for a in v["apps"]}
-        self.assertEqual([f["file"] for f in rows["vscode"]["files"]], ["aerieos-vscode-0.7.0.vsix"])
+        self.assertEqual([f["file"] for f in rows["desk"]["files"]], ["aerieos-desk-0.7.0.exe"])
         self.assertEqual((rows["android"]["files"], rows["android"]["absent"]), ([], "v0.7.0"))
         self.assertIsNone(apps.path("android", "aerieos-app-0.6.9.apk"))
 
-    def test_the_companion_and_the_extension_are_dev_features(self):
-        # Offered, fetched and served only with Offer
-        # dev features on; the Android app is not one.
-        rel = self.release("v0.7.0", ["aerieos-app-0.7.0.apk", "aerieos-vscode-0.7.0.vsix",
-                                      "aerieos-companion-0.7.0.exe"])
-        (self.tmp / "releases.json").write_text(json.dumps([rel]))
-        apps.RELEASES_URL = f"file://{self.tmp / 'releases.json'}"
-        apps.check()
-        self.assertTrue(apps.path("vscode", "aerieos-vscode-0.7.0.vsix"))
-        self.dev = False
-        self.assertEqual([a["name"] for a in apps.view()["apps"]], ["android"])
-        self.assertFalse(apps.offered("vscode") or apps.offered("companion"))
-        self.assertIsNone(apps.path("vscode", "aerieos-vscode-0.7.0.vsix"))
-        self.assertIsNone(apps.path("companion", "aerieos-companion-0.7.0.exe"))
-        self.assertTrue(apps.path("android", "aerieos-app-0.7.0.apk"))
-
     def test_the_seed_is_read_once_and_put_aside(self):
-        (self.tmp / "seed.json").write_text(json.dumps({"version": 1, "apps": ["companion"]}))
+        (self.tmp / "seed.json").write_text(json.dumps({"version": 1, "apps": ["desk"]}))
         got = {}
-        self.assertEqual(apps.seed(got.update), {"apps_android": False, "apps_vscode": False, "apps_companion": True})
-        self.assertEqual(got["apps_companion"], True)
+        self.assertEqual(apps.seed(got.update), {"apps_android": False, "apps_desk": True})
+        self.assertEqual(got["apps_desk"], True)
         self.assertFalse((self.tmp / "seed.json").exists())
         self.assertTrue((self.tmp / "seed.json.applied").exists())
         self.assertEqual(apps.seed(got.update), {})

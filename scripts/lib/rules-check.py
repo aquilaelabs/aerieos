@@ -8,6 +8,13 @@ document instead is read by its records.
 
 Arguments: the project's tree, then a rule's name, --all, or nothing for
 the rules whose paths this tree has changed under.
+
+A check that begins `touched:` is held to its rule's files in a gate: aerie
+tests preflight lists it (--names --touched FILE...) only when the change
+touches one of them, so a check that costs minutes (an app's own test task)
+is paid by the changes it is about and by no other. Asked for by name, with
+--all, or by the hand-back's own run over what the tree changed, it runs as
+any check does.
 """
 import fnmatch
 import json
@@ -47,6 +54,39 @@ def patch_scope(files):
     if not bad and not any(str(r.get("name") or "") == "patch" or str(r.get("name") or "").startswith("patch-") for r in rules):
         print("  no patch rule here: aerie rules add patch \"...\" --files GLOBS says what a patch may not change")
     return bad
+TOUCHED = "touched:"
+
+
+def held_to_files(r):
+    """Whether the rule's check is a gate's only for a change to its files."""
+    return str(r.get("check") or "").lstrip().startswith(TOUCHED)
+
+
+def command(r):
+    """The shell line of a rule's check, without the word that holds it to
+    its files."""
+    c = str(r.get("check") or "").strip()
+    return c[len(TOUCHED):].strip() if c.startswith(TOUCHED) else c
+
+
+def covers(r, path):
+    for pat in r.get("paths") or []:
+        pat = pat.strip().rstrip("/")
+        if pat and (fnmatch.fnmatch(path, pat) or path == pat or path.startswith(pat + "/")):
+            return True
+    return False
+
+
+if argv and argv[0] == "--names":
+    # The names of this repository's rules that carry a check, one a line:
+    # what aerie tests preflight runs, so a repository is gated by its own
+    # rules and never by another's names. With --touched and the files a
+    # change touches, a check held to its rule's files is named only where
+    # one of them is touched; one whose rule names no files is never held.
+    touched = argv[2:] if argv[1:2] == ["--touched"] else None
+    print("\n".join(str(r.get("name")) for r in rules if command(r) and r.get("name")
+                    and (touched is None or not held_to_files(r) or not r.get("paths") or any(covers(r, f) for f in touched))))
+    sys.exit(0)
 if argv and argv[0] == "--patch":
     # The files a patch line's branch changed, judged by patch_scope once
     # covers() is defined below.
@@ -70,17 +110,9 @@ def changed():
     return sorted(out)
 
 
-def covers(r, path):
-    for pat in r.get("paths") or []:
-        pat = pat.strip().rstrip("/")
-        if pat and (fnmatch.fnmatch(path, pat) or path == pat or path.startswith(pat + "/")):
-            return True
-    return False
-
-
 if PATCH_FILES is not None:
     sys.exit(patch_scope(PATCH_FILES))
-due = [r for r in rules if r.get("check") and (want is None or r.get("name") == want)]
+due = [r for r in rules if command(r) and (want is None or r.get("name") == want)]
 if want is not None and not due:
     sys.exit(f"{SAY} ERROR: no rule called {want} carries a check")
 if not everything:
@@ -91,12 +123,12 @@ if not everything:
         sys.exit(0)
 rc = 0
 for r in due:
-    print(f"== {r['name']}: {r['check']}")
+    print(f"== {r['name']}: {command(r)}")
     sys.stdout.flush()
     try:
         # A rule's check is a shell line its author wrote, run in the session's
         # own tree as the session: a shell is what it asks for.
-        res = subprocess.run(r["check"], shell=True, cwd=tree, timeout=3600)  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true
+        res = subprocess.run(command(r), shell=True, cwd=tree, timeout=3600)  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true
         code = res.returncode
     except subprocess.TimeoutExpired:
         print("  timed out after an hour"); code = 124

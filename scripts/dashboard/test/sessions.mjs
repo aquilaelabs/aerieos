@@ -80,7 +80,7 @@ await section("The hot bar (the operator, 12 Nov)", async () => {
   // pane's width, wrapped by the terminal or broken there by the program.
   await page.evaluate(() => { const rec = [...TERMS.values()].find(r => sessionOf(r.t.arg) === 'shell-9');
     const type = t => termType(rec, new TextEncoder().encode(t));
-    type("clear; printf 'soft https://example.test/soft/%s end\\n' \"$(printf 'a%.0s' $(seq 1 400))\"; echo \"https://example.test/hard/$(printf 'b%.0s' $(seq 1 400))\" | fold -w \"$(tput cols)\"; echo done-links\r"); });
+    type("clear; printf 'soft https://example.test/soft/%s end\\n' \"$(printf 'a%.0s' $(seq 1 400))\"; echo \"https://example.test/hard/$(printf 'b%.0s' $(seq 1 400))\" | fold -w \"$(tput cols)\"; printf '    Open\\n    https://example.test/r/\\n    33ea687d-ac89-428b-v2\\n    on another device.\\n  https://example.test/plain/\\n  next words follow\\n'; echo done-links\r"); });
   await page.waitForFunction(() => { const rec = [...TERMS.values()].find(r => sessionOf(r.t.arg) === 'shell-9'); const b = rec?.term?.buffer?.active;
     for (let i = 0; b && i < b.length; i++) if (/^done-links/.test(b.getLine(i)?.translateToString(true) || '')) return true; return false; }, null, { timeout: 15000 }).catch(() => {});
   // Links is there whether or not the terminal shows one (the operator, 12
@@ -92,6 +92,9 @@ await section("The hot bar (the operator, 12 Nov)", async () => {
     return { shown: !l.hidden, hrefs: [...l.querySelectorAll('a')].map(a => a.getAttribute('href')), rel: [...l.querySelectorAll('a')].every(a => a.target === '_blank' && /noopener/.test(a.rel)),
              copies: l.querySelectorAll('[data-hcopy]').length, wide: l.getBoundingClientRect().right <= innerWidth + 1,
              over: l.getBoundingClientRect().bottom <= document.querySelector(sel).getBoundingClientRect().top + 1 }; }, HOT);
+  ok(links.hrefs.includes('https://example.test/r/33ea687d-ac89-428b-v2') && links.hrefs.includes('https://example.test/plain/')
+     && !links.hrefs.some(h => /next|another/.test(h)),
+     `a link the program broke after a slash, the rest on the next row under its start, is read whole, and the sentence after a link is not read into it (${links.hrefs.filter(h => h.length < 60).join(', ')})`);
   ok(links.shown && links.hrefs.includes('https://example.test/soft/' + 'a'.repeat(400)) && links.hrefs.includes('https://example.test/hard/' + 'b'.repeat(400))
      && links.rel && links.copies === links.hrefs.length && links.wide && links.over,
      `Links lists the terminal's links over the bar, to open or copy, each whole though it ran over several rows (${links.hrefs.map(h => h.slice(0, 34) + '… ' + h.length).join(', ')})`);
@@ -348,6 +351,20 @@ tmuxKill('claude-ep_silon');                                  // what follows st
 // node says it carries no Claude Code.
 await page.waitForFunction(() => document.querySelector('.pgrid .pcard[data-row="ep.silon"] :is([data-c], [data-tcinst])'), { timeout: 15000 });
 
+// An install with no coding agent in its Library at all (none ships with
+// AerieOS): the Spaces page still draws, and a card's button is the door
+// to the Library, not a Start for an agent that is not there.
+const noAgent = await page.evaluate(() => {
+  const kept = AGENTS.splice(0, AGENTS.length);
+  try {
+    const p = state.projects.find(x => x.name === 'alpha');
+    const html = agentButton(p), note = projectNote(p);
+    return { html, note: typeof note, add: /data-tcinst/.test(html) && />Add an agent</.test(html) && !/data-c=/.test(html) };
+  } catch (e) { return { error: String(e) }; }
+  finally { AGENTS.push(...kept); }
+});
+ok(!noAgent.error && noAgent.add, `with no coding agent known, a space's button opens the Library and nothing throws (${JSON.stringify(noAgent).slice(0, 240)})`);
+
 // A back/forward-cache restore (persisted pageshow) opens a dropped
 // terminal's socket again, rather than leaving it on "the connection
 // dropped". A shell of its own, so what it reconnects to is there.
@@ -590,6 +607,11 @@ if (named){
   // it was recorded in (its row says so): Resume opens it in the slot it
   // was recorded in, never the lowest free, and while that slot's
   // session runs the band says which to end in the press's place.
+  // The poll is held for this and the part after it: each plants a word on
+  // the agent's row in the page's own table, and a status read landing in
+  // a wait below made the table anew, so the band was drawn from a row
+  // without it (the slot said 1 where 2 was planted, in WebKit under load).
+  await holdPoll(phone);
   const bound = await phone.evaluate(async (id) => {
     const a = agentById(rmAgent.agent), was = a.resumeSameTree, row = rmConvs.rows.find(r => r.id === id), slotWas = row.slot;
     const settle = () => new Promise(r => setTimeout(r, 200));
@@ -608,11 +630,28 @@ if (named){
   ok(bound.free.said >= 1 && bound.free.slot === '2' && bound.free.to.slot === 2 && !bound.held.press && /^goes on only in \S+ 2, where it was recorded: end that session to resume this$/.test(bound.held.says)
      && bound.held.to.slot === 0 && bound.held.to.held === 2 && bound.loose.slot === bound.lowest && bound.back === String(bound.lowest),
      `a conversation of an agent bound to its tree resumes in the slot it was recorded in, and says which session to end while that one runs; any other agent's takes the lowest free (${JSON.stringify(bound)})`);
+  // A slot this page just started a session in is taken before the poll
+  // says so: the next New names the one after it, and End gives it back.
+  const just = await phone.evaluate(() => {
+    const a = agentById(rmAgent.agent), proj = rmConvs.project, first = freeSlot(proj, a.id);
+    slotStarted(proj, a.id, first);
+    const next = freeSlot(proj, a.id), bound = (() => { const was = a.resumeSameTree; a.resumeSameTree = true; const r = resumeSlot(proj, a.id, { slot: first }); a.resumeSameTree = was; return r; })();
+    slotStarts[slotKey(proj, a.id, first)] = Date.now() - SLOT_STARTING_MS - 1;
+    const later = freeSlot(proj, a.id);
+    return { first, next, bound, later, kept: Object.keys(slotStarts).length };
+  }).finally(() => freePoll(phone));
+  ok(just.first >= 1 && just.next !== just.first && just.bound.slot === 0 && just.bound.held === just.first && just.later === just.first && just.kept === 0,
+     `a slot a session was just started in here is taken until the poll has its row: the next start names another, and it is free again once that time has passed (${JSON.stringify(just)})`);
 }
 // Resume lists the agent Start has picked: another agent picked never
 // offers Claude's conversations, only its own, or says it has none yet
 // with the way to all of them.
 await section("Resume lists the agent Start has picked", async () => {
+  // The poll is held, as in the section after this one: a second agent is
+  // planted on the node in the page's own state, and a status read landing
+  // in a wait below put the node's real agents back, so Start drew no
+  // pulldown and the pick of it ended this part (25 sightings under load).
+  await holdPoll(phone);
   const other = await phone.evaluate(async () => {
     const m = () => document.querySelector('.resumemenu');
     const opts = () => [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent);
@@ -634,7 +673,7 @@ await section("Resume lists the agent Start has picked", async () => {
     n.agents = had; placeResumeMenu();
     await new Promise(r => setTimeout(r, 200));
     return { same, ...said, back: backOpts };
-  });
+  }).finally(() => freePoll(phone));
   ok(other.other && other.same.length && other.same.every(o => / · Claude · /.test(o)) && other.opts.every(o => o.includes(` · ${other.other} · `))
      && (other.opts.length || (other.state.includes(`No ${other.other} conversation here yet: one started here is kept to go on with.`) && other.all)) && other.back === other.same.length,
      `phone: Resume lists only the agent Start has picked: another agent shows its own or says it has none yet, never Claude's (${JSON.stringify(other)})`);
@@ -825,10 +864,20 @@ const taskLines = await page.evaluate(() => {
   state.sessions = [s('waiting', 'reading the emulator log')];
   renderSessionsInto(0);
   seen.idle = rows();
+  // An agent's two sessions on one space, by their slots' own names; two
+  // accounts' first sessions there are the duplicates that carry a number.
+  const two = (...names) => { state.sessions = names.map(name => ({name, attached: false, cwd: '', claude: {state: 'waiting', task: ''}}));
+    return [...sessionLabels().values()]; };
+  seen.slots = two('claude-alpha', 'claude-alpha~2');
+  seen.accounts = two('u_0000000a~claude-alpha', 'u_0000000b~claude-alpha');
   state.sessions = keep;
   renderSessionsInto(0);
   return seen;
 });
+ok(taskLines.slots.join(' | ') === 'Claude: alpha | Claude 2: alpha',
+   `an agent's second session on a space is named by its slot, as its card names it (${taskLines.slots.join(' | ')})`);
+ok(taskLines.accounts.join(' | ') === 'Claude: alpha 1 | Claude: alpha 2',
+   `...and two of one name are still told apart by a number (${taskLines.accounts.join(' | ')})`);
 ok(taskLines.working.some(t => /working on: reading the emulator log/.test(t)),
    'a working session says what it is working on');
 ok(!taskLines.idle.some(t => /emulator log/.test(t)),

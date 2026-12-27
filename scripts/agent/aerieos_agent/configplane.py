@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import threading
 import time
-from . import names
+from . import accounts, names
 from .base import (
     daemon_json_with_ip,
     ROOT_BUNDLE_DIR,
@@ -48,7 +48,7 @@ from .controller import address_ok
 from .toolchains import extract_sandbox_tool, netcut_sudoers
 from .sessnet import session_conf, session_sudoers
 from .runners import runner_dirs, runner_slot
-from .census import FEATURES, _os_release, boot_id, export_gaps, mounts_now, network_now, services_now
+from .census import FEATURES, _os_release, boot_id, export_gaps, mounts_now, network_now
 from .disks import disks_now
 from .jobs import watched
 
@@ -59,6 +59,57 @@ from .jobs import watched
 # The same bytes as provision-linux.sh's keep_journal writes.
 JOURNAL_DROPIN = ("# Written by AerieOS (R185): keep the journal across boots, and at most 1G of it.\n"
                   "[Journal]\nStorage=persistent\nSystemMaxUse=1G\n")
+
+
+# bubblewrap let make its sandbox where AppArmor holds user namespaces back
+# (kernel.apparmor_restrict_unprivileged_userns, Ubuntu 23.10 on). Ubuntu
+# ships this profile itself from 25.04; 24.04 ships none, so there every
+# program that sandboxes with bwrap is denied the namespace's capabilities
+# and a coding agent's own sandbox cannot start (Codex asked to run every
+# command outside it on a fresh 24.04 node, 18 Dec). The same two profiles under the same
+# names and at the same path, so a system that later carries its own is
+# left with its own: bwrap may make the namespace and hold capabilities in
+# it, and what it runs is stacked under one that denies every capability,
+# so bwrap is no way round the restriction for anything else.
+BWRAP_PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"
+BWRAP_ABIS = ("5.0", "4.0")
+BWRAP_ABI_DIR = "/etc/apparmor.d/abi"
+USERNS_HELD = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
+BWRAP_RULES = """  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+"""
+
+
+def _bwrap_load(path):
+    """(exit code, what it said) of AppArmor loading the profile at `path`."""
+    p = subprocess.run(["apparmor_parser", "-r", path], capture_output=True, text=True, timeout=60, check=False)
+    return p.returncode, (p.stderr or p.stdout)
+
+
+def bwrap_profile(abi):
+    """The profile's text for AppArmor's policy version `abi`."""
+    return ("# Written by AerieOS: bubblewrap may make its sandbox on a system that holds\n"
+            "# user namespaces back and ships no profile for it. What bwrap runs keeps no\n"
+            "# capability. A system's own file at this path is never replaced.\n"
+            f"abi <abi/{abi}>,\n\ninclude <tunables/global>\n\n"
+            "profile bwrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {\n"
+            "  allow capability,\n" + BWRAP_RULES +
+            "  allow pix /** -> &bwrap//&unpriv_bwrap,\n"
+            "  include if exists <local/bwrap-userns-restrict>\n}\n\n"
+            "profile unpriv_bwrap flags=(attach_disconnected,mediate_deleted) {\n" + BWRAP_RULES +
+            "  allow pix /** -> &unpriv_bwrap,\n"
+            "  audit deny capability,\n"
+            "  include if exists <local/unpriv_bwrap>\n}\n")
 
 
 # The spin-downs This machine offers, in minutes (0 for never), and
@@ -93,7 +144,7 @@ class ConfigPlaneMixin:
     # more). Needing the sandbox is per verb, not one stamp for all of them
     # (roadmap #23): storage and network edit fstab and netplan, which only
     # a machine provisioned as a sandbox (a MANAGED node) hands over. A
-    # runner needs only its tarball and a funnel only tailscale, and a
+    # runner needs only its tarball, and a
     # container node (this image in the node role) or a guest machine has
     # neither the stamp nor any reason to be refused either of those.
     APPLIES = {
@@ -101,7 +152,6 @@ class ConfigPlaneMixin:
         "storage": ("_apply_storage", True, "cfg"),
         "network": ("_apply_network", True, "cfg"),
         "runner": ("_apply_runner", False, "cfg"),
-        "funnel": ("_apply_funnel", False, "cfg"),
         "uninstall": ("_apply_uninstall", False, "cfg"),
         "reboot": ("_apply_power", False, "what"),
         "poweroff": ("_apply_power", False, "what"),
@@ -229,25 +279,55 @@ class ConfigPlaneMixin:
                 subprocess.run(argv, capture_output=True, timeout=60, check=False)
         log("journal: kept across boots from now")
 
+    def allow_bwrap(self, load=None):
+        """bubblewrap's AppArmor profile on a managed node that holds user
+        namespaces back and has none (BWRAP_PROFILE): written and loaded,
+        and taken away again where AppArmor will not load it. Never over a
+        file already there. Root's; once per agent run."""
+        if getattr(self, "_bwrap_seen", False):
+            return
+        self._bwrap_seen = True
+        if os.geteuid() != 0 or not os.path.isfile(SANDBOX_BIN) or not shutil.which("apparmor_parser"):
+            return
+        try:
+            with open(USERNS_HELD, encoding="utf-8") as f:
+                held = f.read().strip() == "1"
+        except OSError:
+            held = False
+        abi = next((a for a in BWRAP_ABIS if os.path.isfile(os.path.join(BWRAP_ABI_DIR, a))), "")
+        if not held or not abi or os.path.lexists(BWRAP_PROFILE):
+            return
+        try:
+            write_atomic(BWRAP_PROFILE, bwrap_profile(abi), mode=0o644)
+        except OSError as e:
+            log(f"bubblewrap: its AppArmor profile was not written ({e})")
+            return
+        try:
+            code, out = load(BWRAP_PROFILE) if load else _bwrap_load(BWRAP_PROFILE)
+        except (OSError, subprocess.SubprocessError) as e:
+            code, out = 1, str(e)
+        if code != 0:
+            with contextlib.suppress(OSError):
+                os.unlink(BWRAP_PROFILE)
+            log(f"bubblewrap: AppArmor did not load its profile, which is taken away again ({str(out).strip()[:160]})")
+            return
+        log(f"bubblewrap: {BWRAP_PROFILE} written and loaded, so a coding agent's own sandbox can start here")
+
     def _apply_door(self, job, cfg):
         """The door in for SSH on or off: cloudflared's service
-        started or stopped (and kept so across a boot), or the node brought
-        up on its tailnet or taken down. Root's, like every system job; the
-        census that follows is what the row's switch reads."""
+        started or stopped, and kept so across a boot. Root's, like every
+        system job; the census that follows is what the row's switch reads."""
         d = self.state.get("door") if isinstance(self.state.get("door"), dict) else {}
         kind = str(d.get("kind") or "")
-        if kind not in ("cloudflared", "tailscale"):
+        if kind != "cloudflared":
             job.say("refused: this node was provisioned with no door in (the Enroll dialog's SSH door)\n")
             return "failed", 77
         on = cfg.get("on", True)
-        if kind == "cloudflared":
-            sc = shutil.which("systemctl")
-            if not sc:
-                job.say("refused: cloudflared's service is systemd's, and this machine has none\n")
-                return "failed", 77
-            code = self._sh(job, [sc, "enable" if on else "disable", "--now", "cloudflared"], timeout=120)
-        else:
-            code = self._sh(job, [TAILSCALE_BIN, "up", "--ssh"] if on else [TAILSCALE_BIN, "down"], timeout=120)
+        sc = shutil.which("systemctl")
+        if not sc:
+            job.say("refused: cloudflared's service is systemd's, and this machine has none\n")
+            return "failed", 77
+        code = self._sh(job, [sc, "enable" if on else "disable", "--now", "cloudflared"], timeout=120)
         self.hello_again("the SSH door was opened or shut")
         if code != 0:
             return "failed", code
@@ -264,6 +344,11 @@ class ConfigPlaneMixin:
             job.say(f"refused: {op or 'no verb'} {fid or 'no feature'} is not a feature verb (one of {', '.join(FEATURES)})\n")
             return "failed", 64
         rc = self._sh(job, [SANDBOX_BIN, "feature", op, fid], timeout=1800)
+        # A feature puts the jobs account in a group (VM host: libvirt's) or
+        # takes it out: the groups kept for a minute are read afresh, or the
+        # first VM made after the install ran without the group and was
+        # refused libvirt's socket.
+        accounts.accounts_moved()
         self.hello_again(f"the {fid} feature was {'installed' if op == 'install' else 'removed'}")
         return ("succeeded", 0) if rc == 0 else ("failed", rc)
 
@@ -315,7 +400,8 @@ class ConfigPlaneMixin:
         d = self.state.get("door") if isinstance(self.state.get("door"), dict) else {}
         if d.get("kind") == "cloudflared" and shutil.which("systemctl"):
             bad += self._sh(job, ["systemctl", "disable", "--now", "cloudflared"], timeout=120) != 0
-        elif d.get("kind") == "tailscale":
+        elif d.get("kind") == "tailscale" and shutil.which(TAILSCALE_BIN):
+            # A Tailscale door an earlier build set up is shut too.
             bad += self._sh(job, [TAILSCALE_BIN, "down"], timeout=120) != 0
         job.say("locked down: this node's credential is revoked as this job ends\n" if not bad
                 else f"locked down with {bad} step(s) failing, above; this node's credential is revoked as this job ends\n")
@@ -422,6 +508,22 @@ class ConfigPlaneMixin:
             job.say(f"refused: a {verb} is root's, and this agent does not run as root: on the "
                     f"machine, sudo {'reboot' if what == 'reboot' else 'poweroff'}\n")
             return "failed", 77
+        spec = job.job.get("spec") if isinstance(getattr(job, "job", None), dict) else {}
+        cfg = (spec or {}).get("config") if isinstance((spec or {}).get("config"), dict) else {}
+        if cfg.get("force") and what == "poweroff":
+            # For a machine that is stuck: nothing is waited for and nothing
+            # is stopped first. The system's own forced power-off, which
+            # kills what runs and writes the disks' buffers out.
+            cmd = ([shutil.which("systemctl"), "--force", "poweroff"] if shutil.which("systemctl") else ["poweroff", "-f"])
+            try:
+                subprocess.Popen(["sh", "-c", 'sleep 2; exec "$@"', "sh", *cmd],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError as e:
+                job.say(f"could not start the forced power off: {e}\n")
+                return "failed", 69
+            job.say("forced power off in 2 seconds: its sessions are not ended, its VMs not shut down and its containers not "
+                    "stopped first; somebody switches the machine on again\n")
+            return "succeeded", 0
         # Every session here ended first, as End does, and said to the
         # controller before the machine goes: cut off
         # by the power-off they were left open on the record, and a Restart
@@ -438,6 +540,13 @@ class ConfigPlaneMixin:
                 time.sleep(0.5)
                 if getattr(self, "hello_at", 1):
                     break
+        # Its VMs asked to shut down, as their own power button would, and
+        # waited for: left to the machine's shutdown they are cut off, each
+        # a disk pulled from a running system. Its containers are Docker's
+        # to stop as the machine goes down, one by one with their own stop
+        # time, and Docker starts again at the boot the ones that restart:
+        # stopped from here, the ones that restart unless stopped would not.
+        self._vms_down(job)
         cmd = ([shutil.which("systemctl"), what] if shutil.which("systemctl")
                else ["shutdown", "-r" if what == "reboot" else "-h", "now"])
         try:
@@ -451,6 +560,44 @@ class ConfigPlaneMixin:
                 + ("" if what == "reboot" else ", which after a power off takes somebody switching the machine on")
                 + "\n")
         return "succeeded", 0
+
+    # How long a machine going down waits for its VMs to shut themselves down.
+    VMS_DOWN_S = 90
+
+    def _vms_down(self, job, limit=None):
+        """Every running VM on this machine asked to shut down (ACPI, as a
+        press of its power button) and waited for, VMS_DOWN_S at most; said
+        on the job, the ones that did not go named. Nothing where the
+        machine has no libvirt. A VM that starts with its host starts again
+        at the boot, as it always did."""
+        virsh = shutil.which("virsh")
+        if not virsh:
+            return []
+        limit = self.VMS_DOWN_S if limit is None else limit
+
+        def running():
+            try:
+                out = subprocess.run([virsh, "-c", "qemu:///system", "list", "--name", "--state-running"],
+                                     capture_output=True, text=True, timeout=20, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                return []
+            return [ln.strip() for ln in out.stdout.splitlines() if ln.strip()] if out.returncode == 0 else []
+        up = running()
+        if not up:
+            return []
+        job.say(f"shutting down {len(up)} VM{'' if len(up) == 1 else 's'} first: {', '.join(up)}\n")
+        for name in up:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                subprocess.run([virsh, "-c", "qemu:///system", "shutdown", name], capture_output=True, timeout=20, check=False)
+        end = time.monotonic() + limit
+        while up and time.monotonic() < end:
+            time.sleep(min(3, max(0.05, limit / 30)))
+            up = running()
+        if up:
+            job.say(f"{', '.join(up)} did not shut down in {int(limit)}s and {'is' if len(up) == 1 else 'are'} cut off with the machine\n")
+        else:
+            job.say("its VMs are down\n")
+        return up
 
     def refresh_sandbox_tool(self, job):
         """The machine's bb-sandbox brought up to the bundle's copy before a
@@ -1362,28 +1509,3 @@ class ConfigPlaneMixin:
         job.say("reverted to the previous network config\n")
         return "failed", 68
 
-    def _apply_funnel(self, job, cfg):
-        """Tailscale Funnel for one local port on https 443 (docs/nodes.md
-        §7): tailscale's own CLI does the certificate, the DNS and the
-        firewall, and its status is what the census reports afterwards."""
-        if not (shutil.which(TAILSCALE_BIN) or os.access(TAILSCALE_BIN, os.X_OK)):
-            job.say("refused: tailscale is not installed on this node\n")
-            return "failed", 77
-        try:
-            port = int(cfg.get("port") or 0)
-        except (TypeError, ValueError):
-            port = 0
-        if not 1 <= port <= 65535:
-            job.say("refused: a funnel forwards to a port number\n")
-            return "failed", 65
-        if cfg.get("on", True):
-            code = self._sh(job, [TAILSCALE_BIN, "funnel", "--bg", "--https=443",
-                                  f"http://127.0.0.1:{port}"])
-        else:
-            code = self._sh(job, [TAILSCALE_BIN, "funnel", "--https=443", "off"])
-        self.hello()
-        if code != 0:
-            return "failed", code
-        job.say(("funnel on: https://" + (services_now().get("tailscale") or {}).get("dns", "?")
-                 + f" -> 127.0.0.1:{port}\n") if cfg.get("on", True) else "funnel off\n")
-        return "succeeded", 0

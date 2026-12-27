@@ -15,15 +15,15 @@ have; nothing else is reachable, signed in or not. So open it as soon as the
 container is up: until somebody claims it, whoever can reach the port can,
 for the 15 minutes after a start that the page takes a first account, a
 move or a restore; past that, restart AerieOS to open it again.
-The setup page follows: four steps, each a card with its state
+The setup page follows: one step, a card with its state
 and its own button. A first node cannot wait: **New VM** or
 **Enroll node** in its card opens the Nodes page's own dialogs, the card says
 when the machine dials in, and **Finish** stays shut, on the server too,
 until a node is enrolled, answering and running sessions: a hosting-only node
-holds no code, so a space would have nowhere to work or build. Then your
-name and email (no session starts without an author for its commits),
-Claude Code on that node, and a first space, which can wait: after Finish,
-Home's Getting started card keeps what is left of them. Where what grows is
+holds no code, so a space would have nowhere to work or build. The rest is
+done from the dashboard after Finish: your name and email on your Profile
+(no session starts without an author for its commits), a coding agent from
+the Library (none comes with AerieOS) and a first space. Where what grows is
 kept and when an idle session ends are not asked; their defaults are under
 Controller settings. A public hostname and hosting-only nodes come later,
 from the Network page and Enroll node.
@@ -83,7 +83,7 @@ Storage) open on the nodes, CI runner on each runner and Clusters on each
 cluster, with Read and Write on each, every one ticked being every node,
 those added later included (a new cluster is added on Clusters Write held
 on every cluster): a
-role with New spaces to write on bb-sandbox alone lets an
+role with New spaces to write on node-1 alone lets an
 account make spaces there and nowhere else, a space made elsewhere or on
 no node being refused by name, and the account owns what it makes, so it
 holds PROJECT_owner on it. Write needs Read, and an area without Read is not shown. Terminal's
@@ -96,6 +96,20 @@ added holds none and may do nothing until it is given one. A space's owner holds
 `PROJECT_owner` on it, every space area to write, made when the space is
 and moved with it when it changes hands; it is an ordinary role, so cutting
 it back (taking File access off it, say) holds for whoever owns the space.
+
+Nobody gives what they do not hold. **Accounts and roles** Write held
+through a role of one's own, with no administrator's role, makes and
+changes accounts and roles as far as its holder's own areas reach: a role
+it writes or gives holds nothing past them, an area held on named
+machines counting as held on those and not on every one; a role on a
+space is given by somebody who holds its areas there, which is the
+space's owner or an administrator; and an account or a role that holds
+more than the asker (the owner's, an administrator's and the two built-in
+roles among them) is an administrator's to change, remove, sign out or
+set a password for. Each refusal names the areas it is about, and the
+Users page says it before the press: a role that is not the viewer's to
+give is a dead box on its row, with what it holds past theirs and who
+gives it on the line under it.
 
 A person may do what their roles give and nothing else: an account on a
 space's list with no role there works on nothing. A session does no
@@ -266,9 +280,8 @@ one was opened and for what; **Your coding agents** is each agent with a
 sign-in of its own on each node they may sign in on, who it is signed in as
 there, with *Sign in*, its link and code drawn under the list while it runs,
 and *Sign out*; **Where the bell reaches you** is the places
-the bell's rows are sent as well as shown: one block per kind
-, email (through the server under Controller settings, Mail), a
-webhook, ntfy, Gotify, Pushover, Telegram, Discord and Slack, each with
+the bell's rows are sent as well as shown: one block per kind:
+a webhook, ntfy, Gotify, Pushover, Telegram, Discord and Slack, each with
 Set up (or Add another of that kind), its destinations under it with a
 switch each, so more than one kind is on at once and one switched off
 keeps its settings; a destination takes what you tick (an ask waiting on
@@ -287,13 +300,10 @@ the browsers signed in as this account (a line a browser, named with its
 system and the address it came from, this one first, each with **Sign out**,
 which ends that one's sign-in) and the devices (a line a device, with when it
 last called and **Disconnect**, which signs that one out). A device is a
-phone with the app, a PC with the companion, or an editor with the
-extension, each signed in once with the account's password and its second
-factor where it has one, and each holding a token of its own: a phone's is
-that person; an editor's opens the files of the spaces they may open and
-their agents' sessions there, and nothing else of the dashboard; a PC's
-speaks only to the door devices sign in at. A password change signs the
-phones and the editors out with the browsers. A browser's
+phone with the app, signed in once with the account's password and its
+second factor where it has one, and holding a token of its own, which is
+that person's. A password change signs the phones out with the
+browsers. A browser's
 sign-in is bound to the browser it was made in: its cookie presented from
 another is refused, so one copied off a device opens nothing elsewhere. The plugins and MCP servers a person added to each coding agent
 are on the Installed page, per agent on each node.

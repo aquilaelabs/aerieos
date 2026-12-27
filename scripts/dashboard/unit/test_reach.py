@@ -44,7 +44,7 @@ class Reach(unittest.TestCase):
         signing.MASTER, signing.PREVIOUS = KEY, None
         self.addCleanup(lambda: setattr(signing, "MASTER", self.was[0]) or setattr(signing, "PREVIOUS", self.was[1]))
         reach.configure(state=self.tmp, write_json=statefile.write_json, seal=signing.seal, unseal=signing.unseal,
-                        sealing=lambda: signing.MASTER is not None, smtp_settings=lambda: {})
+                        sealing=lambda: signing.MASTER is not None)
         Hook.got = []
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), Hook)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
@@ -128,7 +128,8 @@ class Reach(unittest.TestCase):
         did = reach.list_for(UID)[0]["id"]
         self.assertTrue(reach.test(UID, did, "ann")["ok"])
         self.assertIn("test from AerieOS for ann", json.loads(Hook.got[-1]["body"])["lines"][0])
-        self.assertIn("no mail server", reach.test(UID, reach.set_dest(UID, {"kind": "email", "fields": {"to": "a@b"}})["dest"]["id"])["error"])
+        self.assertIn("a destination is one of", reach.set_dest(UID, {"kind": "email", "fields": {"to": "a@b"}})["error"],
+                      "mail is not a destination this install sends to")
 
     def test_each_preset_posts_its_shape(self):
         for kind, fields, check in (

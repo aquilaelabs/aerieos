@@ -54,7 +54,7 @@ function networkDial(){
     esc(n.agent?.addr || "not yet"),
     n.agent?.last_seen ? esc(ago(n.agent.last_seen)) : "never",
     esc(n.config?.tunnel?.kind === "public" ? `through ${n.config.tunnel.host || "the public hostname"}`
-      : n.config?.tunnel?.kind === "wireguard" ? `through WireGuard as ${n.config.tunnel.addr || "?"}` : "on this network")])}</div>`).join(""), "netdial");
+      : n.config?.tunnel?.addr ? `through its tunnel as ${n.config.tunnel.addr}` : "on this network")])}</div>`).join(""), "netdial");
 }
 
 function renderNetworkInto(i){

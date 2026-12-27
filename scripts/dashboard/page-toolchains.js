@@ -425,7 +425,8 @@ function tpSeen(seen, was, offer = true){
       tpForm?.catalog ? "" : " A pack added here offers its agent only where Controller settings, under Vetted catalog, says to offer coding agents from packs added here: nobody vetted this one."}</div>` : ""}
     ${m.touches?.root ? `<div class="hint warn">It needs root on the node to install: only an administrator adds it.</div>` : ""}
     ${(m.terms || []).length ? `<div class="sub">${(link => [m.terms.some(t => !tcTermSaid(t)) ? `Under ${m.terms.filter(t => !tcTermSaid(t)).map(link).join(", ")}.` : "",
-      ...m.terms.filter(tcTermSaid).map(link)].filter(Boolean).join(" "))(t => t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label))}</div>` : ""}
+      ...m.terms.filter(tcTermSaid).map(link)].filter(Boolean).join(" "))(t => /^https?:\/\//i.test(t.url || "")   // a web address and nothing else: this one is the pack's own word, read before anything is approved
+        ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label))}</div>` : ""}
     ${seen.guidance ? `<div class="sub">Comes with guidance a session reads as <code>aerie help tool-${esc(m.name)}</code>.</div>` : ""}
     ${seen.plain && offer ? `<div class="hint warn">Fetched over plain http: what Add keeps is this commit, checked by its hash, but read what it runs here before you add it.</div>` : ""}
   </div>`;
@@ -442,7 +443,7 @@ function tpAppCells(f){
     formField("tpAppName", "Name", `<input id="tpAppName" value="${esc(a.name)}" maxlength="60" autocomplete="off" placeholder="Notes">`, {help: "what the card says"}),
     formField("tpAppId", "Id", `<input id="tpAppId" value="${esc(a.id)}" maxlength="32" autocomplete="off" spellcheck="false" placeholder="notes"${ed ? " disabled" : ""}>`,
       {help: "its name as a container and in the address: lower-case letters, digits and dashes"}),
-    formField("tpAppWhat", "What it is", `<input id="tpAppWhat" value="${esc(a.what)}" maxlength="200" autocomplete="off" placeholder="a notebook with a web page" data-ph-short="one line">`,
+    formField("tpAppWhat", "What it is", `<textarea id="tpAppWhat" class="proseline" rows="1" maxlength="200" placeholder="a notebook with a web page" data-ph-short="one line">${esc(a.what)}</textarea>`,
       {help: "one line, as the card says it"}),
     formField("tpAppPort", "Port", `<input id="tpAppPort" type="number" min="1" max="65535" value="${esc(String(a.port || ""))}" placeholder="8080">`,
       {help: "the port it answers on; New container offers it, and a person can pick another", short: true}),
@@ -544,12 +545,8 @@ function tpCatalogLine(f){
   return `<div class="field"><div class="sub">From the vetted catalog: <b>${esc(f.catalog.name)}</b> at <code>${esc(f.catalog.url)}</code>, commit ${esc(f.catalog.commit.slice(0, 12))}, its archive checked against the catalog's sha256 on the way in.</div></div>`;
 }
 function tpFromCells(f, here){
-  // A pack comes from a repository; one pasted or uploaded, with none
-  // behind it, is offered where dev features are on.
-  const dev = !!state?.settings?.settings?.offer_unvetted?.value;
-  const seg = here || !dev ? "" : `<div class="fcell fwide"><span class="lbl" id="tpFromLabel">From</span>
-    <div class="pseg tpfrom" role="group" aria-labelledby="tpFromLabel">${[["repo", "A repository"], ["paste", "Paste bbtool.json"], ["upload", "Upload files"]]
-      .map(([k, t]) => `<button type="button" data-tpfrom="${k}" class="${f.from === k ? "on" : ""}" aria-pressed="${f.from === k}">${t}</button>`).join("")}</div></div>`;
+  // A pack comes from a repository: there is nothing to choose between.
+  const seg = "";
   if (f.from === "repo") return [seg, formField("tpUrl", "Repository", `<input id="tpUrl" value="${esc(f.url)}" placeholder="https://github.com/owner/repo" data-ph-short="repository URL" autocomplete="off" spellcheck="false">`,
       {help: "a git repository with a bbtool.json, or a Docker app's bbapp.json and compose.yml, at its root or in one folder: https, ssh, or http for a git host on your network", wide: true}),
     formField("tpPath", "Folder", `<input id="tpPath" value="${esc(f.path)}" placeholder="packs/hexkit" data-ph-short="folder" autocomplete="off" spellcheck="false">`,
@@ -613,14 +610,13 @@ function tpModalHtml(){
   const add = offer ? `<button type="button" class="primary" data-tpadd${f.busy && f.busy !== "add" ? " disabled" : ""}${runAttr(f.busy === "add", fresh ? "Adding" : "Updating")}>${
     // A pack already kept takes a newer manifest here, never a program on
     // a node: the press says so, as the card's does.
-    fresh && !seen?.kept ? "Add" : "Manifest update"}</button>` : "";
-  // One this release carries is kept again at every start: not a person's to remove.
-  const rm = p && !p.pack.bundled ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
+    fresh && !seen?.kept ? (f.then ? `Install${f.on ? ` on ${esc(f.on)}` : ""}` : "Add") : "Manifest update"}</button>` : "";
+  const rm = p ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
   // What it is, in its own word: a coding agent is never called a pack.
   const what = p?.pack.kind === "agent" ? "a coding agent" : p?.pack.kind === "toolchain" ? "a toolchain" : "a tool pack";
-  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, ${what}`}</h3>
-    ${p ? `<div class="field"><div class="sub">${p.pack.bundled ? "Comes with this AerieOS" : `${here ? "Made here" : `From <code>${esc(p.pack.url)}</code>`} at ${esc(p.pack.commit.slice(0, 12))}, added by ${
-          esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}`}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
+  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.label || f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, ${what}`}</h3>
+    ${p ? `<div class="field"><div class="sub">${here ? "Made here" : `From <code>${esc(p.pack.url)}</code>`} at ${esc(p.pack.commit.slice(0, 12))}, added by ${
+          esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
     ${f.catalog && (fresh || here) ? tpCatalogLine(f) : ""}
     ${(fresh || here) && !f.catalog ? `<div class="field">${formBox({fields: [fresh ? tpWhatCell(f) : "", ...tpFromCells(f, here)]})}</div>` : ""}
     ${seen ? `<div class="field">${seen.app ? tpAppFacts(seen, offer) : tpSeen(seen, p ? p.pack : null, offer)}</div>` : ""}
@@ -694,9 +690,12 @@ function tpBuildOpen(){
   m.querySelector("[data-pbhost] input")?.focus();
 }
 
-function tpOpenCatalog(entry){
+// `then`: where the press was Install on a node's card, what installs it
+// there once it is added, and the node's name for the button: one press and
+// one dialog, where the card went on saying Install after the Add.
+function tpOpenCatalog(entry, {then = null, on = ""} = {}){
   tpEdit = "";
-  tpForm = {...TP_BLANK(), url: entry.url, catalog: entry};
+  tpForm = {...TP_BLANK(), url: entry.url, catalog: entry, then, on};
   tpDraw(true);
   tpLook();
 }
@@ -905,6 +904,9 @@ function tpDraw(first){
                                                 ...(tpForm.catalog ? {sha256: tpForm.catalog.sha256, path: tpForm.catalog.path || ""}
                                                     : tpForm.seen?.path ? {path: tpForm.seen.path} : {})});
     if (j.error){ tpForm.busy = ""; tpForm.error = j.error; tpDraw(); return; }
+    // Asked for from a node's card: added, it goes on to that node.
+    const then = !j.replaced && tpForm.then;
+    if (then){ tpClose(); await then(); return; }
     notify(j.unchanged ? `${j.pack.name}: nothing changed, so it is kept as it was`
          : j.replaced ? `${j.pack.name} updated: where it is installed, uninstall it and install it again to take the new version`
          : `${j.pack.name} added: install it below like any toolchain`);

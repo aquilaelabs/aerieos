@@ -54,9 +54,26 @@ class OwnRow(unittest.TestCase):
 
     def test_there_is_one(self):
         self.assertEqual(mint(self.state, "nas", "--own").returncode, 0)
+        # Enrolled, the machine is a node: a second is refused.
+        self.nodes.configure(state=self.state)
+        self.nodes._exec("UPDATE nodes SET state = 'online' WHERE id = ?", (self.row("nas")["id"],))
         again = mint(self.state, "nas2", "--own")
         self.assertNotEqual(again.returncode, 0)
         self.assertIn("own machine is a node already", again.stderr)
+
+    def test_a_first_try_that_did_not_finish_is_tried_again_on_its_row(self):
+        first = mint(self.state, "nas", "--own")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        was = self.row("nas")["id"]
+        again = mint(self.state, "nas", "--own")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        tok = again.stdout.strip().splitlines()[0]
+        self.assertTrue(tok.startswith("bbe_"))
+        self.assertNotEqual(tok, first.stdout.strip().splitlines()[0], "a new token, the first one revoked")
+        rows = [n for n in self.nodes.node_list(all=True) if self.nodes.own_machine(n)]
+        self.assertEqual([n["id"] for n in rows], [was], "the same row, and no second")
+        self.assertTrue(rows[0]["config"]["own"])
+        self.assertEqual(rows[0]["capabilities"], ["package-build"])
 
     def test_its_session_network_stays_on_and_it_hosts_no_containers(self):
         mint(self.state, "nas", "--own")
@@ -174,6 +191,20 @@ class TheDoctorSaysTheWall(unittest.TestCase):
     def test_a_node_that_is_not_this_machine_says_nothing_of_it(self):
         mint(self.state, "box1")
         self.assertNotIn("box1", self.doctor().split("can run a session")[-1])
+
+    def test_an_install_used_without_agents_or_spaces_is_told_nothing_of_sessions(self):
+        import json
+        self.report({"sessions": False, "why": ""})
+        out = self.doctor()
+        self.assertIn("[ok]   1 node answering (nas)", out)
+        self.assertNotIn("can run a session", out)
+        # With a coding agent kept and a space to work on, a node that cannot
+        # hold a session is what it was: a warning.
+        with open(os.path.join(self.state, "toolpacks.json"), "w", encoding="utf-8") as f:
+            json.dump({"packs": {"codex": {"manifest": {"kind": "agent", "agent": {"command": "codex"}}}}}, f)
+        with open(os.path.join(self.state, "projects.json"), "w", encoding="utf-8") as f:
+            json.dump({"alpha": {}}, f)
+        self.assertIn("[warn] no node can run a session", self.doctor())
 
 
 class TheProvisionerBesideAController(unittest.TestCase):

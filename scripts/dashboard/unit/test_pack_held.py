@@ -21,7 +21,7 @@ import toolpacks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 # The coding agents this release carries, a pack's folder each.
-AGENTS = ROOT / "packs" / "agents"
+AGENTS = ROOT / "test" / "agent-packs"
 KEPT = Path(__file__).parent / "packformat"
 H = "ab" * 32
 KEY = json.loads((KEPT / "5" / "tern.json").read_text())["install"]["keyring"]["tern.asc"]
@@ -30,7 +30,7 @@ SENTENCE = "Its installer downloads the compiler from releases.example.org."
 # to something the row carries, and the ones whose pinned installer
 # downloads the rest. No row reads open.
 SHIPPED_PINNED = ["android-tools", "audio", "diagrams", "documents", "ffmpeg", "ftp", "go", "graphics", "jdk", "kotlin-lsp", "kubernetes", "language-servers", "lint-tools",
-                  "node", "office", "pytorch", "swift", "xcodes", "zig"]
+                  "node", "office", "pytorch", "swift", "zig"]
 SHIPPED_INSTALLER = ["android:build-tools", "android:cmake", "android:emulator", "android:ndk", "android:platform-tools", "android:platforms", "dotnet", "flutter",
                      "playwright", "python", "rust"]
 

@@ -1,7 +1,7 @@
 """An enrollment names its controller as https, with the pin of the
 controller's own key.
 
-On the LAN and behind WireGuard a node dials the controller's own port,
+On the LAN a node dials the controller's own port,
 which answers a handshake under the install's own key in every Connection
 mode. The controller asks the address the node is to dial for a handshake
 itself (tls.node_reach): answered under its own key, the Enroll script and
@@ -36,15 +36,6 @@ import signing  # noqa: E402
 import tls  # noqa: E402
 
 PIN_RE = r"sha256//[A-Za-z0-9+/]{43}="
-ROUTER = """[Interface]
-PrivateKey = cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA=
-Address = 10.6.0.5/32
-
-[Peer]
-PublicKey = cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA=
-AllowedIPs = 0.0.0.0/0
-Endpoint = home.example.net:51820
-"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -175,10 +166,6 @@ class TheWords(unittest.TestCase):
         self.assertIn("--controller 'http://192.168.1.10:7680' --token-file \"$dir/token\"", run)
         self.assertNotIn("bbe_x", run)
         self.assertNotIn("--controller-pin", run)
-        wg = es.check({"reach": "wireguard", "controller": "http://192.168.1.16:7680", "wg_conf": ROUTER})
-        run, _ = self.run_line(wg | {"controller": "https://192.168.1.16:7680", "controller_pin": self.PIN})
-        self.assertIn(f"--controller 'https://192.168.1.16:7680' --token-file \"$dir/token\" --controller-pin '{self.PIN}'", run)
-        self.assertIn('--wg-conf "$dir/bb.conf"', run)
         run, _ = self.run_line(es.check({"reach": "lan", "controller": "https://bb.example.test:7680"}) | {"controller_pin": "ca"})
         self.assertIn("--controller 'https://bb.example.test:7680' --token-file \"$dir/token\" --controller-pin 'ca'", run)
         public = es.check({"reach": "public", "controller": "https://bb.example.com"})
@@ -204,11 +191,6 @@ class FromTheController(unittest.TestCase):
 
     def setUp(self):
         nodes.configure(state=tempfile.mkdtemp())
-        # Reaching the controller through WireGuard is offered behind dev features.
-        import forges
-        was = nodes.forges, forges.unvetted_ok
-        nodes.forges, forges.unvetted_ok = forges, lambda: True
-        self.addCleanup(lambda: (setattr(nodes, "forges", was[0]), setattr(forges, "unvetted_ok", was[1])))
         self.asked = []
 
     def reach(self, answer):
@@ -224,17 +206,15 @@ class FromTheController(unittest.TestCase):
         self.assertNotIn("error", r, r)
         return next(x for x in r["script"].splitlines() if x.startswith('bash "$dir/provision-linux.sh"'))
 
-    def test_the_script_for_the_lan_and_for_wireguard_names_https_and_the_pin(self):
+    def test_the_script_for_the_lan_names_https_and_the_pin(self):
         with self.reach(self.moved):
             run = self.run_line(nodes.enroll_script("user:test", {"name": "lanbox", "reach": "lan", "controller": "http://192.168.1.10:7680"}))
             self.assertIn("--controller 'https://192.168.1.10:7680' --token-file ", run)
             self.assertIn(f"--controller-pin '{self.PIN}'", run)
-            r = nodes.enroll_script("user:test", {"name": "wgbox", "reach": "wireguard", "controller": "http://192.168.1.16:7680", "wg_conf": ROUTER})
-            run = self.run_line(r)
-            self.assertIn("--controller 'https://192.168.1.16:7680'", run)
-            self.assertIn(f"--controller-pin '{self.PIN}'", run)
-            self.assertIn("tcp dport 7680 accept", r["home"], "the router's rule names the same port")
-        self.assertEqual(self.asked, ["http://192.168.1.10:7680", "http://192.168.1.16:7680"])
+            # A tunnel the node brings up itself is refused before anything is minted.
+            r = nodes.enroll_script("user:test", {"name": "wgbox", "reach": "wireguard", "controller": "http://192.168.1.77:7680"})
+            self.assertIn("no such way", r.get("error", ""))
+        self.assertEqual(self.asked, ["http://192.168.1.10:7680"])
 
     def test_a_public_hostname_is_not_asked_about_and_carries_no_pin(self):
         with self.reach(self.moved):
@@ -272,14 +252,14 @@ class FromTheController(unittest.TestCase):
 
 
 class TheProvisioner(Case):
-    """provision-linux.sh and provision-macos.sh: every fetch from the controller under the pin."""
+    """provision-linux.sh: every fetch from the controller under the pin."""
 
     def text(self, name):
         with open(os.path.join(REPO, "nodes", name)) as f:
             return f.read()
 
     def test_every_fetch_from_the_controller_carries_the_pin_and_the_agent_is_handed_it(self):
-        for name in ("provision-linux.sh", "provision-macos.sh"):
+        for name in ("provision-linux.sh",):
             text = self.text(name)
             # A line that runs curl (not one that names it in a sentence) against the controller: its
             # address on the line, or the line after for a fetch written over two.
@@ -288,7 +268,7 @@ class TheProvisioner(Case):
             fetches = [ln for i, ln in enumerate(lines)
                        if re.match(r'\s*(if |\|\| |code="\$\()?curl ', ln)
                        and (any(a in ln for a in at) or (ln.rstrip().endswith("\\") and any(a in lines[i + 1] for a in at)))]
-            self.assertGreaterEqual(len(fetches), 2 if name.endswith("macos.sh") else 5, name)
+            self.assertGreaterEqual(len(fetches), 5, name)
             for ln in fetches:
                 # The one fetch that is a public hostname's own check is by the system's authorities.
                 if 'curl -s -o /dev/null -D "$rhdr"' in ln:
@@ -299,29 +279,11 @@ class TheProvisioner(Case):
                 self.assertIn('${PIN_HOST[@]+"${PIN_HOST[@]}"}', ln, f"{name}: {ln.strip()[:120]}")
             enrolls = len(re.findall(r'(?m)^\s*(?:AERIE_NODE_JSON="\$\w+" )?(?:python3 )?"\$(?:AGENT|agent)" enroll\b', text))
             self.assertEqual((enrolls, text.count('${CONTROLLER_PIN:+--pin "$CONTROLLER_PIN"}')),
-                             ((1, 1) if name.endswith("macos.sh") else (2, 2)), f"{name}: every enroll is handed the pin")
+                             (2, 2), f"{name}: every enroll is handed the pin")
             self.assertIn("--controller-pin) CONTROLLER_PIN=", text)
 
-    def test_a_macs_fetch_under_a_pin_sends_no_server_name(self):
-        # The final audit's 9: a name the controller holds a public
-        # certificate for is answered with that certificate, whose key is not
-        # the pinned one. A Mac has no getent; python3 answers for its resolver.
-        helper = re.search(r"^pinned_at\(\) \{\n.*?^\}\n", self.text("provision-macos.sh"), re.M | re.S).group(0)
-        show = 'pinned_at "$1" "$2"; printf "%s|%s\\n" "$PIN_URL" "${PIN_HOST[*]+${PIN_HOST[*]}}"'
-        for url, pin, want in (("https://localhost:7680/x", self.pin, ("https://127.0.0.1:7680/x", "-H Host: localhost:7680")),
-                               ("https://localhost:7680", "", ("https://localhost:7680", "")),
-                               ("https://192.0.2.1:7680", self.pin, ("https://192.0.2.1:7680", "")),
-                               ("https://no-such-name.invalid", self.pin, ("https://no-such-name.invalid", ""))):
-            r = subprocess.run(["bash", "-euo", "pipefail", "-c", helper + show, "_", url, pin], capture_output=True, text=True,
-                               timeout=60, check=False, cwd=self.tmp)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            got = tuple(r.stdout.strip().split("|"))
-            if url.startswith("https://localhost") and pin and got[0].startswith("https://[::1]"):
-                want = ("https://[::1]:7680/x", want[1])
-            self.assertEqual(got, want, url)
-
     def test_a_pin_that_goes_with_nothing_or_is_no_pin_is_said_before_anything_runs(self):
-        for name in ("provision-linux.sh", "provision-macos.sh"):
+        for name in ("provision-linux.sh",):
             script = os.path.join(REPO, "nodes", name)
             for args, why in ((["--controller", "http://192.0.2.1:7680", "--controller-pin", self.pin], "is what an https controller is held to"),
                               (["--controller", "https://192.0.2.1:7680", "--controller-pin", "sha256:" + "0" * 64], "--controller-pin takes the controller's key"),

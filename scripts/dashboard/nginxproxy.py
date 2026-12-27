@@ -303,7 +303,7 @@ def nginx_conf(routes, rec=None):
     # A name nothing routes: the connection closed, no page. Unless a * route
     # takes any name, which is then the default server itself (two default
     # servers on one port is nginx's "duplicate default server", seen on
-    # bb-dev-sandbox, 10 Oct).
+    # a node, 10 Oct).
     any_host = "*" in by_host
     # An ACME HTTP-01 challenge being answered: the token's line on
     # every port-80 server, the default one included, since the name may
@@ -379,7 +379,7 @@ def compose_text(nid, rec):
         out += [f"      - source: tls_cert_{_cert_slug(h)}", f"        target: /etc/nginx/certs/{h}/cert.pem",
                 f"      - source: tls_key_{_cert_slug(h)}", f"        target: /etc/nginx/certs/{h}/key.pem", "        mode: 0400"]
     # compose reads $name in a config's content as its own variable and
-    # empties it (nginx's $host became nothing on bb-dev-sandbox, 10 Oct):
+    # empties it (nginx's $host became nothing on a node, 10 Oct):
     # a literal dollar is written $$ there.
     out += ["configs:", "  nginx_conf:", "    content: |", _indent(conf.replace("$", "$$"), 6)]
     for h in own:

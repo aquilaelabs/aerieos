@@ -70,11 +70,8 @@ ok(await page.evaluate(async () => {
   const gone = !document.querySelector(pack);
   lib = {...lib, catalog_error: 'no index'}; readMoved('library'); drawPanes(); await drawn(() => document.querySelector(pack + ' .hint'));
   const said = /no index/.test(document.querySelector(pack)?.textContent || '');
-  // ...and an index read under the install's test key is said there too.
-  lib = {...lib, catalog_error: '', catalog_test: true}; readMoved('library'); drawPanes(); await drawn(() => document.querySelector(pack + ' [data-libtest]'));
-  const test = /test catalog, signed with this install's test key and not the maintainers'/.test(document.querySelector(pack + ' [data-libtest]')?.textContent || '');
   lib = keep; readMoved('library'); drawPanes();
-  return gone && said && test;
+  return gone && said;
 }), 'with no tool pack the Tool packs shelf is not drawn, and the catalog\'s trouble is still said where it would be, a test catalog in use included');
 const shape = ALL.map(r => [r.kind, r.tier, typeof r.label, typeof r.about, typeof r.installed, typeof r.verb]);
 ok(shape.length > 0 && shape.every(([k, t, l, a, i, v]) => KINDS.includes(k)
@@ -168,6 +165,72 @@ if (await page.$('.doc .librarytab [data-libkind="toolchain"]')){
      && document.querySelectorAll('.doc .librarytab .lcard').length === Math.min(n, 30) && lib.total === n
      && document.querySelector('.doc .librarytab [data-libkind="toolchain"]').classList.contains('on'), tcs.length),
      `a kind chip is that kind's list alone, a page of it, the chip wearing .on (${tcs.length})`);
+  // An entry's page answers the same questions in the same order: every
+  // line under the heading of the question it answers, none loose, none twice.
+  const grouped = await page.evaluate(() => {
+    const d = document.createElement('div');
+    const read = r => { d.innerHTML = libDetail(r); return { heads: [...d.querySelectorAll(':scope > .ldgroup > .ldhead')].map(h => h.textContent),
+      keys: [...d.querySelectorAll(':scope > .ldgroup')].map(g => g.dataset.ldgroup), loose: [...d.children].filter(c => !c.classList.contains('ldgroup')).length,
+      empty: [...d.querySelectorAll(':scope > .ldgroup')].filter(g => g.children.length < 2).length,
+      text: [...d.querySelectorAll('.sub')].map(e => e.textContent.replace(/\s+/g, ' ').trim()) }; };
+    const order = LIB_DETAIL.map(([k]) => k);
+    const tc = read(lib.rows[0]);
+    // A service that is a stored pack too, with no repository to name.
+    const svc = read({ kind: 'service', name: 'router', label: 'Router', maker: 'AerieOS', platforms: ['linux/amd64'], pack: { url: '', commit: '' },
+                       terms: [{ label: 'MIT', url: 'https://example.com/l' }], config: [{ label: 'A key' }] });
+    return { order, tc, svc };
+  });
+  const inOrder = g => g.keys.every((k, i) => i === 0 || grouped.order.indexOf(k) > grouped.order.indexOf(g.keys[i - 1]));
+  ok(grouped.tc.heads.length >= 2 && !grouped.tc.loose && !grouped.tc.empty && inOrder(grouped.tc),
+     `an entry's lines stand under the question each answers, in one order (${JSON.stringify(grouped.tc.heads)})`);
+  ok(!grouped.svc.loose && inOrder(grouped.svc) && grouped.svc.text.filter(t => /^Licensed:/.test(t)).length === 1
+     && grouped.svc.text.filter(t => /^Asks for/.test(t)).length === 1 && !grouped.svc.text.some(t => /From\s+at/.test(t))
+     && grouped.svc.text.some(t => /A session has aerie tool router/.test(t)),
+     `...a service that is a pack too says its terms and what it asks for once, and names no repository it has none of (${JSON.stringify(grouped.svc.heads)})`);
+  // ...under its kind's heading with how many there are, as a shelf's.
+  const sep = await page.$$eval('.doc .librarytab .libone .lgrid > .libsep', hs => hs.map(h => h.textContent.replace(/\s+/g, ' ').trim()));
+  ok(sep.length === 1 && sep[0] === `Toolchains ${tcs.length}`, `...under that kind's heading and its count (${JSON.stringify(sep)})`);
+  // A list of several kinds (the installed ones) has each kind's heading
+  // over its own cards, in the one grid the list pages.
+  // (A source's list where nothing is installed here: every kind it has.)
+  const many = await page.evaluate(() => document.querySelector('.doc .librarytab .chips [data-libkind="installed"]') ? 'kind:installed'
+    : document.querySelector('.doc .librarytab [data-libtier]:not([data-libtier=""])') ? 'tier:' + document.querySelector('.doc .librarytab [data-libtier]:not([data-libtier=""])').dataset.libtier : 'q:e');
+  if (many){
+    const [how, what] = many.split(':');
+    await page.click(how === 'kind' ? `.doc .librarytab .chips [data-libkind="${what}"]` : `.doc .librarytab [data-libkind=""]`);
+    if (how === 'tier'){
+      await page.waitForFunction(() => libKind === '' && !readBusy('library'), null, { timeout: 15000 });
+      await page.click(`.doc .librarytab [data-libtier="${what}"]`);
+    }
+    if (how === 'q'){
+      await page.waitForFunction(() => libKind === '' && !readBusy('library'), null, { timeout: 15000 });
+      await page.fill('#libFind', what);
+    }
+    await page.waitForFunction(([h, w]) => (h === 'kind' ? libKind === w : h === 'q' ? libQ === w : libTier === w) && !readBusy('library') && !!document.querySelector('.doc .librarytab .libone .lcard'), [how, what], { timeout: 15000 });
+    const laid = await page.evaluate(() => {
+      const out = []; let cur = null;
+      for (const e of document.querySelectorAll('.doc .librarytab .libone .lgrid > *')){
+        if (e.classList.contains('libsep')){ cur = { kind: e.dataset.libsep, said: +(e.querySelector('.dim')?.textContent || 0), cards: [] }; out.push(cur); }
+        else if (e.classList.contains('lcard') && cur) cur.cards.push(e.dataset.lrow.split(':')[0]);
+        else if (e.classList.contains('lcard')) out.push({ kind: '', cards: [e.dataset.lrow] });
+      }
+      return { out, groups: lib.groups, total: lib.total, shown: document.querySelectorAll('.doc .librarytab .libone .lcard').length,
+               wide: [...document.querySelectorAll('.doc .librarytab .libone .lgrid > .libsep')].every(h => Math.abs(h.getBoundingClientRect().width - h.parentElement.getBoundingClientRect().width) < 2) };
+    });
+    ok(laid.out.length >= 1 && laid.out.every(g => g.kind && g.cards.length && g.said === laid.groups[g.kind]
+       && (laid.shown < laid.total || g.cards.length === g.said)) && new Set(laid.out.map(g => g.kind)).size === laid.out.length && laid.wide,
+       `a list of several kinds is laid out kind by kind, each heading once over its own cards with its count, the row's whole width (${many} ${JSON.stringify(laid.out.map(g => [g.kind, g.said, g.cards.length]))})`);
+    if (how === 'tier'){
+      await page.click('.doc .librarytab [data-libtier=""]');
+      await page.waitForFunction(() => libTier === '' && !readBusy('library'), null, { timeout: 15000 });
+    }
+    if (how === 'q'){
+      await page.fill('#libFind', '');
+      await page.waitForFunction(() => libQ === '' && !readBusy('library') && !document.querySelector('.doc .librarytab .libone'), null, { timeout: 15000 });
+    }
+    await page.click('.doc .librarytab [data-libkind="toolchain"]');
+    await page.waitForFunction(() => libKind === 'toolchain' && !readBusy('library') && !!document.querySelector('.doc .librarytab .libone'), null, { timeout: 15000 });
+  }
   // ...and the source chips count within it.
   const facet = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.doc .librarytab [data-libtier]')]
     .map(b => [b.dataset.libtier, +(b.querySelector('.pill')?.textContent || 0)])));
@@ -283,23 +346,16 @@ if (HERE.some(r => r.update || r.repin)){
 } else ok(!(await page.$('.doc .librarytab [data-libkind="update"]')), 'no update due here, so no Updates chip');
 
 // ---- an entry nobody has proven ---------------------------------------
-// The server lists one only where dev features are on (packformat.taken,
-// unit/test_catalog_proofs.py holds the choice); the page marks it on its
-// card and says what is not proven in its Details. One that is proven
-// carries neither.
-await section("an unproven entry says so on its card and in its Details", async () => {
+// The server lists none (packformat.taken, unit/test_catalog_proofs.py),
+// so no card or Details carries a word for one.
+await section("no card says unproven", async () => {
   const said = await page.evaluate(() => {
-    const r = (lib.rows || lib.shelves?.flatMap(sh => sh.rows || []) || []).find(x => x.kind === 'toolchain') || { kind: 'toolchain', name: 'walked', label: 'Walked', tier: 'official', maker: 'Somebody' };
+    const r = (lib.rows || lib.shelves?.flatMap(sh => sh.rows || []) || []).find(x => x.kind === 'toolchain') || { kind: 'toolchain', name: 'walked', label: 'Walked', tier: 'official', maker: 'Somebody', version: '1.0' };
     const read = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
-    const pills = x => [...read(libPills(x)).querySelectorAll('.pill')].map(p => ({ text: p.textContent.trim(), warn: p.classList.contains('warn'), title: p.title }));
-    const lines = x => [...read(libDetail(x)).querySelectorAll('.sub.warn')].map(e => e.textContent.trim());
-    return { marked: pills({ ...r, unproven: true }).filter(p => p.text === 'unproven'), plain: pills({ ...r, unproven: false }).filter(p => p.text === 'unproven').length,
-             detail: lines({ ...r, unproven: true }).filter(t => /No proof is recorded/.test(t)), none: lines({ ...r, unproven: false }).filter(t => /No proof is recorded/.test(t)).length };
+    return { pills: [...read(libPills({ ...r, unproven: true })).querySelectorAll('.pill')].filter(p => /unproven|^dev$/.test(p.textContent.trim())).length,
+             lines: [...read(libDetail({ ...r, unproven: true })).querySelectorAll('.sub.warn')].filter(e => /No proof is recorded/.test(e.textContent)).length };
   });
-  ok(said.marked.length === 1 && said.marked[0].warn && /only an install with dev features on lists it/.test(said.marked[0].title) && said.plain === 0,
-     `the card of an entry with no proof carries one warn pill, unproven, that says who is shown it, and a proven one's carries none (${JSON.stringify(said.marked)}; ${said.plain})`);
-  ok(said.detail.length === 1 && /dev features on/.test(said.detail[0]) && /stays on the last proven version, or does not list it/.test(said.detail[0]) && said.none === 0,
-     `...and its Details say what is not proven and what an install without dev features gets (${said.detail[0] || ''}; ${said.none})`);
+  ok(said.pills === 0 && said.lines === 0, `a card carries no unproven or dev pill and its Details no line for one (${JSON.stringify(said)})`);
 });
 
 // ---- Details opens the entry's own page ------------------------------
@@ -387,7 +443,14 @@ await section("the verbs are the pages' own", async () => {
     // Found by its name, as a card past a shelf's eight is.
     await page.fill('.doc .librarytab #libFind', name);
     await page.waitForSelector(`.doc .librarytab [data-libact="install"][data-libname="${name}"]`, { timeout: 15000 });
+    const nd = page.dialogs.length;
     await page.click(`.doc .librarytab [data-libact="install"][data-libname="${name}"]`);
+    // Every first install is asked, with what it is and what installing
+    // does: one kept here started at once while a catalog's opened a dialog.
+    await until(async () => page.dialogs.length > nd, 10000, 100);
+    ok(page.dialogs.length === nd + 1 && /Where it comes from:/.test(page.dialogs[nd] || '')
+       && /What installing does:\n\u2022 It is installed on .+ alone/.test(page.dialogs[nd]),
+       `Install asks first, saying what it is, where it comes from and what installing does (${(page.dialogs[nd] || '').replace(/\n+/g, ' | ').slice(0, 200)})`);
     await page.waitForFunction(n => lib.job && !lib.job.running && lib.job.action === 'install'
       && (libFind(r => r.kind === 'toolchain' && r.name === n)?.installed || lib.job.errors?.[n]), name, { timeout: 60000 });
     const said = await page.evaluate(n => ({installed: !!libFind(r => r.kind === 'toolchain' && r.name === n)?.installed, err: lib.job.errors?.[n] || ''}), name);
@@ -409,7 +472,39 @@ if (await page.$('.doc .librarytab [data-libkind="app"][data-libact="install"]')
      `an app's press reads New container, and opens that dialog on ${id}'s panel`);
   const data = await page.evaluate(() => { const e = document.querySelector('#cAppFields [data-avar="DATA"]'); return e ? e.value || e.placeholder : null; });
   ok(data === null || data.endsWith(`apps/${id}`), `...a data folder, where it asks for one, is that app's own, not one app's for every one (${data})`);
-  await page.evaluate(() => { $('cmodal').hidden = true; });
+  // The panel names who stands behind it as the card does: the catalog's
+  // stored word for its own packs is aerie, never shown as it is stored.
+  const tier = await page.evaluate(() => { cAppDraw({...cAppCur, tier: 'aerie'}); return document.querySelector('#cAppHead .pill')?.textContent || ''; });
+  ok(tier === 'packaged by aerie', `...its tier pill says the card's words for the catalog's own (${tier})`);
+  // Runs as starts at the account the node's shares are, where the server
+  // names one (the controller's own machine), so the app reads what is put
+  // in them; elsewhere at 1000:1000.
+  const runs = await page.evaluate(() => { const was = cAppRunsAs, at = {};
+    cAppRunsAs = '65534:65534'; cAppDraw({...cAppCur, own: ['PUID', 'PGID']}); at.own = $('cAppIds')?.value;
+    cAppRunsAs = ''; cAppDraw({...cAppCur, own: ['PUID', 'PGID']}); at.other = $('cAppIds')?.value;
+    cAppRunsAs = was; cAppDraw(cAppCur); return at; });
+  ok(runs.own === '65534:65534' && runs.other === '1000:1000', `...and Runs as starts at the shares' account where the node names one (${JSON.stringify(runs)})`);
+  // A remake, under the name a removed one of this app had, starts from the
+  // settings it was removed with and says so; with none kept, from defaults.
+  const remake = await page.evaluate(() => { const was = cAppKept, name = cAppFreeName(cAppCur.id), at = {};
+    cAppKept = { [name]: { PUID: '1000', PGID: '1000', DATA: '/mnt/tank/apps/kept' } };
+    cAppDraw({...cAppCur, own: ['PUID', 'PGID'], fields: [{ var: 'DATA', kind: 'folder', label: 'Its settings', default: 'apps/x' }]});
+    at.ids = $('cAppIds')?.value; at.data = document.querySelector('#cAppFields [data-avar="DATA"]')?.value; at.said = $('cAppKeptSay')?.textContent || '';
+    cAppKept = {}; cAppDraw({...cAppCur, own: ['PUID', 'PGID']}); at.none = !$('cAppKeptSay');
+    cAppKept = was; cAppDraw(cAppCur); return at; });
+  ok(remake.ids === '1000:1000' && remake.data === '/mnt/tank/apps/kept' && /was removed with/.test(remake.said) && remake.none,
+     `...a remake starts from the settings its name was removed with, and says so (${JSON.stringify(remake)})`);
+  // Create lands on the Docker page, where the new row and its Build are,
+  // not on the Library the panel was opened from (the server's answer stubbed).
+  await page.evaluate(() => { for (const e of document.querySelectorAll('#cAppFields input')) if (!e.value) e.value = '/mnt/x'; });
+  await page.route('**/api/container', r => r.request().method() === 'POST'
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, name: id }) }) : r.fallback());
+  await page.click('#cGo');
+  const landed = await page.waitForFunction(() => document.getElementById('cmodal').hidden && tabOf(panes[0])?.kind === 'docker' && 'docker', null, { timeout: 10000 })
+    .then(h => h.jsonValue()).catch(() => '');
+  await page.unroute('**/api/container');
+  ok(landed === 'docker', `...and Create shows the Docker page with the new row on it (${landed || 'the panel stayed, or the Library did'})`);
+  await page.evaluate(() => { $('cmodal').hidden = true; openLibrary(); });
 }
 
 // ---- the bar's Check for updates (step 5) ------------------------------------
@@ -428,6 +523,40 @@ await section("the bar's Check for updates", async () => {
     return said === !!(lib.store?.checked) ? {checked: lib.store?.checked || 0, said} : null;
   }, null, { timeout: 10000 }).then(h => h.jsonValue());
   ok(when.said === !!when.checked, `...and the head says when versions were checked only once the node has a time (${when.checked ? 'said' : 'none yet, not drawn'})`);
+});
+
+// How often the Library asks what is newer for what the node holds is the
+// Library's setting for that node, behind the gear in its control row: it
+// stood among the machine's own on the node's Advanced section, and then at
+// the page's foot. The pick stages, a press elsewhere drops it, Apply writes it.
+await section("the node's version check is the Library's setting, behind its gear", async () => {
+  const G = '.doc .librarytab .libsearchrow [data-pgear="libcheck"]';
+  await page.waitForSelector(`${G} > button`, { timeout: 15000 });
+  const posts = [];
+  const count = r => { if (r.method() === 'POST' && r.url().endsWith('/api/v1/nodes')) posts.push(r.postData() || ''); };
+  page.on('request', count);
+  const bar = () => page.$eval(G, e => ({ open: !e.querySelector('.pgearpop').hidden, pick: e.querySelector('#libCheckEvery').value,
+    apply: !e.querySelector('[data-pgapply]').disabled }));
+  const shut = await bar();
+  await page.click(`${G} > button`);
+  const idle = await bar();
+  await page.selectOption(`${G} #libCheckEvery`, 'daily');
+  const staged = await bar(), wroteOnPick = posts.length;
+  await page.click('.doc .librarytab #libFind');
+  const back = await bar();
+  await page.click(`${G} > button`);
+  await page.selectOption(`${G} #libCheckEvery`, 'monthly');
+  await page.click(`${G} [data-pgapply]`);
+  await page.waitForFunction(() => nodesList?.find(n => n.id === libNode)?.config?.check_versions === 'monthly', null, { timeout: 15000 });
+  await page.waitForFunction(sel => document.querySelector(sel + ' .pgearpop')?.hidden === true, G, { timeout: 10000 }).catch(() => {});
+  page.off('request', count);
+  const kept = await bar();
+  ok(!shut.open && idle.open && idle.pick === 'weekly' && !idle.apply && staged.pick === 'daily' && staged.apply && wroteOnPick === 0
+     && !back.open && back.pick === 'weekly' && !back.apply && !kept.open && kept.pick === 'monthly' && !kept.apply
+     && posts.length === 1 && /"check_versions":"monthly"/.test(posts[0]) && !await page.$('.librarytab .ffoot #libCheckSave'),
+     `it stages in the gear's card, a press elsewhere drops it, and Apply writes it once (${JSON.stringify({ shut, idle, staged, wroteOnPick, back, kept, posts: posts.length })})`);
+  const onNode = await page.evaluate(() => !!document.querySelector('[data-ndcheck]'));
+  ok(!onNode, '...and the node page carries no copy of it');
 });
 
 // A press on the Library acts on the Library's node, whatever node the

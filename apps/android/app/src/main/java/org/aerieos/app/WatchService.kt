@@ -20,6 +20,7 @@
 package org.aerieos.app
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -29,12 +30,15 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 object Watch {
     const val ID_PENDING = 2
     const val ID_ATTENTION = 3
     const val ID_INVITES = 4
+    const val ID_LOCKED = 6
     const val ID_TURN_BASE = 5000
     const val ID_ASK_BASE = 1000
     const val ID_ONGOING_BASE = 20000
@@ -54,37 +58,32 @@ object Watch {
         val from = if (store.pairings.size > 1) "${p.label}: " else ""
         val ph = api.phone()
         val asks = ph.arr("asks")
+        // An ask is the one of its moment, not of its number alone: a
+        // number can be another ask's after the controller is set up again
+        // from a backup, and a note kept by number then stood for a command
+        // its reader never saw.
         val seen = mem.notifiedAsks.toMutableSet()
-        val live = asks.map { it.int("id").toString() }.toSet()
+        val live = asks.map { askKey(it) }.toSet()
+        val numbers = asks.map { it.int("id") }.toSet()
         for (a in asks) {
-            val id = a.int("id")
-            if (id.toString() in seen) continue
-            nm.notify(base + ID_ASK_BASE + id, askNotification(context, a, p, from))
-            seen.add(id.toString())
+            if (askKey(a) in seen) continue
+            nm.notify(askNote(base, a.int("id")), askNotification(context, a, p, from))
+            seen.add(askKey(a))
         }
-        // An ask that was answered elsewhere, or expired, leaves the shade.
+        // An ask that was answered elsewhere, or expired, leaves the shade
+        // (one whose number a later ask has is that ask's note now).
         for (gone in seen - live) {
-            gone.toIntOrNull()?.let { nm.cancel(base + ID_ASK_BASE + it) }
+            gone.substringBefore("@").toIntOrNull()?.let { if (it !in numbers) nm.cancel(askNote(base, it)) }
         }
         mem.notifiedAsks = seen.intersect(live)
 
-        // What stays on while it lasts: your phone lent
-        // to a project, and a session allowed to drive it without asking.
-        // Tapping either ends it: the lend taken back and adb disconnected,
-        // or the session asking every time again.
+        // What stays on while it lasts: a session allowed to drive your
+        // phone without asking. Tapping it ends it: the session asking every
+        // time again.
         val up = mutableSetOf<String>()
         for (n in ph.arr("nodes")) {
             if (!n.bool("mine")) continue
             val node = n.str("id")
-            val lease = n.optJSONObject("lease")
-            if (lease != null && lease.str("project").isNotBlank()) {
-                val key = "${p.id}|lend|$node"
-                up.add(key)
-                nm.notify(base + ongoingId(key), ongoingNote(context, key,
-                    from + "Your phone is lent to ${lease.str("project")}",
-                    "Tap to take it back and disconnect adb on ${n.str("name")}",
-                    EndReceiver.intent(context, p, key, "lend", node)))
-            }
             for (g in n.arr("trust")) {
                 val key = "${p.id}|trust|$node|${g.str("project")}|${g.str("asker_uid")}"
                 up.add(key)
@@ -123,9 +122,14 @@ object Watch {
                     .setContentIntent(openApp(context, "approvals"))
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setAutoCancel(true)
+                // Answered from an unlocked phone, as an ask is: these two
+                // were the only answers a locked screen gave, and a house
+                // rule or a build command is among what they land.
                 if (ids.isNotEmpty())
-                    b.addAction(NotificationCompat.Action.Builder(0, "Deny", PendingReceiver.intent(context, p, name, false, ids)).build())
-                     .addAction(NotificationCompat.Action.Builder(0, "Approve", PendingReceiver.intent(context, p, name, true, ids)).build())
+                    b.addAction(NotificationCompat.Action.Builder(0, "Deny", PendingReceiver.intent(context, p, name, false, ids))
+                            .setAuthenticationRequired(true).build())
+                     .addAction(NotificationCompat.Action.Builder(0, "Approve", PendingReceiver.intent(context, p, name, true, ids))
+                            .setAuthenticationRequired(true).build())
                 nm.notify(base + pendingId(name), b.build())
             }
             mem.lastPending = pendKey
@@ -180,7 +184,7 @@ object Watch {
                        else task
             nm.notify(note, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
-                .setContentTitle(from + "${p.str("label").ifBlank { project }}: ${agentOf[project] ?: "Claude"} is waiting on you")
+                .setContentTitle(from + "${p.str("label").ifBlank { project }}: ${agentOf[project] ?: "Your agent"} is waiting on you")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(context, "project/$project"))
@@ -253,6 +257,36 @@ object Watch {
 
     fun pendingId(project: String) = ID_PENDING_BASE + (project.hashCode() and 0xfff)
 
+    /** An ask as the watch remembers it: its number and its moment. */
+    fun askKey(a: JSONObject) = "${a.int("id")}@${a.optLong("at")}"
+
+    /** An ask's note: its number inside the room the asks have, since the
+     *  numbers go on for as long as the controller keeps its record and the
+     *  next kind of note starts four thousand on. */
+    fun askNote(base: Int, id: Int) = base + ID_ASK_BASE + Math.floorMod(id, ID_TURN_BASE - ID_ASK_BASE)
+
+    /** Nothing is answered from a locked phone. From Android 12 the system
+     *  asks for the unlock before a press on a note's action reaches its
+     *  receiver (setAuthenticationRequired, on every action here); before
+     *  that there is no such thing to set, and a press on the lock screen
+     *  came straight through: root on a node, a release or a push allowed
+     *  by whoever held the phone. True when it is locked, with a note that
+     *  says to unlock it; what was pressed stays in the shade to answer
+     *  then. A phone with no lock set is never locked, and opens anyway. */
+    fun lockedSaid(context: Context, p: Pairing): Boolean {
+        val km = context.getSystemService(KeyguardManager::class.java)
+        if (km == null || !km.isDeviceLocked) return false
+        context.getSystemService(NotificationManager::class.java).notify(slotBase(p) + ID_LOCKED,
+            NotificationCompat.Builder(context, App.CH_NOTE)
+                .setSmallIcon(R.drawable.ic_stat_bb)
+                .setContentTitle("Unlock the phone to answer")
+                .setContentText("Nothing was answered: the note is still here")
+                .setAutoCancel(true)
+                .setTimeoutAfter(20_000)
+                .build())
+        return true
+    }
+
     private fun ongoingNote(context: Context, key: String, title: String, text: String,
                             end: PendingIntent): Notification =
         NotificationCompat.Builder(context, App.CH_HELD)
@@ -265,12 +299,13 @@ object Watch {
             .setColor(0xFFD29922.toInt())
             .setContentIntent(end)
             .addAction(NotificationCompat.Action.Builder(0,
-                if (key.contains("|lend|")) "Take back" else "Ask every time", end)
+                "Ask every time", end)
                 .setAuthenticationRequired(true).build())
             .build()
 
     private fun askNotification(context: Context, a: JSONObject, p: Pairing, from: String): Notification {
         val id = a.int("id")
+        val at = a.optLong("at")
         val kind = a.str("kind")
         val who = a.str("asker").ifBlank { a.str("project").ifBlank { "a session" } }
         val text = "${a.str("why")}\n${askCommand(a)}\n$who's session in ${a.str("project")}"
@@ -284,24 +319,25 @@ object Watch {
             .setColor(if (kind == "root") 0xFFE5534B.toInt() else 0xFFD29922.toInt())
             .setContentIntent(openApp(context, "approvals"))
             // Root on a node is not granted from a locked phone: the
-            // actions need the device unlocked, and the lock screen shows
-            // that an answer is wanted, not the command.
+            // actions need the device unlocked (asked by the system from
+            // Android 12, by the receiver before it: lockedSaid), and the
+            // lock screen shows that an answer is wanted, not the command.
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(NotificationCompat.Builder(context, App.CH_ASK)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle("A session needs your answer")
                 .setContentText("Unlock to see what it asks")
                 .build())
-            .addAction(NotificationCompat.Action.Builder(0, "Deny", DecideReceiver.intent(context, p, id, false))
+            .addAction(NotificationCompat.Action.Builder(0, "Deny", DecideReceiver.intent(context, p, id, false, at = at))
                 .setAuthenticationRequired(true).build())
             .apply {
                 // The rest of this session's phone commands without asking.
-                if (kind == "phone" || kind == "phone-use")
+                if (kind == "phone")
                     addAction(NotificationCompat.Action.Builder(0, "This session",
-                        DecideReceiver.intent(context, p, id, true, session = true))
+                        DecideReceiver.intent(context, p, id, true, session = true, at = at))
                         .setAuthenticationRequired(true).build())
             }
-            .addAction(NotificationCompat.Action.Builder(0, "Approve", DecideReceiver.intent(context, p, id, true))
+            .addAction(NotificationCompat.Action.Builder(0, "Approve", DecideReceiver.intent(context, p, id, true, at = at))
                 .setAuthenticationRequired(true).build())
             .setAutoCancel(true)
             .build()
@@ -382,9 +418,12 @@ object Watch {
     }
 
     // What an ask is, in the words the dashboard's bell uses for the same
-    // four kinds: the phone, root on a node, a rebuild of a dev instance,
-    // and a container to be made. Shared with the Approvals screen so the
-    // notification and the row agree.
+    // kinds (page-bell.js askTag): the phone, root on a node, a rebuild of a
+    // dev instance, a container to be made and the rest. Shared with the
+    // Approvals screen so the notification and the row agree. A kind this
+    // build does not know is said as a request, never as the phone's: a
+    // tool's install, a schedule and a deploy were each titled "The phone
+    // on NODE" over a command said to be adb's, with Approve beside it.
     fun inviteLine(i: JSONObject): String =
         if (i.str("kind") == "owner") "${i.str("by").ifBlank { "Somebody" }} offers you ${i.str("project")}"
         else "${i.str("by").ifBlank { "Somebody" }} invited you to ${i.str("project")}"
@@ -404,26 +443,48 @@ object Watch {
         "release-withdraw" -> "Withdraw the ${a.str("tag")} release of ${a.str("project").ifBlank { "a space" }} and its tag"
         // A push held for the lines in it that look like a secret.
         "push" -> "A push from ${a.str("project").ifBlank { "a space" }} looks sensitive"
-        // A session asking to use its person's own phone, lent or not.
-        "phone-use" -> "Your phone, from ${a.str("project").ifBlank { "a space" }}"
         // A session's suites on its space's test node.
         "tests" -> "Run the tests of ${a.str("project").ifBlank { "a space" }} on ${a.str("node_name")}"
         // A VM a session asks to make, start or remove, under its
         // project's Make VMs setting.
         "vm" -> "A VM in ${a.str("project").ifBlank { "a space" }}"
-        else -> "The phone on ${a.str("node_name")}"
+        // A tool a session asked for: which one, and the node Approve installs it on.
+        "pack" -> "Install ${a.str("name").ifBlank { "a tool" }} on ${a.str("node_name").ifBlank { "its node" }}"
+        // A schedule a session asked for: when it would run and what each run does.
+        "schedule" -> "${a.str("words").ifBlank { "A schedule" }.replaceFirstChar { it.uppercase() }}, ${a.str("said").ifBlank { "an action" }} in ${
+            a.str("project").ifBlank { "a space" }}" + a.str("node_name").let { if (it.isBlank()) "" else " on $it" }
+        // A deploy to one of the space's Kubernetes environments, or its roll back.
+        "deploy" -> (if (a.strs("cmd").getOrNull(1) == "rollback") "Roll back " else "Deploy to ") +
+            a.str("env").ifBlank { "an environment" } + " in ${a.str("project").ifBlank { "a space" }}" +
+            (if (a.bool("production")) ", production" else "")
+        "phone", "" -> "The phone on ${a.str("node_name")}"
+        else -> "A request from ${a.str("project").ifBlank { "a session" }}"
     }
     fun askCommand(a: JSONObject): String = when (a.str("kind")) {
         "root" -> "# "
         "tests" -> "$ "
-        "rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm" -> "aerie "
-        else -> "adb "
+        "rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm",
+        "schedule", "deploy" -> "aerie "
+        "phone", "" -> "adb "
+        else -> ""
     } + a.strs("cmd").joinToString(" ")
 }
 
+// How long a receiver may hold its broadcast open for a request. Android
+// gives a broadcast ten seconds and then says the app is not responding
+// (wait or close, when the app is on screen): a dashboard that took fifteen
+// to answer was that dialog, on every round. Past this the round is given
+// up, as a dashboard that does not answer always was.
+const val HOLD_MS = 8_000L
+
+/** Why a held request did not go, in words: the cap above, or the error's own. */
+fun heldWhy(e: Exception): String =
+    if (e is kotlinx.coroutines.TimeoutCancellationException) "the dashboard took too long to answer; open the app to answer there"
+    else e.message ?: "no answer"
+
 // The alarm's other end: one round, then the next alarm. goAsync keeps the
-// process alive for the two requests; a dashboard that does not answer is
-// one missed round, not a stopped watch.
+// process alive for the two requests, for HOLD_MS at most; a dashboard that
+// does not answer in that is one missed round, not a stopped watch.
 class WatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val store = Store(context)
@@ -431,7 +492,7 @@ class WatchReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                runBlocking { Watch.tickAll(context, store) }
+                runBlocking { withTimeoutOrNull(HOLD_MS) { Watch.tickAll(context, store) } }
             } finally {
                 Watch.startIfWanted(context)
                 pending.finish()
@@ -445,23 +506,25 @@ class WatchReceiver : BroadcastReceiver() {
 class DecideReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("id", 0)
+        val at = intent.getLongExtra("at", 0L)
         val allow = intent.getBooleanExtra("allow", false)
         val session = intent.getBooleanExtra("session", false)
         val store = Store(context)
         val p = store.pairing(intent.getStringExtra("pairing") ?: "") ?: return
+        if (Watch.lockedSaid(context, p)) return
         val base = Watch.slotBase(p)
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.cancel(base + Watch.ID_ASK_BASE + id)
+        nm.cancel(Watch.askNote(base, id))
         val api = store.api(p)
         val pending = goAsync()
         Thread {
             val said = try {
-                runBlocking { api.decide(id, allow, session) }
+                runBlocking { withTimeout(HOLD_MS) { api.decide(id, allow, session, at) } }
                 if (session) "Allowed for this session" else if (allow) "Allowed: the node is running it" else "Denied"
             } catch (e: Exception) {
-                "Could not answer: ${e.message}"
+                "Could not answer: ${heldWhy(e)}"
             }
-            nm.notify(base + Watch.ID_ASK_BASE + id, NotificationCompat.Builder(context, App.CH_NOTE)
+            nm.notify(Watch.askNote(base, id), NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(said)
                 .setContentIntent(Watch.openApp(context, "approvals"))
@@ -473,9 +536,10 @@ class DecideReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        fun intent(context: Context, p: Pairing, id: Int, allow: Boolean, session: Boolean = false): PendingIntent {
+        fun intent(context: Context, p: Pairing, id: Int, allow: Boolean, session: Boolean = false, at: Long = 0L): PendingIntent {
             val i = Intent(context, DecideReceiver::class.java).apply {
                 putExtra("id", id); putExtra("allow", allow); putExtra("session", session); putExtra("pairing", p.id)
+                putExtra("at", at)
             }
             return PendingIntent.getBroadcast(context, (Watch.slotBase(p) + id) * 3 + (if (session) 2 else if (allow) 1 else 0), i,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -492,6 +556,7 @@ class PendingReceiver : BroadcastReceiver() {
         val ids = intent.getStringArrayExtra("ids")?.toList() ?: return
         val store = Store(context)
         val p = store.pairing(intent.getStringExtra("pairing") ?: "") ?: return
+        if (Watch.lockedSaid(context, p)) return
         val id = Watch.slotBase(p) + Watch.pendingId(project)
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.cancel(id)
@@ -499,10 +564,10 @@ class PendingReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             val said = try {
-                runBlocking { api.pendingAct(project, allow, ids) }
+                runBlocking { withTimeout(HOLD_MS) { api.pendingAct(project, allow, ids) } }
                 (if (allow) "Approved" else "Denied") + " in $project"
             } catch (e: Exception) {
-                "Could not answer: ${e.message}"
+                "Could not answer: ${heldWhy(e)}"
             }
             nm.notify(id, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
@@ -526,9 +591,9 @@ class PendingReceiver : BroadcastReceiver() {
     }
 }
 
-// Ending what an ongoing note stands for, from the note: a lent phone taken
-// back and its adb disconnected, or a session allowed asking every time
-// again. One POST or two, the note gone, and a short note of the answer.
+// Ending what an ongoing note stands for, from the note: a session allowed
+// asking every time again. One POST, the note gone, and a short note of the
+// answer.
 class EndReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val key = intent.getStringExtra("key") ?: return
@@ -537,24 +602,20 @@ class EndReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(NotificationManager::class.java)
         val store = Store(context)
         val p = store.pairing(intent.getStringExtra("pairing") ?: "") ?: return
+        if (Watch.lockedSaid(context, p)) return
         val api = store.api(p)
         val pending = goAsync()
         Thread {
             val said = try {
-                runBlocking {
-                    if (what == "lend") {
-                        api.phoneTakeBack(node)
-                        api.phoneDisconnect(node)
-                    } else {
-                        api.phoneUntrust(node, intent.getStringExtra("project") ?: "",
-                                         intent.getStringExtra("asker") ?: "")
-                    }
-                }
+                runBlocking { withTimeout(HOLD_MS) {
+                    api.phoneUntrust(node, intent.getStringExtra("project") ?: "",
+                                     intent.getStringExtra("asker") ?: "")
+                } }
                 nm.cancel(Watch.slotBase(p) + Watch.ongoingId(key))
                 store.memory(p.id).let { it.ongoing = it.ongoing - key }
-                if (what == "lend") "Taken back, and adb disconnected" else "Asking every time again"
+                "Asking every time again"
             } catch (e: Exception) {
-                "Could not end it: ${e.message}"
+                "Could not end it: ${heldWhy(e)}"
             }
             nm.notify(Watch.slotBase(p) + Watch.ongoingId(key) + 1, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)

@@ -16,9 +16,9 @@ import settings  # noqa: E402
 
 # Drawn by a page's own code rather than a field table, each on the one page
 # named; or never drawn, a mark of the install's own rather than a choice.
-DRAWN_BY_CODE = {"offer_unvetted": "tab-debug.js", "backup_also": "tab-settings.js", "release_channel": "tab-settings.js",
+DRAWN_BY_CODE = {"backup_also": "tab-settings.js", "release_channel": "tab-settings.js",
                  "check_release": "tab-settings.js", "check_images": "tab-settings.js", "check_catalog": "tab-settings.js"}
-NOT_DRAWN = {"debug_mode", "setup_done"}
+NOT_DRAWN = {"setup_done"}
 
 
 class OnePlace(unittest.TestCase):
@@ -51,7 +51,8 @@ class OnePlace(unittest.TestCase):
         for d in prefs._dict_dials():
             self.assertTrue(d in group or d == "gate", d)
         # Each part of a dial made of parts is overridable by name.
-        self.assertTrue({"gitpol.main", "forgepol.workflows", "gate.roadmap"} <= prefs._dial_parts())
+        self.assertTrue({"gitpol.main", "forgepol.workflows", "gate.settings"} <= prefs._dial_parts()
+                        and "gate.roadmap" not in prefs._dial_parts())
 
 
 if __name__ == "__main__":

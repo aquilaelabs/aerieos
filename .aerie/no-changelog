@@ -1,6 +1,21 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
-f1d6ddd nothing a person meets until the catalog's entry says the word: the Fixed line goes with the bug it answers when that lands
-78fdc7d the release's own bookkeeping: the catalog floor follows the index the catalog signed
-9368582 bookkeeping a person does not meet: a route's record and the page's surface list, and the release's own agent walks
-0e08c28 bookkeeping a person does not meet: a route's record and the page's surface list, and the release's own agent walks
-452df13 the release's own bookkeeping: the catalog floor follows the index the catalog signed
+24d2811 the floor's move after a release changes nothing a person meets
+ad9234f a note in the design file, nothing a person using AerieOS meets
+6aa1897 a lint fix inside the commit before it (zip strict): nothing a person meets
+a673492 a lint baseline and a test's example values: nothing a person meets
+4bee49d a suite's own check, and docs and comments that say what the node script already does: nothing a person meets changes
+4d34748 a suite's own check, and docs and comments that say what the node script already does: nothing a person meets changes
+ab6f5bd the wording of refusals this unreleased work added: the line for the roles fix covers them
+8c8171c the words of a refusal this unreleased work added
+7d57412 the second half of the fix for a note of another repository's file, which has its line
+04b64f3 the second half of the fix for a session's token in a node's log, which its line says
+e25f239 a record's field no page or verb shows: nothing a person would see changed
+5be6509 its words are in the line for the phone app's words, which names 7b66472
+f9b7eec a correction to the Roles page fix of the same unreleased batch, which has its line
+fa124f0 parts of the fix for links among a compose file's paths, which has its line
+19b0616 parts of the fix for links among a compose file's paths, which has its line
+09b38bc a suite's expectations for the hooks fix, which has its line
+a475dc7 two unit tests made independent of load and of their place in a run: nothing a person using AerieOS sees
+4d1da76 two unit tests made independent of load and of their place in a run: nothing a person using AerieOS sees
+842cb1b a suite made independent of when the page's poll lands: nothing a person using AerieOS sees
+9298340 a unit test made independent of what another test left behind: nothing a person using AerieOS sees

@@ -1,0 +1,178 @@
+{
+ "about": "xAI's coding agent, Grok Build, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with an xAI account, from its page or in its own terminal, or runs on an xAI API key.",
+ "agent": {
+  "allow": {
+   "flag": "--allow",
+   "how": "flag",
+   "rule": "Bash({cmd}:*)"
+  },
+  "command": "grok",
+  "hooks": {
+   "events": {
+    "pre": "PreToolUse",
+    "prompt": "UserPromptSubmit",
+    "recall": "PostCompact",
+    "stop": "Stop"
+   },
+   "file": "hooks/{slug}.json",
+   "home": ".grok",
+   "home_env": "GROK_HOME",
+   "log": {
+    "file": "{session}/updates.jsonl",
+    "from": "search",
+    "under": "sessions"
+   },
+   "payload": "camel",
+   "shape": "grouped"
+  },
+  "launch": {
+   "briefing": {
+    "flag": "--rules",
+    "how": "flag-text"
+   },
+   "env": {
+    "GROK_CLAUDE_HOOKS_ENABLED": "0",
+    "GROK_DISABLE_AUTOUPDATER": "1"
+   },
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "respawn": [
+    "-c"
+   ],
+   "resume": {
+    "args": [
+     "--resume",
+     "{id}"
+    ],
+    "same_tree": true,
+    "store": {
+     "find": "sessions",
+     "only_here": true,
+     "path": "*/{id}/updates.jsonl"
+    }
+   },
+   "signed_in": {
+    "env": [
+     "XAI_API_KEY"
+    ],
+    "file": "auth.json"
+   },
+   "trust": {
+    "file": "trusted_folders.toml",
+    "how": "toml-table",
+    "line": "trusted = true",
+    "table": "folders"
+   }
+  },
+  "log": "acp",
+  "name": "Grok",
+  "page": {
+   "guards": "the same guards through Grok's own hooks (before a tool, a prompt, the stop and after a summary), but for the asking mark, which it has no permission-prompt hook for, and a house rule's words on a prompt, which it does not pass on to the model"
+  },
+  "product": "Grok Build",
+  "provider": "xAI",
+  "signin": {
+   "flow": {
+    "code_after": "Confirm this code in your browser",
+    "ends": "exit",
+    "kept": ".grok/auth.json",
+    "logout": [
+     "grok",
+     "logout"
+    ],
+    "url": [
+     "https://accounts.x.ai/",
+     "https://auth.x.ai/",
+     "https://x.ai/",
+     "https://grok.com/"
+    ],
+    "who": {
+     "named": "an xAI account"
+    }
+   },
+   "login": [
+    "grok",
+    "login",
+    "--device-auth"
+   ]
+  },
+  "skills": {
+   "dir": ".grok/skills"
+  },
+  "transcripts": {
+   "dir": ".grok/sessions"
+  }
+ },
+ "format": 7,
+ "framework": "7.11",
+ "install": {
+  "fetch": [
+   {
+    "platform": "linux/amd64",
+    "sha256": "73e6e0dcb737e85ead1f463073fae12662262493e4bbc4df5368042ae0bfa1cd",
+    "to": "dl/grok",
+    "track": {
+     "resolver": "text",
+     "url": "https://x.ai/cli/stable"
+    },
+    "url": "https://x.ai/cli/grok-{version}-linux-x86_64",
+    "version": "1.0.106"
+   },
+   {
+    "platform": "linux/arm64",
+    "sha256": "235612a56544557bef8cac1b4384a1c17e817df857e640f3f945a2d848fdec13",
+    "to": "dl/grok",
+    "track": {
+     "resolver": "text",
+     "url": "https://x.ai/cli/stable"
+    },
+    "url": "https://x.ai/cli/grok-{version}-linux-aarch64",
+    "version": "1.0.106"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
+ "label": "Grok",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/grok"
+ },
+ "maker": "xAI",
+ "name": "grok",
+ "platforms": [
+  "linux/amd64",
+  "linux/arm64"
+ ],
+ "terms": [
+  {
+   "label": "xAI's Terms of Service (an xAI account)",
+   "url": "https://x.ai/legal/terms-of-service"
+  },
+  {
+   "label": "xAI's Enterprise Terms of Service (an API key)",
+   "url": "https://x.ai/legal/terms-of-service-enterprise"
+  },
+  {
+   "label": "xAI's Acceptable Use Policy",
+   "url": "https://x.ai/legal/acceptable-use-policy"
+  }
+ ],
+ "tier": "official"
+}

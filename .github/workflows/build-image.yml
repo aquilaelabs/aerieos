@@ -211,15 +211,15 @@ jobs:
             echo "::error::a release's agent must carry the release key's signature and this one does not: AERIE_RELEASE_KEY is not set where this job reads it (the release environment's secrets), or it is not a key config/aerieos-release.pub names"
             exit 1
           }
-      # Seven days, as every artifact of a tag's run is kept: read by the
-      # jobs of this run that pack the agent, one run again days later
-      # among them, and by nothing afterwards.
+      # Three days, as every artifact a tag's last job reads is kept: read
+      # by the jobs of this run that pack the agent, one run again a day or
+      # two later among them, and by nothing afterwards.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
         with:
           name: agent-signature
           path: scripts/agent/agent.sig
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
 
   build:
     # After the tag's three checks and the agent's signature, or at once
@@ -706,13 +706,13 @@ jobs:
             ${{ steps.pack.outputs.name }}.sha256
             notes.md
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
 
-  # The apps a person installs (companion-app.yml) and the Android app
+  # The USB Maker (companion-app.yml) and the Android app
   # (android-app.yml), as jobs of this run (R206 step 1): the bundle's job
   # started each by name once it had made the release, so a tag's files came
   # from three runs that each looked for "the release", and a run that
-  # failed was nobody's to notice. The companion's files are handed to the
+  # failed was nobody's to notice. The USB Maker's .exe is handed to the
   # last job; the Android app's unsigned APK is handed to the controller,
   # which signs it and attaches it once the release is there (releasesign.py).
   apps:
@@ -844,10 +844,13 @@ jobs:
             .release-files
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
+        # A download that stalls ends here, said as the download: one sat
+        # for over two hours and handed on half its files as a whole folder.
+        timeout-minutes: 30
         with:
           name: aerieos-os
           path: out
-      # The bundle with the notes, and the companion's files: every artifact
+      # The bundle with the notes, and the USB Maker's .exe: every artifact
       # this run named release-*, into one folder.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
         with:

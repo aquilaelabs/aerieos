@@ -743,8 +743,10 @@ print(u.remove("second"))`], { encoding: 'utf8' });
     // the button: a chat you have to open to discover is one nobody opens.
     await chat(owner, { action: 'send', who: 'sharer', text: 'and another' });
     const st = await (await bare('/api/status', { headers: other })).json();
-    ok(st.chat && (st.chat.unread || {})[`dm:${uidOf('test')}`] >= 1,
-       `the poll says what is unread (${JSON.stringify(st.chat?.unread)})`);
+    // By the person's name, as the list's rows are keyed (data-who=NAME), so
+    // their row wears the count and not only the dock's Chat.
+    ok(st.chat && (st.chat.unread || {})['dm:test'] >= 1 && !(st.chat.unread || {})[`dm:${uidOf('test')}`],
+       `the poll says what is unread, by the person's name (${JSON.stringify(st.chat?.unread)})`);
     ok((st.chat.people || []).includes('test') && !(st.chat.people || []).includes('sharer'),
        '...and who there is to talk to, without listing yourself');
     // When each was last here: a time for everybody,
@@ -764,7 +766,7 @@ print(u.remove("second"))`], { encoding: 'utf8' });
     // Reading it clears it, which is the only thing "seen" has to mean.
     await chat(other, { action: 'read', who: 'test' });
     const after = await (await bare('/api/status', { headers: other })).json();
-    ok(!(after.chat.unread || {})[`dm:${uidOf('test')}`],
+    ok(!(after.chat.unread || {})['dm:test'],
        '...and reading a conversation is what marks it seen');
 
     // The panel keeps a reader's place (scrolling up,

@@ -18,9 +18,9 @@ base = pkg.module("base")
 runners.log = lambda *a, **k: None
 
 SWAP = {"SwapTotal": 4194300}
-# What svc.sh wrote on bb-sandbox, before this agent wrote the unit itself.
+# What svc.sh wrote on a node, before this agent wrote the unit itself.
 SVC_SH = """[Unit]
-Description=GitHub Actions Runner (aquilaelabs.bb-sandbox)
+Description=GitHub Actions Runner (aquilaelabs.node-1)
 After=network-online.target
 
 [Service]
@@ -34,7 +34,7 @@ TimeoutStopSec=5min
 [Install]
 WantedBy=multi-user.target
 """
-UNIT = "actions.runner.aquilaelabs.bb-sandbox.service"
+UNIT = "actions.runner.aquilaelabs.node-1.service"
 
 
 class Share(unittest.TestCase):
@@ -59,7 +59,7 @@ class Share(unittest.TestCase):
         self.assertIn("MemorySwapMax=0\n", runners.runner_share(self.units, {}))
 
     def test_the_unit_is_githubs_template_with_the_share_in_its_service(self):
-        text = runners.runner_unit_text(self.d, "bb", "aquilaelabs.bb-sandbox", self.units, SWAP)
+        text = runners.runner_unit_text(self.d, "bb", "aquilaelabs.node-1", self.units, SWAP)
         service = text.split("[Service]\n", 1)[1].split("\n[Install]", 1)[0]
         self.assertIn(f"ExecStart={self.d}/runsvc.sh\nUser=bb\n", service)
         self.assertIn("MemoryMax=60%\n", service)
@@ -100,7 +100,7 @@ class Share(unittest.TestCase):
 
 
 class Sync(unittest.TestCase):
-    """The hello's pass over an installed runner, as bb-sandbox's was."""
+    """The hello's pass over an installed runner, as one node's was."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="runner-sync-")

@@ -15,6 +15,9 @@ import tempfile
 import time
 import unittest
 
+# The coding agents' packs a child process is handed: none comes with AerieOS.
+FIXTURES = {"AERIE_TEST_AGENT_PACKS": os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "test", "agent-packs"))}
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "agent"))
@@ -110,8 +113,8 @@ with open(os.path.expanduser("~/.grok/auth.json"), "w") as f: json.dump({"token"
 
 class TheManifestsData(unittest.TestCase):
     def test_each_sign_in_is_what_a_manifest_may_say(self):
-        for i in agents.bundled_ids():
-            m = agents.bundled_manifest(i)
+        for i in agents.fixture_ids():
+            m = agents.fixture_manifest(i)
             got, errors = toolpacks.validate(m, official=True)
             self.assertEqual(errors, [], i)
             said = (m["agent"].get("signin") or {}).get("flow")
@@ -127,8 +130,8 @@ class TheManifestsData(unittest.TestCase):
         self.assertEqual(agents.flow_of("open"), None, "Any model signs in to nobody")
 
     def test_its_manifest_says_the_framework_it_needs(self):
-        for i in agents.bundled_ids():
-            m = agents.bundled_manifest(i)
+        for i in agents.fixture_ids():
+            m = agents.fixture_manifest(i)
             got, errors = toolpacks.validate(m, official=True)
             self.assertEqual(errors, [], i)
             # The least that holds what it uses: its first number the format
@@ -210,7 +213,7 @@ class OnTheNode(unittest.TestCase):
                 f.write(text)
             os.chmod(os.path.join(self.bin, name), 0o755)
         # Its own programs and the system's, never this machine's agents.
-        self.env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "AERIE_NODE": "node one", "AERIE_FLOW_KEEP_S": "3",
+        self.env = {**FIXTURES, "HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "AERIE_NODE": "node one", "AERIE_FLOW_KEEP_S": "3",
                     "AERIE_TOOLPACKS_JSON": os.path.join(self.d, "none.json"), "LANG": "C.UTF-8"}
 
     def flow(self, agent, *answers, env=None, limit=40):
@@ -243,7 +246,7 @@ class OnTheNode(unittest.TestCase):
         return subprocess.run([sys.executable, FLOW, "out", agent], env=self.env, capture_output=True, text=True, check=False)
 
     def listed(self):
-        p = subprocess.run([sys.executable, LIST], env={"AERIE_USERS_DIR": os.path.dirname(self.home), "PATH": os.environ["PATH"],
+        p = subprocess.run([sys.executable, LIST], env={**FIXTURES, "AERIE_USERS_DIR": os.path.dirname(self.home), "PATH": os.environ["PATH"],
                                                        "AERIE_TOOLPACKS_JSON": self.env["AERIE_TOOLPACKS_JSON"]}, capture_output=True, text=True, check=True)
         return json.loads(p.stdout)[0]
 

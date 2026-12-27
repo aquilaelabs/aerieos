@@ -22,7 +22,7 @@ class Cancels(unittest.TestCase):
         self.nid = mint["id"]
 
     def queued(self):
-        return nodes.job_add("user:stencil", {"node": self.nid}, "system",
+        return nodes.job_add("user:quinn", {"node": self.nid}, "system",
                              {"apply": "uninstall", "config": {}, "timeout": 900})["job"]
 
     def test_a_running_job_ends_naming_who_pressed_cancel(self):
@@ -56,8 +56,8 @@ class Cancels(unittest.TestCase):
 class Asker(unittest.TestCase):
     def test_acting_as_names_the_account_inside_and_the_old_word_outside(self):
         self.assertEqual(devactions._by.get(), "operator")
-        with devactions.acting_as("user:stencil"):
-            self.assertEqual(devactions._by.get(), "user:stencil")
+        with devactions.acting_as("user:quinn"):
+            self.assertEqual(devactions._by.get(), "user:quinn")
         self.assertEqual(devactions._by.get(), "operator")
 
     def test_a_compose_job_is_queued_by_the_account(self):
@@ -79,12 +79,12 @@ class Asker(unittest.TestCase):
         devactions.devapp._instance_node = lambda p, i: "n1"
         devactions.shipped = lambda p, i: False
         try:
-            with devactions.acting_as("user:stencil"):
+            with devactions.acting_as("user:quinn"):
                 devactions._submit("hello", "main", "up")
         finally:
             (devactions.devapp.queue, devactions._active_job, devactions.devapp._instance_node,
              devactions.shipped, devactions.devapp._read_rec) = was
-        self.assertEqual(seen, ["user:stencil"])
+        self.assertEqual(seen, ["user:quinn"])
 
 
 if __name__ == "__main__":

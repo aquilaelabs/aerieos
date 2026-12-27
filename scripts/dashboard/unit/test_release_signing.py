@@ -411,8 +411,7 @@ class TheLibrarysDownloads(Table):
         case.publish(str(rel), name, sha(b"an apk"))
         assets = [{"name": p.name, "browser_download_url": f"file://{p}"} for p in sorted(rel.iterdir())]
         (d / "releases.json").write_text(json.dumps([{"tag_name": case.tag, "assets": assets}]))
-        with mock.patch.multiple(apps, RELEASES_URL=f"file://{d / 'releases.json'}", SIGNERS=self.signers_file(case, str(d)),
-                                 unvetted_ok=lambda: False):
+        with mock.patch.multiple(apps, RELEASES_URL=f"file://{d / 'releases.json'}", SIGNERS=self.signers_file(case, str(d))):
             v = apps.check()
             held = apps.path("android", name)
         self.assertEqual(bool(held), bool(v["apps"][0]["files"]))
@@ -433,8 +432,7 @@ class TheLibrarysDownloads(Table):
         name = f"aerieos-app-{PRE[1:]}.apk"
         (d / name).write_bytes(b"an apk")
         (d / "releases.json").write_text(json.dumps([{"tag_name": PRE, "assets": [{"name": name, "browser_download_url": f"file://{d / name}"}]}]))
-        with mock.patch.multiple(apps, RELEASES_URL=f"file://{d / 'releases.json'}", SIGNERS=self.signers_file(TABLE[0], str(d)),
-                                 unvetted_ok=lambda: False):
+        with mock.patch.multiple(apps, RELEASES_URL=f"file://{d / 'releases.json'}", SIGNERS=self.signers_file(TABLE[0], str(d))):
             v = apps.check()
         self.assertIn("carries no signed list of its files (SHA256SUMS and SHA256SUMS.sig): it was made before releases were signed", v["problem"])
         self.assertNotIn("'", v["problem"].split("its key's holder")[0])

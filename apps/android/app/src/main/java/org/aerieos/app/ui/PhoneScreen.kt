@@ -1,5 +1,4 @@
-// This phone: connecting it to a node and lending it to a project,
-// from the phone, in place of typing its address, port and code into the
+// This phone: connecting it to a node, from the phone, in place of typing its address, port and code into the
 // dashboard's Phone tab. PhonePair.kt does the finding and the pairing; this
 // is the screen that walks a person through it and shows where it stands.
 package org.aerieos.app.ui
@@ -35,10 +34,8 @@ import org.aerieos.app.PhonePair
 import org.aerieos.app.Store
 import org.aerieos.app.arr
 import org.aerieos.app.bool
-import org.aerieos.app.int
 import org.aerieos.app.obj
 import org.aerieos.app.str
-import org.aerieos.app.strs
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,8 +51,6 @@ fun PhoneScreen(store: Store) {
     val node = nodes.find { it.str("id") == nodeId } ?: nodes.firstOrNull()
     val addrs = remember { PhonePair.addresses() }
     var ip by remember { mutableStateOf(addrs.firstOrNull()?.first ?: "") }
-    var lendTo by remember { mutableStateOf("") }
-    var hours by remember { mutableStateOf(1) }
 
     fun act(word: String, block: suspend () -> String) {
         busy = word; said = ""
@@ -69,7 +64,7 @@ fun PhoneScreen(store: Store) {
     Pull(got.value == null && got.error == null, reload) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("This phone", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
-            Dim("Connect it to a node over Android's Wireless debugging, then lend it to a space: that space's sessions install, run, see and touch its own app here, and anything else still asks you.")
+            Dim("Connect it to a node over Android's Wireless debugging: a session's command on it then asks you here first.")
             got.error?.let { Problem(it) }
             if (got.value != null && nodes.isEmpty()) Problem("No node with adb is dialing in: install android-tools on one from the Library.")
             if (node != null) {
@@ -120,40 +115,6 @@ fun PhoneScreen(store: Store) {
                         "Now type the six digits into the AerieOS notification"
                     }
                 }) { Text("Pair") }
-
-                val lease = node.obj("lease")
-                if (connected && node.bool("mine")) {
-                    SectionHead("Lend to a space", inset = false)
-                    if (lease.length() > 0) {
-                        val left = if (lease.isNull("left")) "until taken back" else "${lease.int("left") / 60} min left"
-                        Panel(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("Lent to ${lease.str("project")}, $left", color = Ink)
-                                Dim(if (lease.strs("pkgs").isEmpty()) "its sessions may install one of its builds; then that app, and nothing else"
-                                    else "its sessions drive ${lease.strs("pkgs").joinToString(", ")}, and nothing else, without asking")
-                            }
-                        }
-                        Button(enabled = busy.isEmpty(), onClick = {
-                            act("taking it back") { api.phoneTakeBack(node.str("id")); "Taken back" }
-                        }) { Text("Take back") }
-                    } else {
-                        val ps = node.strs("lendable")
-                        if (ps.isEmpty()) Problem("No space of yours runs on ${node.str("name")}, so there is none to lend it to.")
-                        else {
-                            if (lendTo !in ps) lendTo = ps.first()
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for (p in ps) FilterChip(selected = lendTo == p, onClick = { lendTo = p }, label = { Text(p) })
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for ((h, label) in listOf(1 to "1 hour", 4 to "4 hours", 0 to "until taken back"))
-                                    FilterChip(selected = hours == h, onClick = { hours = h }, label = { Text(label) })
-                            }
-                            Button(enabled = busy.isEmpty(), onClick = {
-                                act("lending") { api.phoneLend(node.str("id"), lendTo, hours); "Lent to $lendTo" }
-                            }) { Text("Lend") }
-                        }
-                    }
-                }
             }
             if (busy.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { Dim("$busy…") }
             if (said.isNotEmpty()) Text(said, color = Note, modifier = Modifier.padding(top = 8.dp))

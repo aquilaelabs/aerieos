@@ -43,6 +43,7 @@ pending = None
 turns = None
 nodes = None
 seen_note = None
+repos = None
 agent_state = None     # (project, uid, agent, state): another agent's working or waiting
 turn_scope = None
 # server.asking_set and asking_clear: a session on its permission prompt.
@@ -83,6 +84,14 @@ def stale_note(project, uid, agent, slot, told=()):
             "tell the person in your reply, and say that Restart under Manage agent starts you with a fresh one."), [key]
 
 
+def _same_space(project, repo):
+    """Whether `repo` is another repository of the space `project` is in."""
+    if repos is None:
+        return False
+    key = repos.key_of(project)
+    return bool(key) and repo in (repos.members(key) or [])
+
+
 def verb(kind, req, me, uid, project):
     """One hook's word for the session `me` names, running as `uid` on
     `project`. (payload, status)."""
@@ -95,7 +104,7 @@ def verb(kind, req, me, uid, project):
     # session ran on) goes by its own word: read as the default, its notes
     # and its turns were written over that agent's.
     word = str(req.get("agent") or "") if isinstance(req, dict) else ""
-    agent = ag.id if ag else word if AGENT_WORD.fullmatch(word) else agents.default().id
+    agent = ag.id if ag else word if AGENT_WORD.fullmatch(word) else agents.default_id()
     # ...and which of its slots on the project, the first when the
     # hook does not say, as a session from before slots does not.
     slot = req.get("slot") if isinstance(req, dict) else 1
@@ -118,15 +127,28 @@ def verb(kind, req, me, uid, project):
         path = str(req.get("path") or "")[:400]
         if not path:
             return {"error": "a note names a file"}, 400
+        # A file in another repository of the session's space (the hook
+        # names it) is that repository's: kept among its notes, where a
+        # session of it and every other session of the space meet it, and
+        # judged by its own rules, never this one's. Kept under the
+        # session's own by its path there, it read as this repository's
+        # file of that name: two sessions on two files were told of each
+        # other, and a session of the other repository of nobody. A name
+        # outside the space is not taken.
+        repo = str(req.get("repo") or "")
+        judged = repo if repo and repo != project and _same_space(project, repo) else project
         # Keyed by account and agent: a person's Codex session is told
-        # of their own Claude session's edits, and named for its agent.
-        me_key = overlap.key(uid, agent, slot)
-        others = overlap.others_touching(project, me_key, path)
-        overlap.note(project, me_key, path, str(req.get("symbol") or "")[:120])
+        # of their own Claude session's edits, and named for its agent;
+        # and among another repository's notes by the one it is on, which
+        # tells it from the same person's session there.
+        me_key = overlap.key(uid, agent, slot, home=project if judged != project else "")
+        others = overlap.others_touching(judged, me_key, path)
+        overlap.note(judged, me_key, path, str(req.get("symbol") or "")[:120])
         by_uid = {u.get("uid"): n for n, u in store.items() if u.get("uid")}
         told = set(req.get("told") or []) if isinstance(req.get("told"), list) else set()
-        hit = [r for r in rules.matching(project, path=path) if r["name"] not in told]
-        return {"ok": True, "others": [overlap.said(o, by_uid) for o in others],
+        hit = [r for r in rules.matching(judged, path=path) if r["name"] not in told]
+        # ...and which repository that was, for the hook's sentence.
+        return {"ok": True, "others": [overlap.said(o, by_uid) for o in others], "under": judged,
                 "rules": rules.said(hit, path=path), "names": [r["name"] for r in hit]}, 200
     if kind == "asked":
         text = str(req.get("text") or "").strip()[:800]

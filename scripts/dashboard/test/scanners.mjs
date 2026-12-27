@@ -48,10 +48,37 @@ await page.evaluate(() => loadScanners());
 await page.waitForFunction(() => /Sundays at 4:00/.test(document.querySelector('.scannerstab details[data-sect="scanners:schedule"] > summary')?.textContent || ''), null, { timeout: patience(15000) });
 ok(true, 'the schedule section says so in its head');
 
-// Run now: a scan job the stub takes, a SARIF per scanner sent up.
-const run = await api('/api/scanners', { action: 'run', node: node.node });
-const job = run.nodes?.[node.node]?.job;
-ok(!!job, `Run now queues a scan job on the node (${job || run.error || JSON.stringify(run)})`);
+// When is a setting: a pick stages, Revert puts it back, and Save writes it.
+await section('a pick of When stages, and Save writes it', async () => {
+  const posts = [];
+  const seen = r => { if (r.method() === 'POST' && /\/api\/scanners/.test(r.url())) posts.push(r.postData() || ''); };
+  page.on('request', seen);
+  const foot = () => page.evaluate(() => { const s = document.querySelector('.scannerstab details[data-sect="scanners:schedule"]');
+    return { save: s?.querySelector('[data-scansave]')?.disabled, revert: s?.querySelector('[data-scanrevert]')?.disabled,
+             when: s?.querySelector('#scanWhen')?.value, said: s?.querySelector('.ffoot .state, .state')?.textContent || '' }; });
+  await page.selectOption('.scannerstab #scanWhen', '0 4 * * *');
+  const picked = await until(async () => { const f = await foot(); return f.save === false ? f : null; }, 5000);
+  ok(!!picked && picked.revert === false && posts.length === 0 && /unsaved/.test(picked.said),
+     `picking Daily writes nothing and wakes Save and Revert (${JSON.stringify({ ...picked, posts })})`);
+  await page.click('.scannerstab [data-scanrevert]');
+  const back = await until(async () => { const f = await foot(); return f.save === true && f.when === '0 4 * * 0' ? f : null; }, 5000);
+  ok(!!back && posts.length === 0, `Revert puts Weekly back and sends nothing (${JSON.stringify({ ...(back || await foot()), posts })})`);
+  await page.selectOption('.scannerstab #scanWhen', '0 4 * * *');
+  await page.click('.scannerstab [data-scansave]');
+  const saved = await until(async () => (await api('/api/scanners')).schedule?.cron === '0 4 * * *');
+  ok(!!saved && posts.length === 1 && /"cron":"0 4 \* \* \*"/.test(posts[0]), `Save writes the timetable once (${posts.join(' | ')})`);
+  const rested = await until(async () => { const f = await foot(); return f.save === true && f.when === '0 4 * * *' && !/unsaved/.test(f.said) ? f : null; }, 10000);
+  ok(!!rested, `...and its Save and Revert sleep again on Daily, saved (${JSON.stringify(rested || await foot())})`);
+  await page.selectOption('.scannerstab #scanWhen', '0 4 * * 0');
+  await page.click('.scannerstab [data-scansave]');
+  await until(async () => (await api('/api/scanners')).schedule?.cron === '0 4 * * 0');
+  page.off('request', seen);
+});
+
+// Run now, pressed: a scan job the stub takes, a SARIF per scanner sent up.
+await page.click(`.scannerstab [data-scanrun="${node.node}"]`);
+const job = await until(async () => (await api('/api/scanners')).nodes.find(x => x.node === node.node)?.last?.job || null);
+ok(!!job, `Run now queues a scan job on the node (${job})`);
 const fin = await until(async () => { const j = await api(`/api/v1/jobs?id=${job}`); return ['succeeded', 'failed'].includes(j.state) ? j : null; }, 60000);
 ok(fin?.state === 'succeeded' && /semgrep sent up/.test(fin.log || ''), `the stub scanned and sent its reports up (${fin?.state}: ${(fin?.log || '').trim().split('\n').pop()})`);
 const after = await until(async () => { const v = await api('/api/scanners'); const n = v.nodes.find(x => x.node === node.node); return Object.keys(n.reports || {}).length >= 3 ? n : null; });
@@ -73,9 +100,11 @@ await section('a finding is drawn as text, link and line', async () => {
   ok(drawnAs.made === 0 && drawnAs.said && drawnAs.rules === 3 && JSON.stringify(drawnAs.links) === '["https://example.com/r"]',
      `a finding's line is drawn as its words and its link only where it is http or https (${JSON.stringify(drawnAs)})`);
 });
-await page.evaluate(() => loadScanners());
-await page.waitForFunction(id => /done|succeeded/.test(document.querySelector(`.scannerstab details[data-sect="scanners:node-${id}"]`)?.textContent || ''), node.node, { timeout: patience(15000) });
-ok(true, 'the node\'s section says its last run');
+// Nothing read by hand: the page re-reads itself on the jobs revision while
+// the run it started is going, so its section says done once the job ends.
+const doneSaid = await page.waitForFunction(id => { const s = document.querySelector(`.scannerstab details[data-sect="scanners:node-${id}"]`);
+  return /done (just now|\d)/.test(s?.textContent || '') && !s.querySelector(`[data-scanrun="${id}"]`)?.disabled; }, node.node, { timeout: patience(30000) }).then(() => true, () => false);
+ok(doneSaid, `the node's section says its last run is done and Run now is live again, with the page left open and nothing pressed (${await page.evaluate(id => document.querySelector(`.scannerstab details[data-sect="scanners:node-${id}"]`)?.textContent.replace(/\s+/g, ' ').slice(0, 200), node.node)})`);
 
 // Not covered: nothing of that node's now; a project with no node still is.
 const un = (await api('/api/scanners')).uncovered || [];

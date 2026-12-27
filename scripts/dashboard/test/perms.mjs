@@ -28,8 +28,8 @@ ok(!await page.$('.rolestab .rlist input, .rolestab [data-rwho]') && !!await pag
 await page.click('.rolestab [data-rpick="admin"]');
 await faded(page);
 ok(await page.$eval('.rolestab', t => { const all = [...t.querySelectorAll('[data-rread]')];
-     return !t.querySelector('#rolesSave') && all.length > 10 && all.every(c => c.checked && c.disabled); }),
-   '...a built-in one reads as every area, with nothing to change and no Save');
+     return !!t.querySelector('#rolesSave')?.disabled && all.length > 10 && all.every(c => c.checked && c.disabled); }),
+   '...a built-in one reads as every area, none to change, its Save asleep until its two-factor tick is pressed');
 
 // A role added: its scope, Read and Write per area, Write only with Read.
 await page.click('.rolestab #rolesNewOpen');

@@ -240,10 +240,9 @@ notebook context.
    container to open it again). After
    that, `aerie users passwd <name>` changes a password and the Users page adds
    everyone else
-4. **Finish the setup page.** Its first step is the first node (**Enroll
-   node** or **New VM**, in its card); then your name and email,
-   Claude Code on the node and a first space, which can wait for Home's
-   Getting started card. The rest of the dashboard opens once a node that
+4. **Finish the setup page.** It asks for the first node (**Enroll
+   node** or **New VM**, in its card); your name and email, a coding agent
+   from the Library and a first space are done from the dashboard after. The rest of the dashboard opens once a node that
    runs sessions (not a hosting-only one) is enrolled and answering: nothing
    runs without one
 
@@ -254,8 +253,8 @@ and browser terminals backed by tmux.
 
 Every tool is a page on the rail down the left edge, in groups: Home,
 Spaces (with Analysis), Build (Library, Emulator, Phone),
-Containers (Containers, VMs), Controller (Settings, Network, Keys, Audit),
-Machines (Nodes, Clusters, Storage, Installed, CI runner, Files), Sessions,
+Containers (Containers, VMs, Kubernetes), Controller (Settings, Network, Keys, Audit),
+Machines (Nodes, Storage, Installed, CI runner, Files), Sessions,
 Jobs (with Schedules), People (Users, Roles), You (Profile) and Help. A page your account's grants forbid is not drawn. On a phone the
 rail is a bar of five across the foot in the same order (Home, Spaces,
 Build, Containers, More), and
@@ -549,7 +548,7 @@ not host-root.
 | Startup + supervisor | `/mnt/user/appdata/Aerie-Workshop/config/logs/aerieos.log` (also `docker logs Aerie-Workshop` / WebUI **Log** button) | ✅ file yes; `docker logs` no |
 | ...or your own location | Map the optional **Logs directory** path (template, advanced view) / the `/logs` volume (compose) to any share, e.g. on the array, and the log moves there automatically | ✅ |
 | CI job output | GitHub → repo → *Actions* → the run | ✅ (kept by GitHub) |
-| A node's own logs (its agent and its terminals, CI runner, its nginx, the system journal, the kernel ring, the previous boot) | on the node: `aerie logs --node NAME` from a session granted it, or the machine's journal | ✅ |
+| A node's own logs (its agent and its terminals, CI runner, its nginx, the system journal, the kernel ring, the previous boot) | on the node: read from its row by a person whose role holds the Debug grant, or the machine's journal | ✅ |
 
 Inside the container, `aerie logs` tails the persistent startup log (`aerie logs -f`
 to follow, `aerie logs 500` for more lines), and `aerie doctor` is the first thing to

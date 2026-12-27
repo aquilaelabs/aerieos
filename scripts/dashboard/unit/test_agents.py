@@ -1,5 +1,5 @@
 """agents.py: the coding agents as rows, each made from its pack's manifest
-(packs/agents). Every name and argument reads as it did when the rows were
+(the tests' packs, test/agent-packs: none comes with AerieOS). Every name and argument reads as it did when the rows were
 a table; the page is sent the rows and keeps none, and the node agent's
 prefixes are held to them here."""
 import glob
@@ -393,11 +393,11 @@ class Copies(unittest.TestCase):
             src = f.read()
         for a in agents.rows():
             self.assertNotIn(f'"{a.id}"', src, a.id)
-        # Each is a folder of packs/agents, its manifest read by the one
+        # Each is a folder of the tests' packs, its manifest read by the one
         # reading of a pack's: none is left out for not checking.
-        self.assertEqual(sorted(agents.bundled_ids()), sorted(agents.IDS))
-        for i in agents.bundled_ids():
-            clean, errors = toolpacks.validate(agents.bundled_manifest(i), official=True)
+        self.assertEqual(sorted(agents.fixture_ids()), sorted(agents.IDS))
+        for i in agents.fixture_ids():
+            clean, errors = toolpacks.validate(agents.fixture_manifest(i), official=True)
             self.assertEqual(errors, [], i)
             self.assertEqual(agents.get(i).row, agents.row_of(i, clean["pack_agent"]), i)
         with open(os.path.join(HERE, "..", "agent-words.json")) as f:
@@ -457,14 +457,6 @@ class Copies(unittest.TestCase):
             self.assertLessEqual(read, set(row), row["id"])
             for k in read:
                 self.assertEqual(types[f"agents_table.agents[].{k}"], kinds[type(row[k])], (row["id"], k))
-
-    def test_the_vscode_extension_s_copy_is_the_live_rows(self):
-        # Its session terminal opens any live agent's session.
-        with open(os.path.join(HERE, "..", "..", "..", "apps", "vscode", "extension.js")) as f:
-            js = f.read()
-        body = js[js.index("const AGENTS = ["):js.index("];", js.index("const AGENTS = ["))]
-        rows = re.findall(r"\{ id: '(\w+)', name: '([^']+)', product: '([^']+)' \}", body)
-        self.assertEqual(rows, [(a.id, a.name, a.product) for a in agents.live()])
 
     def a_node(self):
         """A node handed this controller's rows in its bundle."""

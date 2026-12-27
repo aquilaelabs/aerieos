@@ -26,7 +26,7 @@ you have: **Add another** under More signs in to the next, with a
 name for it (home, work), and the one in front is picked from Home's title
 or the list under More. Every pairing is watched, and each note names the
 dashboard it came from once there are two, so an ask from one is never
-answered on the other; the phone is lent from the one in front. **Forget**
+answered on the other. **Forget**
 takes a pairing off, with what the watch remembered about it.
 
 **Its lock.** **Lock the app when it opens**, under More, asks for the

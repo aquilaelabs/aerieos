@@ -150,12 +150,11 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    behind. A repo without one is unaffected. Everything a
                    repository carries for AerieOS is under .aerie/ at its
                    top: version-stamp, release-files (the files a release
-                   must carry), after-release, discord.yml, and release.json,
+                   must carry), after-release, and release.json,
                    where it asks to be held to a release rule by naming the
                    path the rule reads (upgrade_snapshots, catalog_floor,
                    rehearsal, accounted, proofs). The places some of these were read from
-                   before (tools/version-stamp, .release-files,
-                   deploy/discord.yml) are still read
+                   before (tools/version-stamp, .release-files) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION
 aerie version set X.Y.Z   straight to a later version in one commit, allowed
                    when the policy allows the largest part it moves; from a
@@ -388,7 +387,7 @@ aerie run [opts] -- CMD   snapshot this tree, run CMD on the space's node and
                    stream the log back; `--out GLOB` brings what matches into
                    dist/ with its provenance; `--node` names another node
 aerie build           the space's build command on its node, with the outputs
-                   it lists: all set in the space's settings dialog
+                   it lists: both set under Build and test, in its notebook's Settings
 aerie test [ARGS]     the same for its test command; ARGS are appended to it, so a
                    suite that takes file names runs only those. Where it runs is
                    "Tests run" in the space's settings: on the node, which is the
@@ -403,7 +402,7 @@ aerie devapp probe [--port N] [--path /x]
                    so no root ask; --container NAME for another of the space's
 aerie devapp rebuild [--ask] [--why "..."]
                    build it and bring it up. Only where the space has handed that
-                   over: Agents may: Run its container, in its settings dialog and
+                   over: Agents may: Run its container, in the space's settings and
                    the new-project dialog, reads deny (the default, refused with the
                    sentence that names it), ask (the reason goes to a person and the
                    command waits for Approve) or auto. --ask waits for Approve
@@ -617,8 +616,9 @@ aerie tests accept KEY "why"   the wait is the work: stop flagging it, saying wh
 aerie rules           the house rules for this space: the operator's and yours
 aerie rules show NAME one of them in full: what a conditional rule says
 aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD]   leave one of your own
+                   [--check "touched: CMD"]: a check the gate runs only when a change touches the rule's files
                    [--refuse "CMD, CMD"]: commands it refuses outright when a session runs one
-                   [--replaces RULE]: the global rule it takes the place of in this space
+                   [--replaces RULE]: the global rule it takes the place of in this space, once a person approves that
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
 aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
@@ -704,28 +704,6 @@ aerie phone run --why "..." -- adb args...
                    ask to reach it: the operator allows it on the dashboard
                    and the dashboard runs it, so a session never touches the
                    handset itself
-aerie phone lease     whether the phone is lent to this space, for how long, and
-                   which of its apps the lease covers. While lent, each of
-                   these asks the phone's owner and runs on their Approve
-                   (--why "..." is the sentence they read), or at once
-                   once they allowed this session's commands:
-aerie phone install dist/APP.apk   install one of this space's builds; its
-                   package joins the lease
-aerie phone start|stop|ime|log PKG   run, stop, pick as keyboard, or read the
-                   logcat of a lease app
-aerie phone shot      the screen, into dist/phone/
-aerie phone record [SECONDS] | record start [SECONDS] | record stop
-                   a video into dist/phone/, with its reel beside it (the
-                   frames that changed, with their times, in one picture);
-                   start leaves it running while touches work the phone,
-                   stop collects it
-aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [--seed N] |
-                   text "..." | key back|enter|del|tab|space|up|down|left|right
-                   only while a lease app is in front or is the keyboard;
-                   --any-app asks the owner for that one touch on whatever is
-                   in front (another space's keyboard), and Approve for this
-                   session does not cover it; aerie phone ui prints the screen's
-                   layout under the same rule
 aerie vm [list]       this space's VMs: state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
 aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
@@ -743,7 +721,7 @@ aerie vm start|stop|restart|remove NAME [--force]
 aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
                    its state saved under a name and gone back to; a running
                    VM's memory is kept too, so a revert lands mid-program
-aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
+aerie vm grow NAME [vda..vdh] GB | disk-add NAME GB | eject NAME
                    a stopped VM's disk made larger or another added, and an
                    installer's ISO taken out of its drive
 aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
@@ -778,20 +756,6 @@ aerie k8s rollback ENV --why "..."
                    the space's *Agents may: Deploy to Kubernetes*: refused at
                    deny, asked at ask, started at auto, and an environment
                    marked production asks a person whatever it says
-aerie discord [status]
-                   this space's Discord server: the server its bot is
-                   in and the last plans, read through the controller, which
-                   holds the bot's token; a person connects it in the space's
-                   settings
-aerie discord pull    the server as it stands, written into .aerie/discord.yml
-                   in this repository, uncommitted, so a server is adopted
-aerie discord plan    what applying that layout would add, change and
-                   remove, each change that asks a person marked
-aerie discord apply --why "..."
-                   the layout made so, under the space's *Agents may: Manage
-                   Discord*: refused at deny, asked at ask, made at auto, and
-                   whatever removes, changes a permission or reaches members
-                   asks a person whatever it says
 aerie schedule [ls]
                    this space's own schedules: each one's timetable in words,
                    what a run does, its next run and its last
@@ -859,49 +823,21 @@ aerie forge pr|issue|run|release ACTION [ARGS]
                    option no verb takes is refused. Each needs what the
                    token allows and the space's Permissions, On the git
                    host, permit (docs/git-hosts.md)
-aerie logs [-f] [N]   this boot's log; on a node the controller's, read
-                   through its diagnostics (aerie diag log), and not followed
+aerie logs [-f] [N]   this boot's log, on the controller
 aerie logs -p [N]     a previous boot's log
 aerie logs --list     the kept boot logs, newest first
-aerie logs --node NAME [--agent|--runner|--nginx|--system|--kernel|--crash] [N]
-                   a machine's own log: the agent's journal (its terminals'
-                   among it), the CI runner's, its nginx's where the nginx
-                   page put one, this boot's system journal, its kernel ring, and the
-                   previous boot's last lines (--crash: what the box said
-                   before it went). Root's on that box: the enrolled
-                   account is in neither `adm` nor `systemd-journal`, so a
-                   session cannot read them at all. Offered only while **debug
-                   mode** is on in Controller settings, the session's space
-                   has been granted that node's logs under **Debug** in its
-                   settings, its own node included, and the session's account
-                   has **Controller** Write on its roles (the owner's and an
-                   administrator's, and a role's that gives it). The space is the session's own, proved by its
-                   token. What can be read is a table of three streams;
-                   anything else is refused, not run
-aerie diag [--json] [SECTION...]
-                   the controller's diagnostics, read-only: its build and the
-                   images it ran, its switches, the home tunnel (running,
-                   registered, whether its name reaches here, its last lines),
-                   the doctor's every check, each
-                   node's agent and session half, the Claude plugins each
-                   account installed on each node, the last day's jobs and the
-                   failures, error lines from its own logs and the audit
-                   trail, with anything shaped like a credential redacted. The
-                   **Controller** Write's: the owner's, an administrator's, or
-                   a role's that gives it.
-                   A session reads it only while **debug mode** is on, its
-                   space is granted **the controller's diagnostics** on
-                   the Debug page, and its account has Controller Write.
-                   Its `reports` section is what sessions on any space
-                   reported about AerieOS, kept until a person clears them
-aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
-                   the controller's own log whole, redacted as the rest: the
-                   last N lines (300, at most 5000), or the last of those
-                   holding WORDS in any case; the dashboard's own output
-                   (the default), the boot log with every warning after it,
-                   or the Docker manager's compose calls; this start's, or
-                   the one STARTS back. Asked for by name, never in the
-                   whole report, under the diagnostics' own grants
+aerie diag read FILE [--json] [SECTION...]
+aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker|node-NAME]
+                   the controller's diagnostics out of a file: what a person
+                   downloaded from a controller (Controller settings,
+                   **Download diagnostics**) and put where a session can
+                   read it: its build and the images it ran, its switches,
+                   the doctor's every check, each node's agent and session
+                   half, the last day's jobs and the failures, error lines
+                   from its logs and the audit trail, and the logs it
+                   carries: its own and each node's agent log. Nothing is asked of any controller: a session
+                   reads no controller's diagnostics and no machine's log
+                   live, and what the file holds was redacted when it was made
 aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|untried]
                    a problem with AerieOS itself, from a session on any
                    space: it goes into the controller's diagnostics rather
@@ -915,15 +851,6 @@ aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|
                    space, whose tracker those bugs belong in, has it off
 aerie report conversation N   the conversation a person sent with a report (the
                    end of it, redacted), behind the same gate
-aerie pc [VERB] [--why "..."]
-                   a person's Windows PC lent to this space by the Windows
-                   companion: bare, which PCs lend which verbs; a verb
-                   (editor-start, editor-stop, game-start, game-stop, build,
-                   shot, log, editor-call METHOD PATH) runs on the PC as its
-                   person set it up there and waits for what it did, a
-                   picture landing in dist/pc/. Under *Agents may: Use a lent
-                   PC* (Deny by default; Ask puts each use in front of the
-                   person at the PC); never a command string
 aerie doctor          check everything that usually goes wrong
 
 # developing AerieOS itself, from inside it
@@ -938,7 +865,6 @@ aerie dashboard test [SUITE...] [--at REF] [--loaded] [--engine NAME]  browser-t
                    gate fails on demand; aerie tests probe FILE takes --engine the same way
 aerie dashboard dev   serve the live dashboard from ./scripts/dashboard (--off reverts)
 aerie dashboard status  which copy of the dashboard is serving
-aerie dashboard trace [SECONDS]  what the dashboard was asked over the last SECONDS, by endpoint and who asked, with how long each took
 aerie drift           what this checkout changed that the container is not serving
 aerie map VERB ...    the code map, which a session asks before grepping: find NAME,
                    show NAME|FILE:LINE (the definition whole), who-calls NAME,
@@ -1112,9 +1038,12 @@ cmd_status() {
     # Only where a session runs: the controller carries no coding agent,
     # and a dash against one there reads as something missing rather than as
     # something that was never meant to be here. Every agent a session may be.
-    local agentv=()
-    on_node && agentv=("claude claude --version" "codex codex --version"
-                       "copilot copilot --version" "grok grok --version")
+    local agentv=() ag agcmd agname
+    if on_node; then
+        while IFS=$'\t' read -r ag agcmd agname; do
+            [ -n "$ag" ] && agentv+=("$ag $agcmd --version")
+        done < <(python3 -I "$AERIE_LIB/agentids.py" --programs 2>/dev/null)
+    fi
     versions "${agentv[@]}" "node node --version" "npm npm --version" "python python3 --version" \
              "uv uv --version" "git git --version" "gh gh --version" "docker docker --version" \
              "mise mise --version" "java java --version" "adb adb --version" "pw playwright --version"
@@ -1198,7 +1127,10 @@ cmd_projects() {
 # that is restarting must cost a session nothing.
 claude_login_check() {
     on_node || return 0
-    [ -n "${AERIE_TOKEN:-}" ] || return 0
+    # The session's token wherever it is kept: in another of the space's
+    # repositories the environment's is not carried and the kept copy is the
+    # one, and a check that looked at the environment alone said nothing.
+    [ -n "$(bb_token_now)" ] || return 0
     api_py --auth "$(bb_auth_header)" login-check.py "${1:-}" "${2:-}" || true
 }
 
@@ -1237,7 +1169,7 @@ cmd_login() {
     # now signed in as, so its row can name it.
     if [ "${1:-}" = --flow ] || [ "${1:-}" = --out ]; then
         local uid="${AERIE_ACCOUNT_UID:-}" ag
-        ag="$(first_agent)"
+        ag="$(pick_agent)"
         [ "${2:-}" = --agent ] && ag="${3:-}"
         python3 "$AERIE_LIB/login-flow.py" has "$ag" 2>/dev/null \
             || die "no coding agent called '${ag}' signs in here"
@@ -1262,7 +1194,7 @@ cmd_login() {
     # it. The one `--agent ID` names, else the one a session that names
     # none is.
     local ag product
-    ag="$(first_agent)"
+    ag="$(pick_agent)"
     [ "${1:-}" = --agent ] && ag="${2:-}"
     product="$(python3 "$AERIE_LIB/login-flow.py" product "$ag" 2>/dev/null)" || product="${ag:-a coding agent}"
     # On the controller there is nothing to run: an agent is installed
@@ -1292,7 +1224,7 @@ cmd_login() {
 
 
 # The AVDs, read from their own files rather than from avdmanager, which
-# scans the whole SDK on the shared store first: 105 s on bb-sandbox for
+# scans the whole SDK on the shared store first: 105 s on a node for
 # what these .ini files say outright. The emulator reads the same
 # place, ANDROID_AVD_HOME or ~/.android/avd.
 avd_home() { printf '%s' "${ANDROID_AVD_HOME:-$HOME/.android/avd}"; }
@@ -1821,7 +1753,7 @@ cmd_emu() {
                 fi
                 # Hardware rendering that broke: an out-of-memory from
                 # glTexImage2D (0x505), a context preempted, a GLXBadContextTag.
-                # On bb-sandbox an Android 37 phone filled the card to 7.5 GB of
+                # On one node an Android 37 phone filled the card to 7.5 GB of
                 # 8 while it booted, past the 768 MB checked before it started,
                 # and died; the session that met it retried by hand in software.
                 # So once, in software, by itself.
@@ -1926,7 +1858,7 @@ cmd_emu() {
             printf 'default for `aerie emu start`: %s\n\n' "$(emu_avd)"
             # Read from the AVDs' own files, not avdmanager: it scans the
             # whole SDK on the shared store first and took 105 s on
-            # bb-sandbox to print these two lines per AVD.
+            # a node to print these two lines per AVD.
             local n any=""
             while IFS= read -r n; do
                 [ -n "$n" ] || continue
@@ -2513,23 +2445,28 @@ EOF
 # machine. Says nothing at all on the controller, where the path is right.
 logs_are_the_controllers() {
     on_node || return 0
-    die "this is a node, and the logs are the controller's, read through its diagnostics:" \
-        "\`aerie logs [N] [-p STARTS]\` its boot log, \`aerie diag log [N] [--grep WORDS]" \
-        "[--file dashboard|boot|docker]\` any of its three; \`aerie logs --node NAME --agent\`" \
-        "for a node's own (each needs the space's Debug grants)"
+    die "this is a node, and the logs are the controller's: a person downloads them (Controller settings," \
+        "Download diagnostics) and \`aerie diag read FILE log\` reads them from the file"
 }
 
-# aerie diag: the controller's diagnostics (scripts/dashboard/diag.py). One
-# request, so the gate is the server's: the debug grant anywhere, and a
-# session only with debug mode on, its project granted it in its settings,
-# and an account with the debug grant behind it. Read-only; secrets are redacted
-# there, not here.
+# aerie diag: the controller's diagnostics (scripts/dashboard/diag.py), out
+# of a file a person downloaded (read FILE). Asked live, the answer is the
+# server's one sentence: no session reads them from a controller.
 cmd_diag() {
-    local json=0 sections=() lines="" grep="" stream="" boot=""
+    local json=0 sections=() lines="" grep="" stream="" boot="" file=""
+    # aerie diag read FILE: the same report out of an archive a person
+    # downloaded from a controller (Controller settings, Download
+    # diagnostics), with nothing asked of this one.
+    if [ "${1:-}" = read ]; then
+        file="${2:-}"
+        [ -n "$file" ] || die "aerie diag read FILE: the diagnostics a person downloaded from a controller (Controller settings, Download diagnostics)"
+        [ -f "$file" ] || die "aerie diag read: there is no file $file"
+        shift 2
+    fi
     while [ $# -gt 0 ]; do
         case "$1" in
             --json) json=1 ;;
-            -h|--help) printf 'usage: aerie diag [--json] [controller|images|settings|tunnel|doctor|nodes|plugins|jobs|errors|audit|reports]...\n       aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]\n'; return 0 ;;
+            -h|--help) printf 'usage: aerie diag [--json] [controller|images|settings|tunnel|doctor|nodes|plugins|jobs|errors|audit|reports]...\n       aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]\n       aerie diag read FILE [--json] [SECTION...|log [N] [--grep WORDS] [--file dashboard|boot|docker]]\n'; return 0 ;;
             # The log section's own (diag.log): which lines, which log, which start.
             --grep) grep="${2:-}"; [ -n "$grep" ] || die "aerie diag log --grep takes the words to look for"; shift ;;
             --file) stream="${2:-}"; [ -n "$stream" ] || die "aerie diag log --file takes dashboard, boot or docker"; shift ;;
@@ -2543,6 +2480,11 @@ cmd_diag() {
     if [ -n "$lines$grep$stream$boot" ] && [[ " ${sections[*]} " != *" log "* ]]; then
         die "aerie diag: a line count, --grep, --file and -p are the log section's: aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]"
     fi
+    if [ -n "$file" ]; then
+        AERIE_DIAG_FILE="$file" AERIE_DIAG_JSON="$json" AERIE_DIAG_LINES="$lines" AERIE_DIAG_GREP="$grep" AERIE_DIAG_STREAM="$stream" AERIE_DIAG_BOOT="$boot" \
+            python3 "$AERIE_LIB/diag.py" "${sections[@]}"
+        return
+    fi
     AERIE_DIAG_JSON="$json" AERIE_DIAG_LINES="$lines" AERIE_DIAG_GREP="$grep" AERIE_DIAG_STREAM="$stream" AERIE_DIAG_BOOT="$boot" \
         api_py diag.py "${sections[@]}"
 }
@@ -2553,12 +2495,6 @@ cmd_diag() {
 # instead (aerie diag reports), a log a person reads and clears; nothing comes
 # back to the session that made it, since only this one install has
 # AerieOS's own tracker beside the sessions reporting to it.
-# A person's Windows PC lent to this project by the Windows companion:
-# lib/pc.py says the verbs.
-cmd_pc() {
-    AERIE_AUTH_HEADER="$(bb_auth_or_die)" python3 "$AERIE_LIB/pc.py" "$@"
-}
-
 cmd_report() {
     local auth proj sub="${1:-}"
     auth="$(bb_auth_or_die)"
@@ -2615,9 +2551,8 @@ cmd_logs() {
         shift
     done
     # A MACHINE's own log (the agent's journal, the runner's, the terminal
-    # server's), which is root's on that box and is not offered to a session
-    # by default. The controller decides: its debug switch, then the grant on
-    # the asking node's row. Both refusals say what would change them.
+    # server's), which is root's on that box and is not offered to a session:
+    # the controller says so in a sentence.
     if [ -n "$want_node" ] || [ -n "$stream" ]; then
         [ -n "$want_node" ] || want_node="${AERIE_NODE:-}"
         [ -n "$want_node" ] || die "which node? aerie logs --node NAME [--agent|--runner|--nginx|--system|--kernel|--crash]"
@@ -3124,6 +3059,9 @@ cmd_tests() {
         [ -d "$u" ] || die "no unit tests at $u: run this from the AerieOS checkout"
         # Today's names alone in the tests' world (taken over already).
         product_forget
+        # The coding agents' packs the tests work with: no agent comes
+        # with AerieOS, so the tree's fixtures are named to them.
+        export AERIE_TEST_AGENT_PACKS="${AERIE_REPO:-$PWD}/test/agent-packs"
         # Across the cores: each module a unit of work, dealt by the
         # seconds the last run took, one unittest process per core. Named
         # modules or unittest's own flags run as asked, in one process.
@@ -3464,8 +3402,7 @@ cmd_phone() {
             # is a minefield and this shipped broken once, with a SyntaxError
             # where the phone's model should have been. What the program needs
             # arrives by environment, never by pipe.
-            # Told which space this is, so it can say whether the phone is
-            # lent to it: it never was, and those lines never printed.
+            # Told which space this is, so it can say who a command asks.
             AERIE_PHONE_PROJECT="$(need_project --soft 2>/dev/null)" \
                 api_py --auth "$auth" phone-verbs.py status
             ;;
@@ -3485,22 +3422,7 @@ cmd_phone() {
             AERIE_PHONE_WHY="$why" AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
                 api_py --auth "$auth" phone-verbs.py run "$@"
             ;;
-        lease|shot|record|install|start|stop|ime|log|ui|touch)
-            # The phone lent to this project. Each command but lease
-            # asks the phone's owner, who allows it in their bell; an
-            # optional --why is the sentence they read.
-            local a=()
-            while [ $# -gt 0 ]; do
-                case "$1" in
-                    --why) [ $# -ge 2 ] || die "--why needs the sentence after it"; why="$2"; shift 2 ;;
-                    *) a+=("$1"); shift ;;
-                esac
-            done
-            set -- "${a[@]}"
-            AERIE_PHONE_WHY="$why" AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
-                api_py --auth "$auth" phone-verbs.py "$sub" "$@"
-            ;;
-        *) die "usage: aerie phone [status | run --why \"...\" -- adb args... | lease | shot | record [S] | install FILE | start|stop|ime|log PKG | ui | touch ...]" ;;
+        *) die "usage: aerie phone [status | run --why \"...\" -- adb args...]" ;;
     esac
 }
 
@@ -3553,15 +3475,6 @@ cmd_k8s() {
     auth="$(bb_auth_or_die)"
     AERIE_AUTH_HEADER="$auth" AERIE_PROJECT="$(need_project --or-dir)" \
         exec python3 "$AERIE_LIB/k8s-verbs.py" "$@"
-}
-
-# aerie discord: the space's Discord server from its layout file,
-# through the controller, which holds the bot's token.
-cmd_discord() {
-    local auth
-    auth="$(bb_auth_or_die)"
-    AERIE_AUTH_HEADER="$auth" AERIE_PROJECT="$(need_project --or-dir)" \
-        exec python3 "$AERIE_LIB/discord-verbs.py" "$@"
 }
 
 # aerie schedule: the space's own schedules of its named actions, kept and
@@ -4672,7 +4585,31 @@ cmd_build_or_test() {
     # session narrows a run to what it just changed. A whole suite is minutes;
     # the two files a change touches are seconds, and a verb that could not
     # say which meant every check cost the whole thing.
-    cmd_run "${args[@]}" -- sh -c "$cmd \"\$@\"" "$role" "$@"
+    local -a ROLE_ARGV
+    role_argv "$role" "$proj" "$cmd" "$@"
+    cmd_run "${args[@]}" -- "${ROLE_ARGV[@]}"
+}
+
+# ROLE_ARGV: what runs a space's build or test command, with the words typed
+# after the verb put after it. With none, the command runs as it is written:
+# it was always given a place for them ("$@"), and a setting that ends in a
+# subshell or a compound command ((cd DIR && ...), a loop) was then a line
+# sh cannot read, so the build ended in the shell's own "Syntax error: word
+# unexpected" with no word of the setting. A command that cannot be read at
+# all, and one no word can follow when words were typed, are each said
+# before anything runs, by the space and the setting they are.
+role_argv() {
+    local role="$1" proj="$2" cmd="$3" why
+    shift 3
+    why="$(sh -n -c "$cmd" 2>&1)" \
+        || die "$proj's $role command is not one sh can read (${why##*: }): it is the space's own setting, changed with aerie settings set $role '...' or in its settings dialog"
+    if [ $# -eq 0 ]; then
+        ROLE_ARGV=(sh -c "$cmd" "$role")
+        return 0
+    fi
+    sh -n -c "$cmd \"\$@\"" 2>/dev/null \
+        || die "$proj's $role command cannot take the words after it ($*): aerie $role puts them after the command, and this one ends in something no word can follow (a subshell, a compound command). Give the setting a command or a script that takes them: aerie settings set $role '...'"
+    ROLE_ARGV=(sh -c "$cmd \"\$@\"" "$role" "$@")
 }
 
 # aerie ci-labels: the runner labels the registry knows (phase 7), for a
@@ -5434,6 +5371,10 @@ cmd_dashboard() {
             exec bash "$here" "$@"
             ;;
         dev)
+            # The swap is done where the dashboard runs. On a node the old
+            # answer was "the dashboard is not running", which it is.
+            ! on_node || die "this is a node, and the dashboard is the controller's: aerie dashboard dev is" \
+                "run in the controller's own shell, by a person working on AerieOS there"
             local dir="${1:-$PWD/scripts/dashboard}" pid env_pid
             if [ "$dir" = "--off" ]; then dir=/opt/aerieos/scripts/dashboard; fi
             dir="$(cd "$dir" 2>/dev/null && pwd)" || die "no such directory: ${1:-$PWD/scripts/dashboard}"
@@ -5478,6 +5419,7 @@ is not running; see aerie logs."
             log "this lasts until the container restarts; 'aerie dashboard dev --off' puts the image's copy back"
             ;;
         status)
+            ! on_node || { echo "dashboard: the controller's, not this node's; aerie status says which build it runs"; return 0; }
             local d; d="$(dashboard_dir)" || { echo "dashboard: not running"; return 0; }
             if [ "$d" = /opt/aerieos/scripts/dashboard ]; then
                 echo "dashboard: serving the image's copy ($d)"
@@ -5588,7 +5530,7 @@ find_chromium() {
         # machine's: the image installs them (playwright install-deps), a
         # node gets them from the provisioner. Without them Chromium dies
         # at launch behind a Playwright stack that says "browser has been
-        # closed" (measured on bb-sandbox, libatk-1.0.so.0) so the missing
+        # closed" (measured on a node, libatk-1.0.so.0) so the missing
         # ones are named here, before the launch.
         local missing
         missing="$(ldd "$exe" 2>/dev/null | awk '/not found/{print $1}' | head -5 | tr '\n' ' ')"
@@ -6006,7 +5948,7 @@ img_file() { [ -f "$1" ] || die "no such file: $1"; }
 
 # A font file for magick to draw text with. The unpacked ImageMagick carries
 # no fonts and, given none, draws NOTHING and says nothing: an annotate that
-# succeeded with an image identical to its input, measured on bb-sandbox. So
+# succeeded with an image identical to its input, measured on a node. So
 # the file is named on every call: fontconfig's sans, then the usual files
 # under the system fonts, then the one the caller passed.
 img_font() {
@@ -6407,13 +6349,18 @@ PY
     # failed check nobody can fix is worse than no check.
     # The other agents are each a person's choice: one missing is said as
     # skipped, with where it is installed, never as a failure.
+    # Which agents there are is this install's Library's to say, never a
+    # list here: none ships with AerieOS, so a node with none of them, or
+    # without any one of them, has nothing wrong with it.
     if on_node; then
-        check "claude on PATH" command -v claude
-        local ag
-        for ag in codex copilot grok; do
-            if command -v "$ag" >/dev/null 2>&1; then printf '  [ok]   %s on PATH\n' "$ag"
-            else printf '  [skip] %s is not installed here: the Library installs it\n' "$ag"; fi
-        done
+        local ag agcmd agname agany=0
+        while IFS=$'\t' read -r ag agcmd agname; do
+            [ -n "$ag" ] || continue
+            agany=1
+            if command -v "$agcmd" >/dev/null 2>&1; then printf '  [ok]   %s on PATH\n' "$agcmd"
+            else printf '  [skip] %s is not installed here: the Library installs it\n' "$agname"; fi
+        done < <(python3 -I "$AERIE_LIB/agentids.py" --programs 2>/dev/null)
+        [ "$agany" = 1 ] || printf '  [skip] no coding agent is in the Library yet: one added there installs on a node\n'
     fi
     # A session on a node asks about its own project's tree: inside
     # its view /workspace is the view's read-only root by design, and the
@@ -6667,6 +6614,8 @@ PY
     # row on the Nodes tab says who is signed in there.
     if ! on_node; then
         :
+    elif ! command -v claude >/dev/null 2>&1; then
+        :       # not installed here: there is no sign-in of it to speak of
     elif [ -n "${ANTHROPIC_API_KEY:-}" ]; then
         printf '  [ok]   ANTHROPIC_API_KEY set\n'
     elif [ -f "$HOME/.claude/.credentials.json" ]; then
@@ -6678,16 +6627,17 @@ PY
     # ...and each other agent installed here, said as Claude's is but never a
     # warning: which agents a person signs in to is theirs.
     if on_node; then
-        local ag nm who
-        for ag in codex copilot grok; do
-            command -v "$ag" >/dev/null 2>&1 || continue
-            case "$ag" in codex) nm=ChatGPT ;; grok) nm=Grok ;; *) nm=Copilot ;; esac
+        local ag agcmd nm who
+        while IFS=$'\t' read -r ag agcmd nm; do
+            # (the unnamed agent's is said above, by its own file)
+            [ -n "$ag" ] && [ "$ag" != "$(first_agent)" ] || continue
+            command -v "$agcmd" >/dev/null 2>&1 || continue
             if who="$(python3 "$AERIE_LIB/doctor-probes.py" signed "$ag" 2>/dev/null)"; then
                 printf '  [ok]   signed in to %s on this machine%s\n' "$nm" "$who"
             else
                 printf '  [skip] not signed in to %s on this machine: Sign in on the Installed page\n' "$nm"
             fi
-        done
+        done < <(python3 -I "$AERIE_LIB/agentids.py" --programs 2>/dev/null)
     fi
     return $ok
 }
@@ -6980,7 +6930,7 @@ esac
 # the record it takes, and capture and sign their own usage.
 case "${1:-}:${2:-}" in
     design:save) ;;
-    forge:*|design:*|tests:*|k8s:*|discord:*|schedule:*|devapp:*|jobs:*|map:*|vm:*|container:*|node:*|ci-log:*|dashboard:*)
+    forge:*|design:*|tests:*|k8s:*|schedule:*|devapp:*|jobs:*|map:*|vm:*|container:*|node:*|ci-log:*|dashboard:*)
         for _a in "${@:2}"; do
             case "$_a" in -h|--help) verb_help "$1" && exit 0 ;; esac
         done ;;
@@ -7122,7 +7072,6 @@ case "${1:-help}" in
     logs)     shift; cmd_logs "$@" ;;
     diag)     shift; cmd_diag "$@" ;;
     report)   shift; cmd_report "$@" ;;
-    pc)       shift; cmd_pc "$@" ;;
     catchup)  shift; cmd_catchup "$@" ;;
     ci-log)   shift; cmd_ci_log "$@" ;;
     phone)    shift; dist_ignored; cmd_phone "$@" ;;
@@ -7130,7 +7079,6 @@ case "${1:-help}" in
     container) shift; cmd_container "$@" ;;
     vm)       shift; cmd_vm "$@" ;;
     k8s)      shift; cmd_k8s "$@" ;;
-    discord)  shift; cmd_discord "$@" ;;
     schedule) shift; cmd_schedule "$@" ;;
     doctor)   cmd_doctor ;;
     dashboard) shift; cmd_dashboard "$@" ;;

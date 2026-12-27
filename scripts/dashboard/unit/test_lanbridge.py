@@ -55,18 +55,18 @@ class Bridge(unittest.TestCase):
         self.assertEqual(self.lb.mac_of("eno9", self.net), "")
 
     def test_a_static_address_moves_to_the_bridge(self):
-        page = "[Match]\nName=enp3s0\n\n[Network]\nAddress=192.168.1.15/24\nGateway=192.168.1.1\n"
+        page = "[Match]\nName=enp3s0\n\n[Network]\nAddress=192.168.1.10/24\nGateway=192.168.1.1\n"
         files = self.lb.plan("enp3s0", page)
         self.assertIn("Name=br0\n", files[self.lb.page_path("br0")])
-        self.assertIn("Address=192.168.1.15/24", files[self.lb.page_path("br0")])
+        self.assertIn("Address=192.168.1.10/24", files[self.lb.page_path("br0")])
         self.assertIsNone(files[self.lb.page_path("enp3s0")])
 
     def test_the_sticks_static_address_is_the_bridges(self):
         # The stick's static address was for the wired cards, and the
         # card, a port of br0, answers on none: the server took a DHCP lease.
-        stick = "[Match]\nName=en* eth*\n\n[Network]\nAddress=192.168.1.15/24\nGateway=192.168.1.1\nDNS=192.168.1.1\nDNS=1.1.1.1\n"
+        stick = "[Match]\nName=en* eth*\n\n[Network]\nAddress=192.168.1.10/24\nGateway=192.168.1.1\nDNS=192.168.1.1\nDNS=1.1.1.1\n"
         br = self.lb.plan("enp3s0", stick_text=stick)[self.lb.bridge_path()]
-        self.assertIn("Address=192.168.1.15/24\nGateway=192.168.1.1\nDNS=192.168.1.1\nDNS=1.1.1.1\n", br)
+        self.assertIn("Address=192.168.1.10/24\nGateway=192.168.1.1\nDNS=192.168.1.1\nDNS=1.1.1.1\n", br)
         self.assertNotIn("DHCP=yes", br)
         self.assertIn("DHCP=yes", self.lb.plan("enp3s0", stick_text="[Match]\nName=en*\n")[self.lb.bridge_path()], "no address set: DHCP")
 

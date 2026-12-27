@@ -120,10 +120,9 @@ class Asking(unittest.TestCase):
         with self.assertRaises(ValueError):
             addresses.first((), get)
 
-    def test_the_releases_are_asked_at_both_and_with_a_token_at_the_far_end_alone(self):
+    def test_the_releases_are_asked_at_both(self):
         with mock.patch.object(releasecheck, "RELEASES_URL", releasecheck.RELEASES_FAR):
             self.assertEqual(releasecheck.asked(), addresses.RELEASES)
-            self.assertEqual(releasecheck.asked(direct=True), (addresses.RELEASES[1],), "a token is GitHub's and goes nowhere else")
         self.assertEqual(releasecheck.asked("file:///tmp/releases.json"), ("file:///tmp/releases.json",), "a stand-in is asked alone, as it is")
         self.assertEqual(releasecheck.asked("https://api.github.com/repos/o/r/releases"), ("https://api.github.com/repos/o/r/releases?per_page=100",))
 

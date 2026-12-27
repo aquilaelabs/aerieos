@@ -292,25 +292,13 @@ case "$1" in
   daemon) sleep 300 ;;
 esac
 `, { mode: 0o755 });
-// Tailscale, stood in for: `funnel` calls are recorded and reflected in the
-// serve status the census reads, so the funnel that is reported is the one
-// that was asked for.
+// Tailscale, stood in for: installed on the node and logged in, which the
+// census no longer reports, every call it is asked recorded.
 writeFileSync(`${DIR}/bin/tailscale`, `#!/usr/bin/env python3
-import json, os, sys
-st = os.environ.get("AERIE_TS_STATE", "") or "${DIR}/ts.json"
-try: d = json.load(open(st))
-except Exception: d = {"funnel": {}}
-a = sys.argv[1:]
-if a[:2] == ["status", "--json"]:
+import json, sys
+open("${DIR}/ts-calls.log", "a").write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1:3] == ["status", "--json"]:
     print(json.dumps({"Self": {"DNSName": "agentbox.tail1234.ts.net."}})); sys.exit(0)
-if a[:3] == ["serve", "status", "--json"]:
-    web = {f"agentbox.tail1234.ts.net:{k}": {"Handlers": {"/": {"Proxy": v}}} for k, v in d["funnel"].items()}
-    print(json.dumps({"AllowFunnel": {k: True for k in web}, "Web": web})); sys.exit(0)
-if a[0] == "funnel":
-    open("${DIR}/ts-calls.log", "a").write(" ".join(a) + "\\n")
-    if a[-1] == "off": d["funnel"].pop("443", None)
-    else: d["funnel"]["443"] = a[-1]
-    json.dump(d, open(st, "w")); sys.exit(0)
 sys.exit(2)
 `, { mode: 0o755 });
 // The node's screen relay: its terminals' one port, a free one of
@@ -318,7 +306,7 @@ sys.exit(2)
 const SCREEN_PORT = 17684 + Math.floor(Math.random() * 1000);
 // A terminal through the controller, as the page opens one: its
 // screen, what is typed into it, and the reason it closes with.
-const { connect: wsConnect } = createRequire(import.meta.url)(`${REPO}/apps/vscode/lib/ws.js`);
+const { connect: wsConnect } = createRequire(import.meta.url)('./wsclient.cjs');
 const termRun = async (arg, type, hdr, answer) => {
   const sock = await wsConnect(URL.replace(/\/$/, '').replace(/^http/, 'ws') + '/termws?arg='
     + encodeURIComponent(arg) + '&cols=120&rows=30', { headers: hdr });
@@ -867,7 +855,7 @@ print(json.dumps({
   'resolv': m.sessnet_resolv_text(*m.sessnet_resolvers((stub, up))),
   'on': m.session_conf({'stores': {}}, 'builder', True), 'off': m.session_conf({'stores': {}}, 'builder'),
   'pairs': pairs,
-  'fill': m.sessnet_fill([('192.168.1.15', 7680)], ['192.168.1.1'], pairs, peers, hosts),
+  'fill': m.sessnet_fill([('192.168.1.10', 7680)], ['192.168.1.1'], pairs, peers, hosts),
   'peers': peers, 'hosts': hosts,
   'table': m.sessnet_table(), 'live': live,
   # Each project's containers kept to their own network (R178): the bridge
@@ -890,7 +878,7 @@ print(json.dumps({
   'ctrlan': m.ctrnet_reach([{'name': 'alpha-app-1', 'compose': 'alpha', 'ips': ['172.18.0.2'], 'bridges': ['br-aaaaaaaaaaaa'], 'ports': [8080]},
                             {'name': 'beta-db-1', 'compose': 'beta', 'ips': ['172.20.0.3'], 'bridges': ['br-bbbbbbbbbbbb'], 'ports': [5432]}],
                            {'alpha': {'owner': 'alpha', 'to': ['alpha'], 'lan': True}, 'beta': {'owner': 'beta', 'to': ['beta']}}),
-  'ctrfill': m.ctrnet_fill(['br-aaaaaaaaaaaa'], [('br-aaaaaaaaaaaa', 'br-aaaaaaaaaaaa')], [('br-aaaaaaaaaaaa', 8080)], [('192.168.1.15', 7680)], ['192.168.1.1'], ['br-aaaaaaaaaaaa']),
+  'ctrfill': m.ctrnet_fill(['br-aaaaaaaaaaaa'], [('br-aaaaaaaaaaaa', 'br-aaaaaaaaaaaa')], [('br-aaaaaaaaaaaa', 8080)], [('192.168.1.10', 7680)], ['192.168.1.1'], ['br-aaaaaaaaaaaa']),
   'ctrtable': m.ctrnet_table(),
   'rules': rules, 'fresh': fresh, 'kept': kept, 'fixed': fixed, 'off': off.held,
   # What the node's own network already has in the range: a LAN, a VPN or a
@@ -924,7 +912,7 @@ print(json.dumps({
          `each session may reach its own space's containers, by compose space and by the name the operator gave, and no other (${JSON.stringify(sn.pairs)})`);
       ok(sn.fill.startsWith(`flush set inet ${SLUG}_sessnet ctl\nflush set inet ${SLUG}_sessnet dns\nflush set inet ${SLUG}_sessnet own\n`)
          && sn.fill.includes(`add element inet ${SLUG}_sessnet own { 10.231.0.2 . 172.18.0.2, 10.231.0.2 . 172.19.0.5, 10.231.0.6 . 172.20.0.3 }`)
-         && sn.fill.includes('ctl { 192.168.1.15 . 7680 }'),
+         && sn.fill.includes('ctl { 192.168.1.10 . 7680 }'),
          '...written as one transaction that replaces the sets whole, the controller and the resolvers with them');
       ok(JSON.stringify(sn.peers) === JSON.stringify([['10.231.0.2', '192.168.1.17', 8088], ['10.231.0.2', '192.168.1.17', 32400]])
          && JSON.stringify(sn.hosts) === JSON.stringify([['10.231.0.2', '192.168.1.40']]),
@@ -965,9 +953,9 @@ m.subprocess.run = lambda argv, **k: ran.append(argv[:3]) or R()
 m.docker_user = lambda on: ''
 m.sessnet_resolvers = lambda paths=None: (['192.168.1.1'], '')
 m.sessnet_containers = lambda: []
-m.sessnet_ctl = lambda url: [('192.168.1.15', 7680)]
+m.sessnet_ctl = lambda url: [('192.168.1.10', 7680)]
 class A:
-    state = {'controller': 'http://192.168.1.15:7680', 'session_net': {'on': True, 'own': {}}}
+    state = {'controller': 'http://192.168.1.10:7680', 'session_net': {'on': True, 'own': {}}}
     hello_at = 1
     refreshed = 0
     def refresh_session_tool(self): self.refreshed += 1
@@ -1373,7 +1361,7 @@ print(json.dumps(sorted(os.listdir(d))))
       }
       // bb itself in the node role: a relayed verb is the controller's
       // answer and nothing else; the dispatch used to fall through and run
-      // the verb a second time locally, so `aerie bug` on bb-sandbox printed
+      // the verb a second time locally, so `aerie bug` on a node printed
       // the tracker and then died with "bugs.py is missing from this image".
       const bbOnNode = args => { try {
         return execFileSync('bash', [`${REPO}/scripts/aerie`, ...args],
@@ -2109,12 +2097,10 @@ print(json.dumps(sorted(os.listdir(d))))
          '...and this container\'s into everybody else\'s');
       // A session is of a coding agent the node's store holds: the one this
       // release carries that the harness stands in for is installed for
-      // this check by the job every pack is, and taken away after it. It is
-      // one no walk has proven, so the install offers it with dev features on.
+      // this check by the job every pack is, and taken away after it.
       const none = await term('claude:alpha');
       ok(none.status === 409 && /is not installed on agentbox: the Library installs it/.test(none.body),
          `a session of an agent the node does not hold is refused, saying where it is installed (${none.status}: ${none.body.slice(0, 120)})`);
-      await api('/api/settings', { set: { offer_unvetted: true } });
       const put = await api('/api/agents', { action: 'install', node: minted.id, agent: 'grok' });
       const putEnd = put.job ? await jobEnd(put.job, { ms: 180000, step: 300 }) : null;
       await until(async () => (await nodeById(minted.id))?.reported?.toolchain_versions?.grok || null, 60000, 500);
@@ -2124,7 +2110,6 @@ print(json.dumps(sorted(os.listdir(d))))
       const took = await api('/api/agents', { action: 'remove', node: minted.id, agent: 'grok' });
       if (took.job) await jobEnd(took.job, { ms: 120000, step: 300 });
       await until(async () => !(await nodeById(minted.id))?.reported?.toolchain_versions?.grok, 60000, 500);
-      await api('/api/settings', { set: { offer_unvetted: false } });
       // A project shell, opened on agentbox and typed into: bb-tty there has
       // the account, its name, that it is the owner and a session token, so
       // bb in that shell reaches the notebook with it, and the node's role
@@ -2286,7 +2271,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // version probe read stdout-or-stderr and dropped the status, so a
       // toolchain that aborted on launch was read as one that printed
       // something odd and went on the row as "present", which is how
-      // bb-sandbox-redhat advertised .NET while dumping core every ten
+      // a Rocky node advertised .NET while dumping core every ten
       // minutes. A tool that dies is not a tool this node has.
       {
         mkdirSync(`${PK}/swift/usr/bin`, { recursive: true });
@@ -2936,25 +2921,15 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `aerie emu from a shell goes to the space's node and streams the answer back (${cli.replace(/\s+/g, ' ').slice(0, 120)})`);
   }
 
-  // ---- Tailscale Funnel, the route's second mode (phase 8) ---------------------
+  // ---- no Tailscale Funnel ------------------------------------------------
+  // A node with tailscale installed reports nothing of it, and the funnel
+  // verb is gone: a container is published on its node's address.
   {
     const n0 = await nodeById(minted.id);
-    ok(n0.reported.services.tailscale.installed && n0.reported.services.tailscale.dns === 'agentbox.tail1234.ts.net',
-       'the census reports tailscale and the node\'s MagicDNS name');
-    const bad = await api('/api/v1/nodes', { action: 'funnel', id: minted.id, port: 'x' });
-    ok(/port number/.test(bad.error || ''), 'a funnel wants a port');
     const fj = await api('/api/v1/nodes', { action: 'funnel', id: minted.id, port: 8080 });
-    const ffin = await jobEnd(fj.job, { ms: 30000, step: 200 });
-    ok(ffin && ffin.state === 'succeeded' && /funnel on: https:\/\/agentbox\.tail1234\.ts\.net -> 127\.0\.0\.1:8080/.test(ffin.log)
-       && /funnel --bg --https=443 http:\/\/127\.0\.0\.1:8080/.test(readFileSync(`${DIR}/ts-calls.log`, 'utf8')),
-       `funnel on is tailscale's own CLI, and the job names the URL (${ffin?.state})`);
-    const n1 = await until(async () => { const n = await nodeById(minted.id);
-      return n.reported.services.tailscale.funnel?.['443'] === 8080 ? n : null; });
-    ok(n1 !== null, '...and the census reports 443 forwarding to it');
-    const off = await api('/api/v1/nodes', { action: 'funnel', id: minted.id, port: 8080, on: false });
-    const ofin = await jobEnd(off.job, { ms: 30000, step: 200 });
-    ok(ofin && ofin.state === 'succeeded' && /funnel --https=443 off/.test(readFileSync(`${DIR}/ts-calls.log`, 'utf8')),
-       'off is off, through the same CLI');
+    const asked = existsSync(`${DIR}/ts-calls.log`) ? readFileSync(`${DIR}/ts-calls.log`, 'utf8') : '';
+    ok(!('tailscale' in (n0.reported.services || {})) && !!fj.error && !fj.job && !/funnel/.test(asked),
+       `the census carries no tailscale part, and a funnel is refused with no job and nothing asked of tailscale (${fj.error})`);
   }
 
   // ---- the console half does not drift from the agent's -------------------
@@ -3197,7 +3172,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
   {
     const nid = minted.id;
     const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
-    // The developer's own: a folder of files, as somebody would upload it.
+    // The developer's own: a folder of files in a repository of its own.
     const HERON = { name: 'heron', label: 'Heron', about: 'A coding agent somebody packed.', format: 5, framework: '5.5',
       platforms: ['linux/amd64', 'linux/arm64'], terms: [],
       install: { fetch: [], steps: [['sh', '{dir}/install.sh']] }, layout: { bin: ['bin'], tool: 'bin/heron' },
@@ -3224,15 +3199,17 @@ cp "$dir/heron.sh" "$dir/bin/heron"
 chmod 0755 "$dir/bin/heron"
 echo "Heron CLI is at $dir/bin/heron"
 `, { mode: 0o755 });
-    execFileSync('tar', ['-czf', `${DIR}/heronpack.tgz`, '-C', `${DIR}/heronpack`, 'heron']);
-    // An uploaded pack has no repository behind it, which dev features allow.
-    await api('/api/settings', { set: { offer_unvetted: true } });
-    const sent = await (await fetch(URL.replace(/\/$/, '') + '/api/upload-archive?name=heronpack.tgz', { method: 'POST',
-      headers: { ...OWNER, 'Content-Type': 'application/octet-stream' }, body: readFileSync(`${DIR}/heronpack.tgz`) })).json();
-    const seen = sent.id ? await api('/api/toolpacks', { action: 'preview', archive: sent.id }) : sent;
-    const kept = seen.staged ? await api('/api/toolpacks', { action: 'add', staged: seen.staged }) : seen;
+    // A pack comes from a repository: its folder committed, and looked at
+    // and kept at that commit.
+    const hgit = (...a) => execFileSync('git', ['-C', src, '-c', 'user.name=heron', '-c', 'user.email=heron@example.invalid', ...a], { encoding: 'utf8' }).trim();
+    hgit('init', '-q');
+    hgit('add', '-A');
+    hgit('commit', '-q', '-m', 'heron as packed');
+    const heronAt = { url: `file://${src}`, commit: hgit('rev-parse', 'HEAD') };
+    const seen = await api('/api/toolpacks', { action: 'preview', ...heronAt });
+    const kept = seen.error ? seen : await api('/api/toolpacks', { action: 'add', ...heronAt });
     ok(!kept.error && seen.manifest?.kind === 'agent',
-       `a developer's own pack with an agent block, uploaded with its files, is kept as a coding agent (${kept.error || seen.manifest?.kind})`);
+       `a developer's own pack with an agent block, added from its repository with its files, is kept as a coding agent (${kept.error || seen.manifest?.kind})`);
     // A pack added here is offered to sessions once the install says so.
     await api('/api/settings', { set: { sideload_agents: true } });
     await api('/api/prefs', { project: 'beta', node: nid });
@@ -3251,18 +3228,17 @@ echo "Heron CLI is at $dir/bin/heron"
     const IROW = id => `.doc.on .installedtab [data-instnode="${nid}"] .irow[data-irow="agent:${id}"]`;
     const THING = id => `.thingtab [data-instnode="${nid}"][data-thing="agent:${id}"]`;
 
-    // One agent through every step. `carried` is the one thing the two
-    // differ in to a reader (which tier the card wears), and nothing below
-    // branches on it but that word.
+    // One agent through every step. `carried` (the catalog's own, as the
+    // tests' packs are kept) is the one thing the two differ in to a reader
+    // (which tier the card wears), and nothing below branches on it but that word.
     const walk = async (id, { carried, version }) => {
       const a = (await table()).find(x => x.id === id);
       const said = `${a?.product || id}: `;
       ok(!!a && !!a.product && !!a.command, `${said}it is one of the agents a session may start (${JSON.stringify(a && { id: a.id, command: a.command })})`);
       // The Library: a card among the coding agents, offering Install.
       let r = await libRow(id);
-      ok(!!r && !r.installed && !!r.pack && !!r.pack.bundled === carried
-         && r.tier === (carried ? 'official' : 'sideloaded'),
-         `${said}the Library lists it for the node as a coding agent, a pack, not installed (${JSON.stringify(r && { tier: r.tier, installed: r.installed, bundled: !!r.pack?.bundled })})`);
+      ok(!!r && !r.installed && !!r.pack && r.tier === (carried ? 'official' : 'sideloaded'),
+         `${said}the Library lists it for the node as a coding agent, a pack, not installed (${JSON.stringify(r && { tier: r.tier, installed: r.installed })})`);
       await page.evaluate(n => openLibraryOn(n), nid);
       await page.waitForFunction(n => libNode === n && lib && Array.isArray(lib.rows), nid, { timeout: 20000 });
       await libraryShow(page, { kind: 'agent' });
@@ -3357,19 +3333,19 @@ echo "Heron CLI is at $dir/bin/heron"
       ok(!!r && !!gone, `${said}removed, the node no longer says it holds it and the Library offers Install again (${JSON.stringify(r && { installed: r.installed })})`);
       return { sects: shown.join(), acts: acts.join() };
     };
-    const carriedVersion = JSON.parse(readFileSync(`${REPO}/packs/agents/grok/bbtool.json`, 'utf8')).install.fetch.find(f => f.version)?.version || '';
+    const carriedVersion = JSON.parse(readFileSync(`${REPO}/test/agent-packs/grok/bbtool.json`, 'utf8')).install.fetch.find(f => f.version)?.version || '';
     // (a pack that declares no download names no version: its copy is said by the commit it was made from)
     const own = await walk('heron', { carried: false, version: '' });
     const rel = await walk('grok', { carried: true, version: carriedVersion });
     ok(own.sects === rel.sects && own.acts.split(',').filter(x => x !== 'edit').join() === rel.acts,
-       `a developer's agent and one the release carries have the same sections and the same presses, but for Edit on the one made here (${own.sects} | ${rel.sects} | ${own.acts} | ${rel.acts})`);
+       `a developer's agent and the catalog's have the same sections and the same presses, but for Edit on the one made here (${own.sects} | ${rel.sects} | ${own.acts} | ${rel.acts})`);
     // Nothing a pack does reaches the store's rows as a toolchain of the machine's.
     const tc = await api(`/api/toolchains?node=${encodeURIComponent(nid)}`);
     ok(!(tc.machine || []).some(m => ['heron', 'grok', 'claude', 'codex'].includes(m.name)),
        `the node's toolchain read carries no coding agent among the machine's rows (${(tc.machine || []).map(m => m.name).join(', ')})`);
     await api('/api/prefs', { project: 'beta', node: '' });
     const off = await api('/api/toolpacks', { action: 'remove', name: 'heron' });
-    await api('/api/settings', { set: { sideload_agents: false, offer_unvetted: false } });
+    await api('/api/settings', { set: { sideload_agents: false } });
     ok(!off.error && !(await table()).some(x => x.id === 'heron'),
        `the developer's pack taken away, it is no agent a session may start (${off.error || 'removed'})`);
   }
@@ -3560,12 +3536,12 @@ echo "Heron CLI is at $dir/bin/heron"
        `Test on an agent node runs uname there and shows the answer (${t.why})`);
   }
 
-  // drain: queued work waits
+  // paused: no new work is queued
   {
     await api('/api/v1/nodes', { action: 'drain', id: minted.id });
     const q = await api('/api/v1/nodes', { action: 'exec', id: minted.id, argv: ['true'] });
-    ok(q.error && /draining/.test(q.error),
-       'a draining node takes no new job: refused at the queue, not left waiting');
+    ok(q.error && /is paused and takes no new work/.test(q.error),
+       'a paused node takes no new job: refused at the queue, not left waiting');
     await api('/api/v1/nodes', { action: 'online', id: minted.id });
   }
 
@@ -3656,9 +3632,8 @@ echo "Heron CLI is at $dir/bin/heron"
     await page.click('#ndEnTok');
     await page.waitForSelector('#ndmodal .ndtoken', { timeout: 15000 });
     const shown = await page.$eval('#ndmodal .ndtoken', e => e.textContent);
-    // Linux; a Mac's is a dev feature, named only with Offer dev features on.
-    ok(/bbe_/.test(shown) && /provision-linux\.sh/.test(shown) && !/provision-macos\.sh/.test(shown) && /--controller/.test(shown),
-       'Enroll node shows the one-time token inside the provisioner commands, and no Mac while dev features are off');
+    ok(/bbe_/.test(shown) && /provision-linux\.sh/.test(shown) && /--controller/.test(shown),
+       'Enroll node shows the one-time token inside the provisioner commands');
     // The backdrop does not close the one thing here shown once.
     await page.mouse.click(5, 5);
     ok(await page.$('#ndmodal .ndtoken') !== null,
@@ -4110,16 +4085,13 @@ print(json.dumps({'w_backend': w_backend, 'r1': r1, 'w_files': w_files, 'r2': r2
      '...and dhcp takes the block out again, leaving the file as it was');
 });
 
-// ---- the toolchain store, scoped by platform; and a Mac ----------------------------
+// ---- the toolchain store, scoped by node ----------------------------------------
 // The layout's standing rule: a scope's Android system images live once
 // under <store>/shared with the scope's own directory a link to them, and
-// a second run changes nothing. Then the Mac: with platform.system()
-// answering Darwin, the agent's family is macos, its packages Homebrew, its
-// init launchd, its scope darwin-<arch>.
+// a second run changes nothing; a node's toolchains are under its id.
 await section("the toolchain store, scoped by platform", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
-os.environ['AERIE_BREW_BIN'] = '/nonexistent/brew'
 ${LOAD_AGENT}
 m = agentpkg.load()
 store = tempfile.mkdtemp()
@@ -4135,21 +4107,15 @@ r1 = {'link': os.path.islink(img), 'target': os.path.realpath(img),
 said2 = []
 m.share_images(store, said2.append)
 r2 = {'said': said2, 'link': os.path.islink(img)}
-m.platform.system = lambda: 'Darwin'
-m.platform.machine = lambda: 'arm64'
-m._run = lambda argv, timeout=5: '15.1' if argv[:1] == ['sw_vers'] else ''
-mac = m.distro_now()
-print(json.dumps({'r1': r1, 'r2': r2, 'mac': mac, 'scope': m.tc_scope(), 'root': m.tc_root({'stores': {'toolchains': '/Volumes/SDK'}})}))
+print(json.dumps({'r1': r1, 'r2': r2, 'scope': m.tc_scope(), 'root': m.tc_root({'stores': {'toolchains': '/mnt/SDK'}})}))
 `], { encoding: 'utf8' });
   const R = JSON.parse(out.trim().split('\n').pop());
   ok(R.r1.link && R.r1.shared && /shared\/android\/system-images$/.test(R.r1.target),
      'a scope\'s android system images are moved once under shared/, with the scope\'s directory a link to them');
   ok(R.r1.said.some(t => /shared across platforms/.test(t)) && R.r2.said.length === 0 && R.r2.link,
      `...it says so once, and a second run says and moves nothing (${R.r1.said[0] || ''})`);
-  ok(R.mac.family === 'macos' && R.mac.init === 'launchd' && /macOS 15\.1/.test(R.mac.pretty) && R.mac.network === '' && R.mac.pkg === '',
-     `a Mac is its own family: macos, launchd, no network backend, and no package manager until Homebrew is there (${JSON.stringify(R.mac)})`);
-  ok(R.scope === 'n_00aa11bb' && R.root === '/Volumes/SDK/n_00aa11bb',
-     `...with its toolchains under its node id in the store, as every node's are (R196) (${R.root})`);
+  ok(R.scope === 'n_00aa11bb' && R.root === '/mnt/SDK/n_00aa11bb',
+     `...with its toolchains under its node id in the store, as every node's are (${R.root})`);
 });
 
 // ---- addresses that move ---------------------------------------------------

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""The proofs of the packs this tree carries: its coding agents
-(packs/agents) and its services (packs/services).
+"""The proofs of the packs this tree carries: its services
+(packs/services). No coding agent comes with AerieOS: each is the
+catalog's, proven there by a walk per pin (the catalog's tools/prove.py).
 
-    tools/proof/carried.py                      each carried pack: proven, dev-only or unproven, and why;
+    tools/proof/carried.py                      each carried pack: proven, held or unproven, and why;
                                                 exit 1 while any is unproven
     tools/proof/carried.py stamp NAME RESULT.json
                                                 keep a walk's result as config/proofs/NAME.json
 
-RESULT.json is what tools/proof/agent-walk.sh wrote for a coding agent, or
-tools/proof/service-walk.sh for a service. It is kept only when the walk
+RESULT.json is what a service-walk wrote for a service. It is kept only when the walk
 passed and was of this tree's own copy of the pack: the folder's digest as
 the walked install said it. A manifest edited after its walk is unproven
 again, and a release is refused while any carried pack is
 (scripts/dashboard/proofs.py; the release rule `proofs`). One nobody can
 walk yet is named under `unproven` in config/proofs/carried.json with the
-reason, and an install then offers it only with its dev features on.
+reason, and an install then does not offer it.
 """
 import json
 import os
@@ -29,7 +29,7 @@ DIR = os.path.join(ROOT, "config", "proofs")
 
 def folder(name):
     """The carried folder that holds the pack `name`, or None."""
-    for f in proofs.said(DIR).get("folders") or [os.path.join("packs", "agents")]:
+    for f in proofs.said(DIR).get("folders") or []:
         if os.path.isfile(os.path.join(ROOT, f, name, proofs.MANIFEST)):
             return os.path.join(ROOT, f)
     return None

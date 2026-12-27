@@ -147,9 +147,9 @@ you were reading.
 **Edit settings**, behind a row's ⋯, opens the container's settings as one
 grid with one Apply: the space it belongs to, the node it runs on, the
 branch it builds from, a compose file from the tree laid over its own, the
-GPU it is given (none, an NVIDIA card through the container toolkit, or an
-AMD card or APU through its render devices under /dev/dri, for every service
-of it from the next build; offered on a node that reports a card), an nginx
+GPU it is given (none, or an NVIDIA card through the container toolkit, for
+every service of it from the next build; offered on a node that reports a
+card), an nginx
 route, and whether it starts on boot and reaches the LAN. The pills on the
 row say every setting, so the press that changes them can wait in the menu.
 
@@ -309,6 +309,19 @@ question, when its compose file asks for more than its own directory (until
 that list has been said yes to) or would run a service beside the app that
 the last build did not ship; a session's rebuild that meets either is a
 request on the bell naming them, and Allow is the yes.
+A path the compose file binds or reads is judged by where it leads, not by
+its name: a folder of the space's tree that is a link into the node's own
+system or another space's files is listed like the path it leads to. Where
+only the container's node can follow the link (one a session made in its
+tree there is never copied to the controller), the node does, before it
+builds or starts anything: it stops at a link nobody has said yes to, the
+row then lists it, and the yes holds while the link leads where it did. A
+link only root made is the machine's own arrangement and is not asked about.
+A bind of one of AerieOS's own stores on the node (its toolchains, which
+every session there runs, its caches, what its jobs delivered, the agent's
+own files, another container's data) is listed too, wherever the node keeps
+them: under a data share they are no share like any other. A container's own
+data folder (`AERIE_DEV_DATA`) is its own.
 **Build from** picks the branch it is built from. A space's tree is shared, one checkout for every session and person on it, so this does not switch it:
 the build comes from a git worktree of that branch beside the space, marked
 with a `.bbignore` so the spaces list knows what it is, and the space's own
@@ -394,14 +407,9 @@ hand, and still be right about which of them it is driving.
 **How an instance is reached.** Each running instance on the Containers page
 carries its route: the URL, a picker for the mode, and Apply, which is what
 writes the pick: a pick alone changes nothing. **lan** is the
-published port at the node's own address.
-**funnel** is Tailscale Funnel on the node: a public https URL at the node's
-MagicDNS name with no DNS, certificate or firewall change: applied by the
-agent, so it is offered only on an agent node that has tailscale logged in;
-the row says *asked for* until the node reports the funnel is up, and
-switching back to lan closes it. **public**, a reverse proxy with a wildcard
-record, is named in the picker as not built so the third mode is visible for
-what it is (docs/nodes.md §7).
+published port at the node's own address. **public**, a reverse proxy
+with a wildcard record, is named in the picker as not built so the other
+mode is visible for what it is (docs/nodes.md §7).
 
 ## nginx
 
@@ -474,7 +482,7 @@ Oct)** is the same idea for the containers themselves, for a node two
 web-facing spaces share. Docker already keeps compose networks apart,
 but a container reached another space's container by the node's address
 (its published port, after Docker's DNAT) and the node's own ports, measured
-on the dev pair. The agent's keeper runs a second table,
+on a test install. The agent's keeper runs a second table,
 `aerieos_ctrnet`: forward from a compose bridge passes to its own
 bridge, the bridges of the spaces its owner reads, the controller, DNS
 and the internet, and is dropped to any other bridge and rejected to the

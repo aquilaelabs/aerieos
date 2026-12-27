@@ -172,12 +172,11 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    behind. A repo without one is unaffected. Everything a
                    repository carries for AerieOS is under .aerie/ at its
                    top: version-stamp, release-files (the files a release
-                   must carry), after-release, discord.yml, and release.json,
+                   must carry), after-release, and release.json,
                    where it asks to be held to a release rule by naming the
                    path the rule reads (upgrade_snapshots, catalog_floor,
                    rehearsal, accounted, proofs). The places some of these were read from
-                   before (tools/version-stamp, .release-files,
-                   deploy/discord.yml) are still read
+                   before (tools/version-stamp, .release-files) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION
 aerie version set X.Y.Z   straight to a later version in one commit, allowed
                    when the policy allows the largest part it moves; from a
@@ -410,7 +409,7 @@ aerie run [opts] -- CMD   snapshot this tree, run CMD on the space's node and
                    stream the log back; `--out GLOB` brings what matches into
                    dist/ with its provenance; `--node` names another node
 aerie build           the space's build command on its node, with the outputs
-                   it lists: all set in the space's settings dialog
+                   it lists: both set under Build and test, in its notebook's Settings
 aerie test [ARGS]     the same for its test command; ARGS are appended to it, so a
                    suite that takes file names runs only those. Where it runs is
                    "Tests run" in the space's settings: on the node, which is the
@@ -425,7 +424,7 @@ aerie devapp probe [--port N] [--path /x]
                    so no root ask; --container NAME for another of the space's
 aerie devapp rebuild [--ask] [--why "..."]
                    build it and bring it up. Only where the space has handed that
-                   over: Agents may: Run its container, in its settings dialog and
+                   over: Agents may: Run its container, in the space's settings and
                    the new-project dialog, reads deny (the default, refused with the
                    sentence that names it), ask (the reason goes to a person and the
                    command waits for Approve) or auto. --ask waits for Approve
@@ -639,8 +638,9 @@ aerie tests accept KEY "why"   the wait is the work: stop flagging it, saying wh
 aerie rules           the house rules for this space: the operator's and yours
 aerie rules show NAME one of them in full: what a conditional rule says
 aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD]   leave one of your own
+                   [--check "touched: CMD"]: a check the gate runs only when a change touches the rule's files
                    [--refuse "CMD, CMD"]: commands it refuses outright when a session runs one
-                   [--replaces RULE]: the global rule it takes the place of in this space
+                   [--replaces RULE]: the global rule it takes the place of in this space, once a person approves that
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
 aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
@@ -726,28 +726,6 @@ aerie phone run --why "..." -- adb args...
                    ask to reach it: the operator allows it on the dashboard
                    and the dashboard runs it, so a session never touches the
                    handset itself
-aerie phone lease     whether the phone is lent to this space, for how long, and
-                   which of its apps the lease covers. While lent, each of
-                   these asks the phone's owner and runs on their Approve
-                   (--why "..." is the sentence they read), or at once
-                   once they allowed this session's commands:
-aerie phone install dist/APP.apk   install one of this space's builds; its
-                   package joins the lease
-aerie phone start|stop|ime|log PKG   run, stop, pick as keyboard, or read the
-                   logcat of a lease app
-aerie phone shot      the screen, into dist/phone/
-aerie phone record [SECONDS] | record start [SECONDS] | record stop
-                   a video into dist/phone/, with its reel beside it (the
-                   frames that changed, with their times, in one picture);
-                   start leaves it running while touches work the phone,
-                   stop collects it
-aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [--seed N] |
-                   text "..." | key back|enter|del|tab|space|up|down|left|right
-                   only while a lease app is in front or is the keyboard;
-                   --any-app asks the owner for that one touch on whatever is
-                   in front (another space's keyboard), and Approve for this
-                   session does not cover it; aerie phone ui prints the screen's
-                   layout under the same rule
 aerie vm [list]       this space's VMs: state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
 aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
@@ -765,7 +743,7 @@ aerie vm start|stop|restart|remove NAME [--force]
 aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
                    its state saved under a name and gone back to; a running
                    VM's memory is kept too, so a revert lands mid-program
-aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
+aerie vm grow NAME [vda..vdh] GB | disk-add NAME GB | eject NAME
                    a stopped VM's disk made larger or another added, and an
                    installer's ISO taken out of its drive
 aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
@@ -800,20 +778,6 @@ aerie k8s rollback ENV --why "..."
                    the space's *Agents may: Deploy to Kubernetes*: refused at
                    deny, asked at ask, started at auto, and an environment
                    marked production asks a person whatever it says
-aerie discord [status]
-                   this space's Discord server: the server its bot is
-                   in and the last plans, read through the controller, which
-                   holds the bot's token; a person connects it in the space's
-                   settings
-aerie discord pull    the server as it stands, written into .aerie/discord.yml
-                   in this repository, uncommitted, so a server is adopted
-aerie discord plan    what applying that layout would add, change and
-                   remove, each change that asks a person marked
-aerie discord apply --why "..."
-                   the layout made so, under the space's *Agents may: Manage
-                   Discord*: refused at deny, asked at ask, made at auto, and
-                   whatever removes, changes a permission or reaches members
-                   asks a person whatever it says
 aerie schedule [ls]
                    this space's own schedules: each one's timetable in words,
                    what a run does, its next run and its last
@@ -881,49 +845,21 @@ aerie forge pr|issue|run|release ACTION [ARGS]
                    option no verb takes is refused. Each needs what the
                    token allows and the space's Permissions, On the git
                    host, permit (docs/git-hosts.md)
-aerie logs [-f] [N]   this boot's log; on a node the controller's, read
-                   through its diagnostics (aerie diag log), and not followed
+aerie logs [-f] [N]   this boot's log, on the controller
 aerie logs -p [N]     a previous boot's log
 aerie logs --list     the kept boot logs, newest first
-aerie logs --node NAME [--agent|--runner|--nginx|--system|--kernel|--crash] [N]
-                   a machine's own log: the agent's journal (its terminals'
-                   among it), the CI runner's, its nginx's where the nginx
-                   page put one, this boot's system journal, its kernel ring, and the
-                   previous boot's last lines (--crash: what the box said
-                   before it went). Root's on that box: the enrolled
-                   account is in neither `adm` nor `systemd-journal`, so a
-                   session cannot read them at all. Offered only while **debug
-                   mode** is on in Controller settings, the session's space
-                   has been granted that node's logs under **Debug** in its
-                   settings, its own node included, and the session's account
-                   has **Controller** Write on its roles (the owner's and an
-                   administrator's, and a role's that gives it). The space is the session's own, proved by its
-                   token. What can be read is a table of three streams;
-                   anything else is refused, not run
-aerie diag [--json] [SECTION...]
-                   the controller's diagnostics, read-only: its build and the
-                   images it ran, its switches, the home tunnel (running,
-                   registered, whether its name reaches here, its last lines),
-                   the doctor's every check, each
-                   node's agent and session half, the Claude plugins each
-                   account installed on each node, the last day's jobs and the
-                   failures, error lines from its own logs and the audit
-                   trail, with anything shaped like a credential redacted. The
-                   **Controller** Write's: the owner's, an administrator's, or
-                   a role's that gives it.
-                   A session reads it only while **debug mode** is on, its
-                   space is granted **the controller's diagnostics** on
-                   the Debug page, and its account has Controller Write.
-                   Its `reports` section is what sessions on any space
-                   reported about AerieOS, kept until a person clears them
-aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
-                   the controller's own log whole, redacted as the rest: the
-                   last N lines (300, at most 5000), or the last of those
-                   holding WORDS in any case; the dashboard's own output
-                   (the default), the boot log with every warning after it,
-                   or the Docker manager's compose calls; this start's, or
-                   the one STARTS back. Asked for by name, never in the
-                   whole report, under the diagnostics' own grants
+aerie diag read FILE [--json] [SECTION...]
+aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker|node-NAME]
+                   the controller's diagnostics out of a file: what a person
+                   downloaded from a controller (Controller settings,
+                   **Download diagnostics**) and put where a session can
+                   read it: its build and the images it ran, its switches,
+                   the doctor's every check, each node's agent and session
+                   half, the last day's jobs and the failures, error lines
+                   from its logs and the audit trail, and the logs it
+                   carries: its own and each node's agent log. Nothing is asked of any controller: a session
+                   reads no controller's diagnostics and no machine's log
+                   live, and what the file holds was redacted when it was made
 aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|untried]
                    a problem with AerieOS itself, from a session on any
                    space: it goes into the controller's diagnostics rather
@@ -937,15 +873,6 @@ aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|
                    space, whose tracker those bugs belong in, has it off
 aerie report conversation N   the conversation a person sent with a report (the
                    end of it, redacted), behind the same gate
-aerie pc [VERB] [--why "..."]
-                   a person's Windows PC lent to this space by the Windows
-                   companion: bare, which PCs lend which verbs; a verb
-                   (editor-start, editor-stop, game-start, game-stop, build,
-                   shot, log, editor-call METHOD PATH) runs on the PC as its
-                   person set it up there and waits for what it did, a
-                   picture landing in dist/pc/. Under *Agents may: Use a lent
-                   PC* (Deny by default; Ask puts each use in front of the
-                   person at the PC); never a command string
 aerie doctor          check everything that usually goes wrong
 
 # developing AerieOS itself, from inside it
@@ -960,7 +887,6 @@ aerie dashboard test [SUITE...] [--at REF] [--loaded] [--engine NAME]  browser-t
                    gate fails on demand; aerie tests probe FILE takes --engine the same way
 aerie dashboard dev   serve the live dashboard from ./scripts/dashboard (--off reverts)
 aerie dashboard status  which copy of the dashboard is serving
-aerie dashboard trace [SECONDS]  what the dashboard was asked over the last SECONDS, by endpoint and who asked, with how long each took
 aerie drift           what this checkout changed that the container is not serving
 aerie map VERB ...    the code map, which a session asks before grepping: find NAME,
                    show NAME|FILE:LINE (the definition whole), who-calls NAME,
@@ -1074,9 +1000,9 @@ How a verb ends, by its exit code, so a script tells them apart unread:
   public     status, version, changelog, projects, work, catchup, history, roadmap, bug,
              rules, design, wiki, memory, undo, brief, transcripts, settings, build, test,
              run, tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge,
-             devapp, vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains,
-             sign, gpu, proc, tidy, map, users, findings
-  session    container, phone, tool install, report, root, pc, preamble
+             devapp, vm, k8s, schedule, emu, browser, capture, tool, toolchains, sign, gpu,
+             proc, tidy, map, users, findings
+  session    container, phone, tool install, report, root, preamble
   internal   tests unit, tests root, tests lab, tests keep, tests probe, tests coverage,
              tests preflight, tests bisect, login, token, router-key, shell, ci-labels,
              dashboard, drift
@@ -1098,13 +1024,12 @@ once.
 | You, Profile | the browsers signed in as you, each with **Sign out**, and the devices, each with **Disconnect** |
 | `GET /apps/NAME/FILE` | one file the controller holds (`android`), for anybody signed in |
 | `GET /api/apps` | what is offered and held: each app's files, their sha256 and size, the release, when it last looked |
-| `POST /api/v1/device/apps` | the same for a device's app (its own token), to update itself from; `GET /api/v1/device/app-file?app=NAME&file=FILE` fetches one |
 
 A device's app sends the door it speaks as `X-BB-Door` (none means 1) and
 which app and release it is as `X-BB-App`; one from
 before the controller's window is answered 426 with the way to update, by
-name. The device door's `projects` and `apps` answers say the controller's
-`door` and `door_min`, so an app newer than its controller says so plainly.
+name. The device door's `whoami` answer says the controller's `door` and
+`door_min`, so an app newer than its controller says so plainly.
 What each released app reads is pinned with its types (the Android app's
 in `apps/android/api-surface.json`): a field may be added at any time, and removed
 only in the release after the apps that read it stopped, with the pin moved
@@ -1116,7 +1041,7 @@ A compose generator (the website's) writes `/config/seed.json` beside the
 compose file to choose what a new controller offers before anybody signs in:
 
 ```json
-{"version": 1, "apps": ["android", "companion"]}
+{"version": 1, "apps": ["android"]}
 ```
 
 Read once, on the first start that finds it: each app named is offered and

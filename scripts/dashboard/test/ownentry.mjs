@@ -1,12 +1,13 @@
-// A developer's own entries, added by sideload, each doing what a shipped one
-// does and by the same presses and calls: a toolchain (a pasted bbtool.json
-// that says kind toolchain), a coding agent (one with an agent block) and a
+// A developer's own entries, added by sideload from a repository, each doing
+// what a shipped one does and by the same presses and calls: a toolchain (a
+// bbtool.json that says kind toolchain), a coding agent (one with an agent block) and a
 // Docker app. Each is filed by what it is (its shelf in the Library and on
 // Installed), installed, updated through what the Update dialog reads, and
 // removed. The installs are real ones on the controller's own store, by the
 // calls the page's presses send; the cards are read on the page.
-import { launch, newPage, ok, done, ready, URL, REPO, section, call, until, libraryShow } from './lib.mjs';
-import { readFileSync } from 'node:fs';
+import { launch, newPage, ok, done, ready, URL, DIR, REPO, section, call, until, libraryShow } from './lib.mjs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -19,10 +20,23 @@ const item = (t, n) => (t.items || []).find(i => i.name === n);
 const idle = () => until(async () => { const t = await local(); return t.job && t.job.running ? null : t; }, 120000, 500);
 const rows = async () => (await api('/api/library')).rows || [];
 const row = async key => (await rows()).find(r => `${r.kind}:${r.name}` === key);
-const paste = async manifest => {
-  const seen = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify(manifest, null, 1) });
+// A pack comes from a repository: each manifest is committed to one of its
+// own under the scratch world, and looked at and kept at that commit.
+const git = (d, ...a) => execFileSync('git', ['-C', d, '-c', 'user.name=own', '-c', 'user.email=own@example.invalid', ...a], { encoding: 'utf8' }).trim();
+const commit = (manifest, as = manifest.name) => {
+  const d = `${DIR}/ownpacks/${as}`;
+  if (!existsSync(`${d}/.git`)){ mkdirSync(d, { recursive: true }); git(d, 'init', '-q'); }
+  writeFileSync(`${d}/bbtool.json`, JSON.stringify(manifest, null, 1));
+  git(d, 'add', '-A');
+  git(d, 'commit', '-q', '--allow-empty', '-m', `${as} as it stands`);
+  return { url: `file://${d}`, commit: git(d, 'rev-parse', 'HEAD') };
+};
+const look = (manifest, as) => api('/api/toolpacks', { action: 'preview', ...commit(manifest, as) });
+const keep = async manifest => {
+  const at = commit(manifest);
+  const seen = await api('/api/toolpacks', { action: 'preview', ...at });
   if (seen.error) return seen;
-  return { seen, kept: await api('/api/toolpacks', { action: 'add', staged: seen.staged }) };
+  return { seen, kept: await api('/api/toolpacks', { action: 'add', ...at }) };
 };
 // A program an install step writes: the tool itself, saying its version.
 const tool = (name, version) => ['sh', '-c', `mkdir -p "$1/bin" && printf '#!/bin/sh\\necho ${name} ${version}\\n' > "$1/bin/${name}" && chmod 755 "$1/bin/${name}"`, 'x', '{dir}'];
@@ -44,26 +58,24 @@ const ZAG = { name: 'zagc', label: 'Zag', about: 'A compiler of somebody\'s own.
   verbs: { version: { about: 'The compiler\'s version.', usage: '', run: ['{dir}/bin/zagc'] } },
   notes: { url: 'https://zag.example.org/notes/{version}' } };
 
-// A pasted manifest has no repository behind it: an install keeps one only
-// with dev features on, and says so in a sentence without them.
+// A pasted manifest has no repository behind it, and is not kept.
 const shut = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify(ZAG) });
-ok(/a pack is added from a repository here/.test(shut.error || ''), `a pasted manifest is refused where dev features are off, naming the repository it wants (${(shut.error || 'taken').slice(0, 90)})`);
-await api('/api/settings', { set: { offer_unvetted: true } });
+ok(/a pack is added from a repository here/.test(shut.error || ''), `a pasted manifest is refused, naming the repository it wants (${(shut.error || 'taken').slice(0, 90)})`);
 
 await section('a toolchain of your own is a toolchain', async () => {
-  const bad = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify({ ...ZAG, kind: 'agent' }) });
+  const bad = await look({ ...ZAG, kind: 'agent' }, 'looked');
   ok(/kind agent is said by what a manifest carries/.test(bad.error || ''), `a kind that is not what the manifest carries is refused in a sentence (${(bad.error || '').slice(0, 110)})`);
   // A compiler need add no command under aerie tool: one that says kind
   // toolchain may name no verb, from the pack format that brought that.
   const { verbs: _none, ...bare } = ZAG;
-  const six = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify({ ...bare, format: 6, framework: '6.5' }) });
-  const five = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify(bare) });
+  const six = await look({ ...bare, format: 6, framework: '6.5' }, 'looked');
+  const five = await look(bare, 'looked');
   ok(!six.error && six.manifest?.kind === 'toolchain' && /names no verb is pack format 6/.test(five.error || ''),
      `...and one with no verb of its own is taken at pack format 6, and told that number at 5 (${six.error || six.manifest?.kind}; ${(five.error || '').slice(0, 90)})`);
   // A key this AerieOS does not read is passed over and named by Look, a
   // maker's own is nobody's, and one marked as going is said with what
   // replaces it.
-  const slip = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify({ ...ZAG, verbz: {}, 'x-notes': 'the maker\'s own' }) });
+  const slip = await look({ ...ZAG, verbz: {}, 'x-notes': 'the maker\'s own' }, 'looked');
   const drawn = m => page.evaluate(m => {
     const d = document.createElement('div');
     d.innerHTML = tpSeen({ manifest: m, here: true, nfiles: 1, commit: '' });
@@ -79,8 +91,8 @@ await section('a toolchain of your own is a toolchain', async () => {
   ok(going.length === 1 && going[0] === 'Marked as going: agent.model_flag. Say how a model is picked in agent.launch.model_args. This AerieOS still reads it.',
      `a key marked as going is said with what replaces it (${going.join(' | ')})`);
   ok((await drawn(ZAG)).length === 0, 'and a manifest with neither draws neither line');
-  const { seen, kept } = await paste(ZAG);
-  ok(seen.manifest?.kind === 'toolchain' && kept.pack?.name === 'zagc', `a pasted manifest that says kind toolchain is looked at and kept (${kept.error || kept.pack?.name})`);
+  const { seen, kept } = await keep(ZAG);
+  ok(seen.manifest?.kind === 'toolchain' && kept.pack?.name === 'zagc', `a manifest that says kind toolchain is looked at and kept (${kept.error || kept.pack?.name})`);
   const r = await row('toolchain:zagc');
   ok(r && r.tier === 'sideloaded' && !r.installed && r.verb === 'install' && !!r.pack,
      `its row is a toolchain's, sideloaded, offering Install (${JSON.stringify(r && { kind: r.kind, tier: r.tier, verb: r.verb })})`);
@@ -95,7 +107,7 @@ await section('a toolchain of your own is a toolchain', async () => {
   ok(!!t && item(t, 'zagc').installed, `it installs on the store (${JSON.stringify(t && { v: item(t, 'zagc').version })})`);
 
   // A newer version of the manifest: kept, and the store's copy is behind it.
-  const two = await paste({ ...ZAG, install: { ...ZAG.install, steps: [tool('zagc', '1.1')] } });
+  const two = await keep({ ...ZAG, install: { ...ZAG.install, steps: [tool('zagc', '1.1')] } });
   ok(two.kept?.replaced || two.kept?.pack, `a changed manifest is kept as its next version (${two.kept?.error || 'kept'})`);
   await api('/api/toolchains', { action: 'check', names: [] });
   await idle();
@@ -121,8 +133,8 @@ const KITE = { name: 'kite', label: 'Kite', about: 'A coding agent of somebody\'
   agent: JSON.parse(readFileSync(`${REPO}/scripts/dashboard/unit/packformat/1/kite.json`, 'utf8')).agent };
 
 await section('a coding agent of your own is a coding agent', async () => {
-  const { seen, kept } = await paste(KITE);
-  ok(!seen.error && !kept.error && seen.manifest?.kind === 'agent', `a pasted manifest with an agent block is a coding agent, whatever it says or does not (${seen.error || kept.error || seen.manifest?.kind})`);
+  const { seen, kept } = await keep(KITE);
+  ok(!seen.error && !kept.error && seen.manifest?.kind === 'agent', `a manifest with an agent block is a coding agent, whatever it says or does not (${seen.error || kept.error || seen.manifest?.kind})`);
   let r = await row('agent:kite');
   ok(r && r.tier === 'sideloaded' && !!r.pack && /Not offered to sessions/.test(r.unoffered || ''),
      `its row is a coding agent's, and says why no session is offered it yet (${r?.unoffered || JSON.stringify(r && r.kind)})`);
@@ -137,7 +149,7 @@ await section('a coding agent of your own is a coding agent', async () => {
   await api('/api/toolchains', { action: 'install', names: ['kite'] });
   const t = await until(async () => { const x = await local(); return x.job && !x.job.running && item(x, 'kite')?.installed ? x : null; }, 120000, 500);
   ok(!!t, 'it installs by the store\'s job, as any pack does');
-  await paste({ ...KITE, install: { steps: [tool('kite', '1.1')] } });
+  await keep({ ...KITE, install: { steps: [tool('kite', '1.1')] } });
   await api('/api/toolchains', { action: 'check', names: [] });
   await idle();
   const behind = await until(async () => { const x = await row('agent:kite'); return x?.update ? x : null; }, 60000, 1000);
@@ -168,7 +180,6 @@ await section('a Docker app of your own is an app', async () => {
   ok(!gone.error && !(await row('app:ownnotes')), `and Remove takes it off the Library (${gone.error || 'removed'})`);
 });
 
-await api('/api/settings', { set: { offer_unvetted: false } });
 ok(page.errors.length === 0, `zero console errors (${page.errors.slice(0, 2).join(' | ')})`);
 await browser.close();
 done();

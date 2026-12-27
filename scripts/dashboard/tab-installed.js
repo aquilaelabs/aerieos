@@ -115,7 +115,7 @@ function instActs(r, may){
   // Details page there.
   // (one whose recipe was removed from the Library is taken off the node and nothing else)
   if (r.pack?.removed) return r.installed ? a("remove", "Remove", "danger") : "";
-  if (r.pack) return `${upd}${r.tier === "sideloaded" && !r.pack.bundled ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
+  if (r.pack) return `${upd}${r.tier === "sideloaded" ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
   return r.installed ? `${upd}${a("remove", "Remove", "danger")}` : "";
 }
 
@@ -165,7 +165,7 @@ function instAboutLines(r){
     if (r.reopen) lines.push(`<span class="sub warn">${r.reopen === 1 ? "1 session" : `${r.reopen} sessions`} open here started before this was installed: reopen ${r.reopen === 1 ? "it" : "them"} to use it.</span>`);
     if (libSkillsLine(r)) lines.push(libSkillsLine(r));
     if (r.pinned?.length) lines.push(`<span class="sub">Pinned by ${esc(r.pinned.map(projLabel).join(", "))}.</span>`);
-    if (r.pack) lines.push(`<span class="sub">${r.pack.bundled ? "Comes with this AerieOS" : r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code> at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by && !r.pack.bundled ? `, added by ${esc(r.pack.by)}` : ""}.</span>`);
+    if (r.pack) lines.push(`<span class="sub">${r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code> at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by ? `, added by ${esc(r.pack.by)}` : ""}.</span>`);
   }
   // A coding agent, whoever packed it: the program a session runs, whose
   // account signs it in, and what its own manifest says of it.

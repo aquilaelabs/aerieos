@@ -115,8 +115,8 @@ def cmd_enroll(args):
     # The door in for SSH: which client the provisioner installed,
     # and its name, so the census says so and the row's switch finds it.
     if opts["--door"]:
-        if opts["--door"] not in ("cloudflared", "tailscale"):
-            raise SystemExit("--door takes cloudflared or tailscale")
+        if opts["--door"] != "cloudflared":
+            raise SystemExit("--door takes cloudflared")
         state["door"] = {"kind": opts["--door"], "host": opts["--door-host"][:253]}
     # AerieOS's release key, pinned here and now (release.py): the one the
     # Enroll script carries, else the one this machine pinned before, with
@@ -430,8 +430,7 @@ def cmd_older(args):
 
 
 def cmd_record(args):
-    """record session-user NAME | record tunnel ADDR | record own-address
-    ADDR: what the provisioner writes into this node's record on a run
+    """record session-user NAME | record own-address ADDR: what the provisioner writes into this node's record on a run
     after its enrollment, written as the agent's own save writes
     (stores.record_set): under its lock, in one step, and kept by a running
     agent's next save. An empty NAME takes the session account out.
@@ -442,8 +441,8 @@ def cmd_record(args):
     by whoever asked. Says "changed" when the record moved."""
     import ipaddress
     import re
-    usage = "record takes session-user NAME, tunnel ADDR (the WireGuard address the controller reaches this node at), or own-address ADDR"
-    if len(args) != 2 or args[0] not in ("session-user", "tunnel", "own-address"):
+    usage = "record takes session-user NAME or own-address ADDR"
+    if len(args) != 2 or args[0] not in ("session-user", "own-address"):
         raise SystemExit(usage)
     if args[0] == "own-address":
         import socket
@@ -464,16 +463,9 @@ def cmd_record(args):
         except (OSError, ValueError) as e:
             raise SystemExit(f"the record could not be written: {e}") from None
         return
-    if args[0] == "session-user":
-        if args[1] and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}", args[1]):
-            raise SystemExit("that is not an account's name")
-        key, value = "session_user", args[1]
-    else:
-        try:
-            ipaddress.ip_address(args[1])
-        except ValueError:
-            raise SystemExit(usage) from None
-        key, value = "tunnel", {"kind": "wireguard", "iface": "bb", "addr": args[1]}
+    if args[1] and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}", args[1]):
+        raise SystemExit("that is not an account's name")
+    key, value = "session_user", args[1]
     try:
         if record_set(key, value):
             print("changed")

@@ -93,7 +93,7 @@ try {
   ok(up && across, `a save on syncone reaches the controller in ${(upAt / 1000).toFixed(1)}s and synctwo in ${
     ((Date.now() - t0) / 1000).toFixed(1)}s${up && across ? '' : '\n' + logs()}`);
 
-  // A change on the controller's copy (VS Code, or the share itself).
+  // A change on the controller's copy (the share itself).
   write(`${CTL}/a.txt`, 'from the controller\n');
   const down = await until(() => Object.values(nodes).every(n => read(`${n.ws}/a.txt`) === 'from the controller\n'), 30000);
   ok(down, `a change on the controller's copy reaches both nodes${down ? '' : '\n' + logs()}`);

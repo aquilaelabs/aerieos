@@ -8,10 +8,11 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
 import urllib.request
 import zipfile
-from . import jobs, keyops, storage
+from . import carry, jobs, keyops, storage
 from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, NotHeld, fs_holds, root_docker_env
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
@@ -47,6 +48,191 @@ def _sign_work(kind, jid):
         except OSError:
             pass
     return os.path.join(root, re.sub(r"[^A-Za-z0-9_-]", "_", jid))
+
+
+# The words the controller puts before a compose step's own command
+# (devactions._stamped): `sh -c SCRIPT sh DIR NOTE CMD...`, the tree's commit
+# and the time exported, and on a build the commit, the version and NOTE said.
+STAMP_SAYS = "building commit"
+
+
+def head_of(tree):
+    """The commit a tree's HEAD names, read from its .git files alone (a
+    worktree's pointer, a branch's file, packed-refs), or "": no program
+    runs, so the root agent may read it in a tree a space's files are in."""
+    g = os.path.join(tree, ".git")
+    with contextlib.suppress(OSError, UnicodeError):
+        if os.path.isfile(g):
+            with open(g, encoding="utf-8") as f:
+                line = f.read(4096).strip()
+            if not line.startswith("gitdir: "):
+                return ""
+            g = os.path.join(tree, line[8:].strip())
+        with open(os.path.join(g, "HEAD"), encoding="utf-8") as f:
+            head = f.read(4096).strip()
+        if re.fullmatch(r"[0-9a-f]{40,64}", head):
+            return head
+        if not head.startswith("ref: refs/"):
+            return ""
+        ref = head[5:].strip()
+        if ".." in ref:
+            return ""
+        common = g
+        with contextlib.suppress(OSError):
+            with open(os.path.join(g, "commondir"), encoding="utf-8") as f:
+                common = os.path.join(g, f.read(4096).strip())
+        for base in (g, common):
+            with contextlib.suppress(OSError):
+                with open(os.path.join(base, ref), encoding="utf-8") as f:
+                    v = f.read(128).strip()
+                if re.fullmatch(r"[0-9a-f]{40,64}", v):
+                    return v
+        with open(os.path.join(common, "packed-refs"), encoding="utf-8") as f:
+            for line in f:
+                v, _, name = line.strip().partition(" ")
+                if name == ref and re.fullmatch(r"[0-9a-f]{40,64}", v):
+                    return v
+    return ""
+
+
+def runs_as(spec):
+    """(uid, gid) an instance's env names its container to run as (PUID and
+    PGID, as an app's Runs as writes them), or None: numbers alone, and
+    never root's."""
+    vals = {}
+    for line in str((spec.get("files") or {}).get("instance.env") or "").splitlines():
+        k, eq, v = line.partition("=")
+        if eq and k.strip() in ("PUID", "PGID"):
+            vals[k.strip()] = v.strip().strip("'\"")
+    u = vals.get("PUID", "")
+    g = vals.get("PGID", u)
+    if not (u.isdigit() and g.isdigit()) or int(u) == 0 or int(g) == 0 or int(u) > 4294967294 or int(g) > 4294967294:
+        return None
+    return int(u), int(g)
+
+
+def unstamped(argv, env):
+    """A step run by the root agent, which runs docker and nothing else:
+    the controller's stamp before it is done here instead (the commit read
+    by head_of, the time, what a build says), and the docker command it
+    wraps is what runs. (argv, env, words to say); argv unchanged where it
+    is no stamp."""
+    if len(argv) < 7 or argv[:2] != ["sh", "-c"] or argv[3] != "sh" or "exec \"$@\"" not in argv[2] \
+            or "AERIE_BUILD_REV" not in argv[2]:
+        return argv, env, ""
+    rev = head_of(argv[4])
+    env = {**env, "AERIE_BUILD_AT": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())}
+    if rev:
+        env["AERIE_BUILD_REV"] = rev
+    said = ""
+    if STAMP_SAYS in argv[2]:
+        said = (f"{STAMP_SAYS} {rev}\n" if rev else "") \
+            + (f"stamped as version {env['AERIE_BUILD_VERSION']}\n" if env.get("AERIE_BUILD_VERSION") else "") \
+            + (f"{argv[5]}\n" if argv[5] else "")
+    return argv[6:], env, said
+
+
+def led(path, machine=(0,), hops=64):
+    """Where an absolute path really leads, and whether an account other
+    than the machine's own made a link on the way: (real, made). What is
+    not there is taken as named, as docker would make it; a loop of links
+    leads nowhere, and is nobody's arrangement."""
+    todo = [p for p in str(path).split("/") if p and p != "."]
+    cur, made = "/", False
+    while todo:
+        name = todo.pop(0)
+        if name == "..":
+            cur = os.path.dirname(cur)
+            continue
+        nxt = cur.rstrip("/") + "/" + name
+        try:
+            s = os.lstat(nxt)
+            target = os.readlink(nxt) if stat.S_ISLNK(s.st_mode) else None
+        except OSError:
+            cur = nxt
+            continue
+        if target is None:
+            cur = nxt
+            continue
+        hops -= 1
+        if hops < 0:
+            return nxt, True
+        if s.st_uid not in machine:
+            made = True
+        if target.startswith("/"):
+            cur = "/"
+        todo = [p for p in target.split("/") if p and p != "."] + todo
+    return cur, made
+
+
+LINK_LEADS = {"system": "the node's own system", "other": "files of another space",
+              "store": "AerieOS's own store on this node"}
+
+
+def links_led(watch, machine=(0,), stores=()):
+    """The paths of a compose file that are links here, made by an account
+    that is not the machine's own and leading into the node's system or
+    another space's files: (refused, held), each a list of [path, where it
+    leads, "system" or "other"], `held` the ones a person has acknowledged
+    as they lead now.
+
+    The controller judges a compose file's paths by their names and follows
+    a link only where it has the path to look at. A session's link in its
+    tree on this node never reaches it (a link out of the space is not
+    synced), so ./data that is a link to / read there as the tree's own
+    folder, and docker bound where it led. Followed here, where it is, by
+    the controller's own tests, which the job carries: its system folders,
+    the workspace and what of it is the space's own. `stores` are this
+    node's own (its toolchains, caches, artifacts, the agent's files, its
+    containers' data), which it knows best: a link into one is judged as
+    one into its system is. A path named for what it is (/etc/localtime) is
+    the controller's to list by its name, and a link only root made is the
+    machine's own arrangement: neither is judged here."""
+    if not isinstance(watch, dict):
+        return [], []
+    ws = str(watch.get("workspace") or "")
+    ws = os.path.normpath(ws) if ws.startswith("/") else ""
+    ws_real = led(ws, machine)[0] if ws else ""
+    system = [os.path.normpath(str(r)) for r in (watch.get("system") or []) if str(r).startswith("/")]
+    marks = [str(m) for m in (watch.get("marks") or []) if m]
+    own = [os.path.normpath(str(r)) for r in (watch.get("own") or []) if str(r).startswith("/")]
+    kept = [os.path.normpath(str(r)) for r in stores if str(r).startswith("/")]
+    ok = watch.get("ok") if isinstance(watch.get("ok"), dict) else {}
+
+    def under(p, roots):
+        return any(p == r or p.startswith(r + "/") for r in roots)
+
+    def named(p):
+        # Under where the workspace really is, said by the workspace's own
+        # name: a node may keep it elsewhere, behind a link of its own.
+        if ws and ws_real != ws and under(p, [ws_real]):
+            return ws + p[len(ws_real):]
+        return p
+
+    def judged(p):
+        # The space's own trees, and the instance's own data folder among
+        # the node's stores, are its own wherever the node keeps them.
+        if under(p, own):
+            return ""
+        if p == "/" or under(p, system) or any(m in p.split("/") for m in marks):
+            return "system"
+        if under(p, kept) or any(k.startswith(p + "/") for k in kept):
+            return "store"
+        if ws and (under(p, [ws]) or ws.startswith(p + "/")):
+            return "other"
+        return ""
+
+    refused, held = [], []
+    for p in (watch.get("paths") or [])[:256]:
+        name = os.path.normpath(str(p))
+        if not name.startswith("/") or judged(name):
+            continue
+        real, made = led(name, machine)
+        real = named(real)
+        kind = judged(real) if made and real != name else ""
+        if kind:
+            (held if ok.get(name) == real else refused).append([name, real, kind])
+    return refused, held
 
 
 class WorkMixin:
@@ -92,6 +278,19 @@ class WorkMixin:
                 with open(path, "w") as f:
                     f.write(str(body))
             job.say(f"wrote {base} ({len(str(body))} bytes)\n")
+        # A path of the compose file that is a link out of the space, where
+        # only this node can follow it (links_led): nothing is built or
+        # started through one no person has acknowledged, and no folder is
+        # made or handed on where it leads. Asked again before each step
+        # that builds or starts, which is as near docker's own read of the
+        # path as a check can be made.
+        watch = spec.get("links") if isinstance(spec.get("links"), dict) else {}
+        gated = {str(n) for n in (watch.get("before") or [])}
+        mine = [str(v) for v in (self.state.get("stores") or {}).values()]
+        refused, held = links_led(watch, stores=mine)
+        if refused and any(isinstance(s, dict) and str(s.get("name") or "") in gated for s in (spec.get("plan") or [])[:8]):
+            return self.link_refused(job, refused, held, 0)
+        unled = {n for n, _real, _kind in refused}
         # The bind directories, made here rather than by a throwaway
         # container over ssh: this process is already on the machine that
         # has them, and docker creating a missing bind source as root is the
@@ -100,6 +299,9 @@ class WorkMixin:
             d = str(d)
             if not d.startswith("/") or ".." in d.split("/"):
                 job.say(f"skipping a bind directory that is not a plain path: {d}\n")
+                continue
+            if os.path.normpath(d) in unled:
+                job.say(f"bind directory {d} is a link out of the space nobody has acknowledged: left as it is\n")
                 continue
             # A socket or a device that is there (the daemon's socket) is
             # bound as it is: making it a directory can only fail, and that
@@ -120,9 +322,23 @@ class WorkMixin:
                 # the containers that owned it.
                 had = os.path.isdir(d)
                 os.makedirs(d, exist_ok=True)
-                if who and not had:
+                # ...to the account the container runs as, where its env
+                # names one (an app's Runs as) and this agent may give it:
+                # the job account's folder was one the app could not write.
+                runs = runs_as(spec) if os.geteuid() == 0 else None
+                if not had and (runs or who):
                     with contextlib.suppress(OSError):
-                        os.chown(d, who["user"], who["group"])
+                        os.chown(d, *(runs or (who["user"], who["group"])))
+                # One there already that this agent made for its job account
+                # before it knew whose it was (that account owns it) is
+                # handed on too, on the controller's own machine alone, where
+                # that account is AerieOS's own and owns no person's files;
+                # elsewhere it is a person's account, and their folder.
+                elif by_root and had and runs and who and (runs[0], runs[1]) != (who["user"], who["group"]):
+                    with contextlib.suppress(OSError):
+                        if os.stat(d).st_uid == who["user"]:
+                            os.chown(d, *runs)
+                            job.say(f"bind directory {d} given to {runs[0]}:{runs[1]}, the account the container runs as\n")
                 job.say(f"bind directory {d}" + (" (already there, left as it is)" if had else "") + "\n")
             except OSError as e:
                 # A bind source this machine cannot make. Whether that ends
@@ -175,14 +391,31 @@ class WorkMixin:
                     return st_, code
                 done += 1
                 continue
-            argv = [str(a).replace("{cdir}", cdir) for a in (stp.get("argv") or [])]
+            # A container's data carried (carry.py): the step names one of
+            # this agent's own programs and its arguments, and no program
+            # comes with the job. So the root agent runs it too, where a
+            # step's argv is docker and nothing else.
+            own = str(stp.get("carry") or "")
+            if own:
+                if own not in carry.PROGRAMS:
+                    job.say(f"refused: this agent carries no data by {own[:40]!r}\n")
+                    job.outputs.append({"kind": "compose", "steps_done": done, "failed_at": stp.get("name")})
+                    return "failed", 78
+                args = [str(a).replace("{cdir}", cdir) for a in (stp.get("args") or [])][:16]
+                argv = [sys.executable or "python3", "-c", carry.PROGRAMS[own], *args]
+            else:
+                argv = [str(a).replace("{cdir}", cdir) for a in (stp.get("argv") or [])]
             if not argv:
                 continue
+            if str(stp.get("name") or "") in gated:
+                refused, held = links_led(watch, stores=mine)
+                if refused:
+                    return self.link_refused(job, refused, held, done)
             job.step(str(stp.get("name") or "working"))
             # The command, then its output: a log of output with no command
             # is unreadable, and the controller's own runner has always
             # written this line.
-            job.say("$ " + " ".join(argv) + "\n")
+            job.say("$ " + (" ".join(["carry", own, *args]) if own else " ".join(argv)) + "\n")
             # The agent's OWN environment is the base here, unlike an exec
             # job: docker on this node should behave as it does for the
             # account that runs it, since a proxy, a DOCKER_CONFIG, a rootless
@@ -200,15 +433,33 @@ class WorkMixin:
                 env.update(sdk_env(self.state))
             env.update({k: str(v).replace("{cdir}", cdir)
                         for k, v in (stp.get("env") or {}).items()})
-            st_, code = job.exec({"argv": argv, "cwd": cdir if as_root or not by_root else "/tmp", "env": env,
-                                  "timeout": stp.get("timeout") or 1800, **({"docker": True} if as_root else {})})
+            if as_root and not own:
+                argv, env, said = unstamped(argv, env)
+                if said:
+                    job.say(said)
+            what = {"argv": argv, "cwd": cdir if as_root or not by_root else "/tmp", "env": env,
+                    "timeout": stp.get("timeout") or 1800, **({"docker": True} if as_root else {})}
+            st_, code = job.exec(what, own=True) if own else job.exec(what)
             if st_ != "succeeded":
                 job.outputs.append({"kind": "compose", "steps_done": done,
                                     "failed_at": stp.get("name")})
                 return st_, code
             done += 1
-        job.outputs.append({"kind": "compose", "steps_done": done})
+        # The links it met and went through as acknowledged, or none: what
+        # the controller's record of them is kept by.
+        job.outputs.append({"kind": "compose", "steps_done": done,
+                            **({"links": (refused + held)[:64]} if watch else {})})
         return "succeeded", 0
+
+    def link_refused(self, job, refused, held, done):
+        """A compose job stopped at a link out of the space nobody has
+        acknowledged: each said in a line, and all of them sent with the
+        result, which is how the controller comes to list one and ask."""
+        for name, real, kind in refused:
+            job.say(f"{name} is a link to {real} on this node ({LINK_LEADS.get(kind, kind)}), and nobody has acknowledged it\n")
+        job.outputs.append({"kind": "compose", "steps_done": done, "failed_at": "links",
+                            "links": (refused + held)[:64]})
+        return "failed", 77
 
     def ship_step(self, job, stp, cdir, who=None):
         """One half of shipping an image: `upload` sends a file under

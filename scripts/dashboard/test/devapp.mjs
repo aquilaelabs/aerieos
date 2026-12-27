@@ -676,30 +676,22 @@ ok(!r.rebuild && /the code has moved since/.test(r.text) === false,
 // ---- the route (phase 8) --------------------------------------------------
 // The instance is up on the sandbox and publishes 7475: its route is lan on
 // that port at the node's address, drawn on the row with the picker beside
-// it. funnel is offered only when the node has tailscale (the sandbox is an
-// ssh node and has none), and public is named as unbuilt.
+// it, and public is named as unbuilt. No other mode is offered.
 await section("the route (phase 8)", async () => {
   await openManager();
   await dmEditAll();
   await page.waitForFunction(sel => /http:\/\/127\.0\.0\.2:7475\//.test(
     document.querySelector(sel + ' .dmroute')?.textContent || ''), DM, { timeout: 20000 });
   const opts = await page.$$eval(`${DM} [data-route="mode"] option`, os => os.map(o => [o.value, o.disabled]));
-  ok(opts.some(([v, d]) => v === 'lan' && !d) && opts.some(([v, d]) => v === 'funnel' && d)
+  ok(opts.map(([v]) => v).join() === 'lan,public' && opts.some(([v, d]) => v === 'lan' && !d)
      && opts.some(([v, d]) => v === 'public' && d),
-     'the route picker offers lan, grays funnel without tailscale, and names public as unbuilt');
+     `the route picker offers lan and names public as unbuilt (${JSON.stringify(opts)})`);
   const H = OWNER;
   const rapi = async body => (await fetch(URL.replace(/\/$/, '') + '/api/devapp', { method: 'POST', headers: H, body: JSON.stringify(body) })).json();
   const pub = await rapi({ project: 'ep.silon', instance: 'main', action: 'route', mode: 'public' });
   ok(/not built/.test(pub.error || ''), 'public is refused by name');
   const fun = await rapi({ project: 'ep.silon', instance: 'main', action: 'route', mode: 'funnel', port: 7475 });
-  // The reason is tailscale, not the sandbox stamp (roadmap #23): a funnel
-  // is tailscale's own CLI doing the certificate, the DNS and the firewall,
-  // so it is offered to any node that HAS tailscale, a container node or
-  // somebody's own machine included. What still needs the stamp is storage
-  // and network, which edit fstab and netplan. The harness's node has no
-  // tailscale, so that is what it says.
-  ok(/no tailscale/.test(fun.error || ''),
-     `a funnel says what it actually lacks: tailscale, not a provisioner (${fun.error})`);
+  ok(/a route is lan, public/.test(fun.error || ''), `a mode that is not one is refused, naming the ones there are (${fun.error})`);
   const lan = await rapi({ project: 'ep.silon', instance: 'main', action: 'route', mode: 'lan', port: 7475 });
   ok(lan.ok && lan.state.route.mode === 'lan' && lan.state.route.url === 'http://127.0.0.2:7475/' && lan.state.route.ready,
      'lan on a published port is a record with the URL that follows from the node');
@@ -2512,7 +2504,7 @@ await section("what a project's sessions on one node may reach on its others", a
 import importlib.util, json
 spec = importlib.util.spec_from_file_location('d', ${JSON.stringify(new globalThis.URL('../devapp.py', import.meta.url).pathname)})
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-NODES = {'n1': {'agent': {'addr': '192.168.1.16'}, 'reported': {'sandbox': True, 'published': {'alpha-aux': [9000]}}},
+NODES = {'n1': {'agent': {'addr': '192.168.1.77'}, 'reported': {'sandbox': True, 'published': {'alpha-aux': [9000]}}},
          'n2': {'agent': {'addr': '192.168.1.17'}, 'reported': {'sandbox': True, 'published': {'alpha': [8088, 8443], 'plex': [32400], 'other': [1234]}}},
          'n3': {'agent': {'addr': '192.168.1.40'}, 'reported': {'sandbox': False, 'published': {}}},
          'n4': {'agent': {'addr': '192.168.1.99'}, 'reported': {'sandbox': True, 'published': {'gamma': [5000]}}}}
@@ -3045,9 +3037,8 @@ await section("A daemon that answers is not the same thing as the sandbox", asyn
   }, null, { timeout: 15000 }).then(h => h.jsonValue(), () => '');
   ok(/not an AerieOS sandbox/.test(note),
      'a daemon with no provisioner stamp is refused, and named as the reason');
-  // The provisioner's own name, which is provision-linux.sh since there is a
-  // macos one beside it. `provision\.sh` matched the name it had before that
-  // and nothing since.
+  // The provisioner's own name, provision-linux.sh: `provision\.sh` matched
+  // a name it had once and nothing since.
   ok(/provision-linux\.sh/.test(note),
      '...saying what to run on the VM, since re-running it is the whole fix');
   rmSync(`${DIR}/sandboxdata/census-extra.json`, { force: true });
@@ -3559,7 +3550,7 @@ await section("Its name is editable while it is down", async () => {
 await section("a port only nginx reaches, with no route yet", async () => {
   const said = await page.evaluate(() => {
     const was = dockerList;
-    const row = { owner: 'aquilaeLabs', running: true, ports: ['127.0.0.1:8380->80/tcp', '9000->9000/tcp'] };
+    const row = { owner: 'Lumenfield', running: true, ports: ['127.0.0.1:8380->80/tcp', '9000->9000/tcp'] };
     dockerList = { ...(was || {}), node: 'n1', ports_local: true, nginx_ports: [] };
     const bare = dmUnrouted(row);
     dockerList = { ...(was || {}), node: 'n1', ports_local: true, nginx_ports: [8380] };
@@ -5630,6 +5621,24 @@ await section("A one-shot service that ran and exited 0 is finished, not down", 
   ok(/^healthy(, as last seen)?$/.test(seededPill) && !/partly up/.test(seeded) && /seed finished/.test(seeded) && /partly up: 2 of 3/.test(broken),
      `a one-shot that exited 0 leaves the row healthy and reads finished, while one that failed still reads partly up (${
        seededPill} | ${(broken.match(/partly up: \d of \d/) || [''])[0]})`);
+  // One that stops as it starts, which docker keeps starting again, says
+  // so on the pill and the line, where it read stopped (Jellyfin unable to
+  // write its config folder on an own machine).
+  const looping = await page.evaluate(r => { const el = document.createElement('div');
+    el.innerHTML = dmRowsHtml([r], null, false); return [el.querySelector('.dmpill')?.textContent.trim(), el.textContent.replace(/\s+/g, ' ')]; },
+    { project: 'delta', instance: 'delta-dev', name: 'delta-dev', running: false, restarting: true, exists: true, containers: 1, source: 'project', ports: [],
+      services: [{ service: 'app', name: 'app', state: 'restarting', status: 'Restarting (139) 5 seconds ago' }] });
+  ok(/^restarting/.test(looping[0] || '') && /keeps starting it again/.test(looping[1]) && !/stopped: its containers/.test(looping[1]),
+     `a container docker keeps starting again reads restarting, not stopped (${looping[0]})`);
+  // Open goes to an app's own page, not the first port docker lists (a
+  // discovery port over UDP first, as Syncthing's came); one from no app
+  // goes to its first port over TCP.
+  const openOf = r => page.evaluate(r => { const el = document.createElement('div');
+    el.innerHTML = dmRowsHtml([r], null, false); return el.querySelector('.dmopenb')?.textContent.trim() || ''; }, r);
+  const ports = ['0.0.0.0:21027->21027/udp', '0.0.0.0:22000->22000/tcp', '0.0.0.0:8384->8384/tcp'];
+  const syncRow = extra => ({ project: 'sync', instance: 'main', name: 'sync', running: true, exists: true, containers: 1, source: 'file', ports, services: [], ...extra });
+  const opens = [await openOf(syncRow({ app: 'Syncthing', app_port: '8384' })), await openOf(syncRow({}))];
+  ok(/:8384/.test(opens[0]) && /:22000/.test(opens[1]), `Open goes to an app's own port, and otherwise to the first over TCP, never a UDP one (${opens.join(' | ')})`);
 });
 
 // ---- where a new container goes: one of its project's nodes -------------
@@ -5812,7 +5821,7 @@ print(json.dumps({"asked": asked, "code": code}))`], { encoding: 'utf8' });
 
 // An empty listing says what the session can do next. With a compose
 // file at the root that is its own aerie devapp add, not the operator's Docker
-// tab, which is what it said to the aquilaeLabs session before its first
+// tab, which is what it said to a session before its first
 // instance existed.
 await section("B537: an empty listing says what the session can do next", async () => {
   const LIB = new globalThis.URL('../../lib', import.meta.url).pathname;

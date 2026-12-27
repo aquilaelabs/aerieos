@@ -26,7 +26,10 @@ Where they differ is how each takes those, in its own form:
   are trusted for each launch by the hashes Codex reports for them.
 - **The conversations**: each agent keeps its own transcripts, listed on a
   space's Sessions view with the agent named, where each can be given a
-  label and a note and be kept past its agent's own cleanup; Start agent's
+  label and a note; every one is archived on the controller past its
+  agent's own cleanup (each account's archive held to the size Controller
+  settings' Conversations section gives, the oldest its agent no longer has
+  going first), and one kept is never trimmed from it; Start agent's
   menu offers them all in one pulldown to resume.
 - **The sign-in**: each agent's, per account and per node, on the Agents
   page (see [below](#the-agents-on-a-node-and-their-sign-in)).
@@ -98,33 +101,29 @@ conversation does not.
 
 ## The agents on a node, and their sign-in
 
-**Claude Code is a toolchain of each node, installed on purpose, and by
-nothing a session can do.** The provisioner does not install it: a node's
-Library (under Build) installs it, and the Installed page (under Machines) has its row, with the version its session account
-runs against the latest the controller knows, asked on the toolchains' own
-clock (weekly, when a node starts, and on **Check for updates**). Until it
-is installed no Claude session starts there: the space's Start agent
-is ghosted with the reason, and the terminal refuses with the same
-sentence. Press **Install** or **Software update** there to install or update it:
-that ends every Claude session on the node first, then the agent runs the
-installer as the session account and, on a managed node, pins the binary
-where the account cannot write it, so `claude update` typed in a session
-changes nothing that runs (the auto-updater is off there too). **Remove**
-takes it off. Nothing starts again on its own: a space's Start agent does,
-when you press it, and until the job ends it is held with the reason. A
-node behind is a row in the bell, and stays on what it has until you
-install the update: nothing updates it before a session starts (a switch
-that did went on 7 Oct). The same section keeps each account's sign-in;
-the Nodes page keeps one line per node saying which agents are installed and
-signed in there, with a button to the Installed page.
-
-**ChatGPT's Codex CLI and Copilot CLI are installed the same way**, each
-from its own card on the Library and its row on the Installed page: Install, Update and Remove run the
-agent's install recipe as the session account, what it downloads held to
-a sha256 the recipe carries, and pin the binary on a managed
-node, and an agent's update holds its starts there until it ends. A space
-whose agent is missing on its node offers Install for that agent in place
-of Start agent.
+**A coding agent is a pack of each node, installed on purpose, and by
+nothing a session can do.** None comes with AerieOS and the provisioner
+installs none ([agents.md](agents.md) says what each is): a node's Library
+(under Build) installs one from its card, and the Installed page (under
+Machines) has its row, with the version its session account runs against
+the latest the controller knows, asked on the toolchains' own clock
+(weekly, when a node starts, and on **Check for updates**). Until an agent
+is installed no session of it starts there: the space's Start agent is
+ghosted with the reason, or offers Install for that agent, and the terminal
+refuses with the same sentence. Press **Install** or **Software update**
+there to install or update it: that ends every session of that agent on the
+node first, then the node runs the pack's install recipe as the session
+account, what it downloads held to a sha256 the recipe carries, and on a
+managed node pins the binary where the account cannot write it, so an
+update typed in a session (`claude update`) changes nothing that runs
+(Claude Code's own auto-updater is off there too). **Remove** takes it off.
+Nothing starts again on its own: a space's Start agent does, when you press
+it, and until the job ends it is held with the reason. A node behind is a
+row in the bell, and stays on what it has until you install the update:
+nothing updates it before a session starts. The same section keeps each
+account's sign-in; the Nodes page keeps one line per node saying which
+agents are installed and signed in there, with a button to the Installed
+page.
 
 **A Claude sign-in is one account's, on one node.** A person signs in on
 each node they work on, and the login stays in that account's home on that
@@ -252,7 +251,12 @@ is the session account's one sudo rule. Inside it `/workspace` holds only the
 space, its worktrees and the account's Claude share (other spaces'
 transcripts are empty); the account's home is the only home and its
 AerieOS cache keeps only this space's folder; `/tmp`, `/var/tmp` and
-`/dev/shm` are the session's own; the agent's stores keep only the
+`/dev/shm` are the session's own, and so are its terminals: `/dev/pts` is a
+devpts of the view's own, so no terminal of the node's is a name in it (one
+account's sessions are one user's, and a terminal's name was all that
+stood between a session and its person's terminal in another space), and
+one the session makes is seen by nobody else. Its own terminal has no name
+inside (`tty` says it is none; `/dev/tty` is it); the agent's stores keep only the
 emulator's logs and the space's own CI logs and artifacts; the toolchain
 store is read-only, so nothing a session writes can reach
 a command another account or a job runs (Flutter's own tree is the one

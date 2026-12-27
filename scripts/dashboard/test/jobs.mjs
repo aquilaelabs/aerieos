@@ -177,6 +177,9 @@ await section("The tab at a glance", async () => {
   ok(logRow, `a job this file queued is on the tab with a log to unfold (${ids.length} queued)`);
   await logRow.b.click();
   await page.waitForSelector(`.jobstab .jbrow[data-job="${logRow.id}"] .jblog`, { timeout: 10000 });
+  // The log is read after the row opens: wait for its words, not only its box.
+  await page.waitForFunction(id => (document.querySelector(`.jobstab .jbrow[data-job="${id}"] .jblog`)?.textContent || '').trim().length > 0,
+    logRow.id, { timeout: 15000 }).catch(() => {});
   const log = await page.$eval(`.jobstab .jbrow[data-job="${logRow.id}"] .jblog`, e => e.textContent);
   ok(/placed on local|hi from local/.test(log), `a press on the row unfolds what the job wrote (${log.trim().slice(0, 40)})`);
   // The row is what opens (rows-you-open): no Log button, the
@@ -410,7 +413,7 @@ await section("aerie jobs reads the same listing the tab does, through the API a
 await section("An address set by hand while a draw runs before its hashchange", async () => {
   // An address set by hand while a draw runs before its hashchange (a poll
   // landing between them) still opens its page, not the one being left
-  // (#/jobs opened Build > Phone on the dev pair).
+  // (#/jobs opened Build > Phone on a test install).
   for (const to of ['#/home', '#/jobs']) {
     await page.evaluate(t => { location.hash = t; render(); }, to);
     await page.waitForFunction(t => routeOf(tabOf(panes[0])) === t, to, { timeout: 10000 }).catch(() => {});

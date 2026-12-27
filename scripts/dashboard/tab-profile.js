@@ -13,7 +13,7 @@
 
 "use strict";
 
-let profile = null;
+let profile = null, profileErr = "";
 // Typed and not yet saved, kept across the poll's redraws: a field that
 // emptied itself mid-sentence would be unusable (docs/design-language.md,
 // Settings; nothing takes effect until Save).
@@ -42,6 +42,9 @@ function openProfileTab(){
 function loadProfile(){
   return reading("profile", async () => {
     const j = await getJSON("/api/profile");
+    // Kept for the page to say with Try again: a first read that failed
+    // left the page on its placeholder for good, a toast its only word.
+    profileErr = j.error || "";
     if (j.error){ notify("profile: " + j.error, true); return; }
     profile = j;
   });
@@ -69,7 +72,7 @@ const PROFILE_SAYS = {
   terminal: "the size, cursor and colors of your terminals",
   shares: "the shares on this machine you may reach, the address of each, and your SMB password",
   devices: "your browsers and apps, to sign out",
-  reach: "email, a webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack, each with what it takes and a quiet window",
+  reach: "a webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack, each with what it takes and a quiet window",
 };
 // The apps signed in as this account on its own machines, the
 // last of Profile's sections: a table, a line a device (its name,
@@ -92,7 +95,7 @@ const PF_DEVICE_KIND = {pc: "PC", phone: "Phone", editor: "Editor"};
 // whose Disconnect asks for that account.
 function profileDevices(rows, of = ""){
   if (!rows.length) return of ? `<div class="hint">No device is signed in as ${esc(of)}.</div>`
-    : `<div class="empty">No device yet. The Windows companion signs in here with your name and password, and is listed for you to disconnect.</div>`;
+    : `<div class="empty">No device yet. The phone app signs in here with your name and password, and is listed for you to disconnect.</div>`;
   return tblWrap(PF_DEVICE_COLS, rows.map(d => `<div class="row" data-device="${esc(d.id)}">${tblLine(PF_DEVICE_COLS, [
     esc(d.name), esc(PF_DEVICE_KIND[d.kind] || d.kind), esc(d.seen ? ago(d.seen) : "never"),
     `<button type="button" class="caution" data-pfdevout="${esc(d.id)}"${of ? ` data-devof="${esc(of)}"` : ""}>Disconnect</button>`])}</div>`).join(""), "pfdevices");
@@ -101,6 +104,13 @@ function profileDevices(rows, of = ""){
 function renderProfileInto(i){
   const d = docSurface(i, "profile");
   if (!d) return;
+  if (!profile && profileErr){
+    d.setBar("");
+    splitOff(d.list);
+    drawHTML(d.list, readFailed("Your profile could not be read: " + profileErr));
+    wireReadAgain(d.list, () => loadProfile().then(() => drawPanes()));
+    return;
+  }
   if (!profile){
     // Its template: every heading and field label here is the
     // page's own; what is yours to fill them is on its way.
@@ -114,7 +124,7 @@ function renderProfileInto(i){
     // Your shares, a machine install's alone, comes with its answer.
     drawHTML(d.list, skTpl(skSplit([["Who you are", PROFILE_SAYS.you], ["What you may do", PROFILE_SAYS.may],
       ["Password", PROFILE_SAYS.password], ["Two-factor sign-in", PROFILE_SAYS.twofactor], ["Your key store", PROFILE_SAYS.mykey],
-      ["Uses of your tokens", PROFILE_SAYS.uses], ["Your coding agents", PROFILE_SAYS.agents], ["Your terminal", PROFILE_SAYS.terminal],
+      ["Uses of your tokens", PROFILE_SAYS.uses], ...(AGENTS.length ? [["Your coding agents", PROFILE_SAYS.agents]] : []), ["Your terminal", PROFILE_SAYS.terminal],
       ["Where the bell reaches you", PROFILE_SAYS.reach], ["Signed in as you", PROFILE_SAYS.devices]], "Who you are", PROFILE_FIELDS.map(([, label]) => fld(label)).join("") + fld("Your time zone"),
       pageHead({title: GHOST, line: [{value: GHOST, label: ""}]}))));
     return;
@@ -191,10 +201,13 @@ const PF_AGENT_COLS = [{label: "Agent"}, {label: "Node", w: "minmax(0,.8fr)"}, {
 // block is drawn only for a flow the server started there.
 const pfAgentNode = r => ({id: r.node, name: r.node_name, state: "online", live: true, reported: {session: {up: true}}});
 function profileAgentsSection(){
+  // An install with no coding agent (one used as a NAS) has no such
+  // section at all, rather than an empty one telling it to get one.
+  if (!AGENTS.length) return "";
   const rows = profile?.agent_signins || [];
   const on = rows.filter(r => agentOn(r.agent, r.node)).length;
   const lg = state?.signin || {};
-  const flow = lg.running ? rows.find(r => r.node === lg.node && r.agent === agentOr(lg.agent).id) : null;
+  const flow = lg.running ? rows.find(r => r.node === lg.node && r.agent === agentOr(lg.agent)?.id) : null;
   const body = !rows.length
     ? `<div class="empty">No node your spaces work on has a coding agent with a sign-in of its own yet: the Library installs one on a node.</div>`
     : tblWrap(PF_AGENT_COLS, rows.map(r => {
@@ -283,18 +296,26 @@ const PF_TERM = [
   ["scheme", "Colors", [["default", "default"], ["amber", "amber"], ["blue", "blue"], ["dashboard", "the dashboard's scheme"],
                         ["green", "green"], ["light", "light"], ["red", "red"]], "default"],
 ];
+// The look picked and not yet saved, or null: drawn over the saved one
+// through a repaint, and only Save writes it.
+let pfTermStaged = null;
+// Two looks compared as what they say, whatever order their keys are in.
+const termLookKey = t => JSON.stringify([String(t?.size ?? 13), t?.cursor || "block", t?.scheme || "default", t?.blink !== false,
+  Object.entries(t?.colors || {}).filter(([, v]) => Object.keys(v || {}).length).sort().map(([k, v]) => [k, Object.entries(v).sort()])]);
 function profileTerminal(){
-  const look = state?.term_look || {}, scheme = look.scheme || "default";
+  const look = pfTermStaged || state?.term_look || {}, scheme = look.scheme || "default";
   const mine = (look.colors || {})[scheme] || {}, pal = termPalette(scheme, mine);
   // Under the preset, each of its colors with its own swatch:
   // a change is this person's to that preset, Reset takes it away.
   const swatch = ([k, name]) => `<label class="tcolor${k in mine ? " mine" : ""}">
       <input type="color" data-pftcolor="${k}" value="${esc(pal[k] || "#000000")}" aria-label="${esc(name)}">
       <span>${esc(name)}</span></label>`;
-  // A form whose fields take effect as they change, as the color scheme
-  // does: a look is looked at, so its foot is Reset alone, there when some
-  // of the colors are this person's own.
+  // A setting, as every one is: the fields change the preview as they
+  // change, and Save writes the look, Revert putting the saved one back;
+  // Reset to the preset, there when some of the colors are this person's
+  // own, takes them away and stages that too.
   const n = Object.keys(mine).length;
+  const staged = !!pfTermStaged && termLookKey(pfTermStaged) !== termLookKey(state?.term_look || {});
   return formBox({groups: [
       {fields: [...PF_TERM.map(([k, label, opts, dflt]) => formField("pfTerm_" + k, label, `<select id="pfTerm_${k}" data-pfterm="${k}">${opts.map(([v, w]) =>
           `<option value="${v}"${String(look[k] ?? dflt) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>`)),
@@ -302,12 +323,13 @@ function profileTerminal(){
       {fields: [formField("pfTermColors", `The colors of ${PF_TERM[2][2].find(([v]) => v === scheme)?.[1] || scheme}`,
           `<div class="tcolors" id="pfTermColors">${TERM_COLOR_NAMES.map(swatch).join("")}</div>`, {wide: true}),
         formField("pfTermPreview", "How it looks", `<div id="pfTermPreview">${termPreview(pal, look)}</div>`, {wide: true})]}],
-    state: n ? `<span class="state">${n} of them yours</span>` : "",
-    foot: n ? [`<button type="button" data-pftreset>Reset to the preset</button>`] : []});
+    state: `<span class="state">${[staged ? "unsaved" : "", n ? `${n} of them yours` : ""].filter(Boolean).join(" · ")}</span>`,
+    foot: [n ? `<button type="button" class="lead" data-pftreset>Reset to the preset</button>` : "",
+           ...saveVerbs({save: "data-pftsave", revert: "data-pftrevert", dead: !staged})]});
 }
 // The look as the fields say it now, the colors changed of the scheme picked.
 function termLookPicked(root){
-  const term = {}, was = state?.term_look || {};
+  const term = {}, was = pfTermStaged || state?.term_look || {};
   root.querySelectorAll("[data-pfterm]").forEach(x => {
     const k = x.dataset.pfterm;
     term[k] = k === "blink" ? x.checked : k === "size" ? Number(x.value) : x.value;
@@ -323,26 +345,40 @@ function termLookPicked(root){
   return term;
 }
 function wireTerminalLook(root){
-  const save = async term => {
-    const j = await postJSON("/api/users", {action: "prefs", prefs: {term}});
-    if (j.error) return notify(j.error, true);
-    refresh();
+  const redraw = () => { readMoved("profile"); drawPanes(); };
+  // Staged, and the form drawn again for it: a new scheme brings its swatches.
+  const stage = term => {
+    pfTermStaged = termLookKey(term) === termLookKey(state?.term_look || {}) ? null : term;
+    redraw();
   };
   const preview = () => {
     const t = termLookPicked(root), box = root.querySelector("#pfTermPreview");
     if (box) drawHTML(box, termPreview(termPalette(t.scheme, t.colors[t.scheme]), t));
   };
-  root.querySelectorAll("[data-pfterm]").forEach(el => el.onchange = () => { preview(); save(termLookPicked(root)); });
-  // A swatch redraws the preview as it is dragged and saves when it is let go.
+  root.querySelectorAll("[data-pfterm]").forEach(el => el.onchange = () => stage(termLookPicked(root)));
+  // A swatch redraws the preview as it is dragged and stages when it is let go.
   root.querySelectorAll("[data-pftcolor]").forEach(el => {
     el.oninput = preview;
-    el.onchange = () => save(termLookPicked(root));
+    el.onchange = () => stage(termLookPicked(root));
   });
   root.querySelectorAll("[data-pftreset]").forEach(b => b.onclick = () => {
     const t = termLookPicked(root);
     delete t.colors[t.scheme];
-    save(t);
+    stage(t);
   });
+  root.querySelectorAll("[data-pftrevert]").forEach(b => b.onclick = () => { pfTermStaged = null; redraw(); });
+  root.querySelectorAll("[data-pftsave]").forEach(b => b.onclick = () => pressing(b, async () => {
+    const term = pfTermStaged;
+    if (!term) return;
+    busy(b, "Saving");
+    const j = await postJSON("/api/users", {action: "prefs", prefs: {term}});
+    if (j.error) return notify(j.error, true);
+    if (state) state.term_look = term;
+    pfTermStaged = null;
+    notify("Saved: the terminal's look, on every tab of it");
+    redraw();
+    refresh();
+  }));
 }
 
 // Disconnect: asked, then that device signed out; the app finds its token
@@ -352,7 +388,7 @@ function wireTerminalLook(root){
 // with its kind, name, what it takes and its quiet window, Test and Remove;
 // Add opens the form for one kind, its fields the channel's own. A secret
 // field (a token, a webhook address) says only that it is set.
-let pfReach = null;              // {dest, kinds, channels, mail}, or null before the first read
+let pfReach = null;              // {dest, kinds, channels}, or null before the first read
 let pfReachAsked = false;
 let pfReachForm = null;          // {kind, id?} while the form is open
 
@@ -379,8 +415,7 @@ function profileReach(){
           d.last?.at ? ` <span class="pill ${d.last.ok ? "ok" : "bad"}">${d.last.ok ? "sent" : "failed"} ${esc(ago(d.last.at))}</span>` : ""}</div>
         <div class="sub">Takes ${esc((d.kinds || []).map(x => (kinds.find(y => y[0] === x) || [x, x])[1].replace(/^(a |an )/, "")).join(", ") || "nothing")}${
           d.quiet ? `; quiet ${esc(d.quiet.from)} to ${esc(d.quiet.to)}` : ""}${d.last?.why ? `; ${esc(d.last.why)}` : ""}</div></div>
-        <div class="acts"><label class="ndcap"><input type="checkbox" data-reachon="${esc(d.id)}"${d.on ? " checked" : ""}> on</label>
-          <button type="button" data-reachedit="${esc(d.id)}">Edit</button><button type="button" data-reachtest="${esc(d.id)}">Test</button>
+        <div class="acts"><button type="button" data-reachedit="${esc(d.id)}">Edit</button><button type="button" data-reachtest="${esc(d.id)}">Test</button>
           <button type="button" class="danger" data-reachrm="${esc(d.id)}">Remove</button></div></div>`).join("");
     const form = pfReachForm && pfReachForm.kind === k ? profileReachForm(pfReachForm, ch, kinds) : "";
     const status = on ? `${on} on` : mine.length ? "off" : "";
@@ -397,8 +432,11 @@ function profileReachForm(f, ch, kinds){
   // One form: what it is, its name and the channel's own fields, what
   // it takes, and the quiet window, Cancel and Save at the foot.
   return `<div class="reachform" data-reachform="${esc(f.kind)}">${formBox({fields: [
-    `<div class="fcell fwide"><div class="hint">${esc(c.label)}${f.kind === "email" && !pfReach?.mail ? ": no mail server is set yet (Controller settings, Mail), so nothing is sent until one is" : ""}</div></div>`,
+    `<div class="fcell fwide"><div class="hint">${esc(c.label)}</div></div>`,
     formField("pfReachName", "Name", `<input id="pfReachName" type="text" value="${esc(was.name || c.label)}" autocomplete="off">`),
+    // On or off is the destination's setting like the rest, saved with them:
+    // off keeps them, so it is turned on again as it was.
+    `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="pfReachOn"${was.on === false ? "" : " checked"}> On: the bell reaches you here</label></div>`,
     ...c.fields.map(([n, label, secret]) => formField("pfReachF_" + n, label, `<input id="pfReachF_${esc(n)}" data-reachf="${esc(n)}" type="${secret ? "password" : "text"}" value="${esc(secret ? "" : (was.fields || {})[n] || "")}" placeholder="${secret && (was.fields || {})[n] ? "set: type to replace" : ""}" autocomplete="off" spellcheck="false">`)),
     formField("pfReachKinds", "Takes", `<div class="fticks" id="pfReachKinds">${kinds.map(([k, w]) => `<label class="ndcap"><input type="checkbox" data-reachk="${esc(k)}" ${!was.kinds || was.kinds.includes(k) ? "checked" : ""}> ${esc(w)}</label>`).join("")}</div>`, {wide: true}),
     formField("pfReachQf", "Quiet from", `<input id="pfReachQf" type="time" value="${esc(was.quiet?.from || "")}">`),
@@ -414,14 +452,6 @@ function wireReach(root){
     const d = (pfReach?.dest || []).find(x => x.id === b.dataset.reachedit);
     if (d){ pfReachForm = {kind: d.kind, id: d.id}; readMoved("profile"); drawPanes(); }
   });
-  // The switch: off keeps its settings, so a kind is turned on again as it was.
-  // The row says it on the press (pfReachNow), and the list is read after.
-  root.querySelectorAll("[data-reachon]").forEach(i => i.onchange = async () => {
-    const id = i.dataset.reachon, on = i.checked;
-    await drawNow(() => pfReachNow(dest => dest.map(d => d.id === id ? {...d, on} : d)),
-                  () => pfTf({action: "reach-on", id, on}));
-    loadReach();
-  });
   root.querySelectorAll("[data-reachcancel]").forEach(b => b.onclick = () => { pfReachForm = null; readMoved("profile"); drawPanes(); });
   root.querySelectorAll("[data-reachsave]").forEach(b => b.onclick = async () => {
     const form = root.querySelector("[data-reachform]");
@@ -431,7 +461,7 @@ function wireReach(root){
     const qf = form.querySelector("#pfReachQf")?.value || "", qt = form.querySelector("#pfReachQt")?.value || "";
     busy(b, "Saving");
     const r = await pfTf({action: "reach-set", id: pfReachForm?.id || "", kind: pfReachForm?.kind, name: form.querySelector("#pfReachName")?.value || "",
-                          fields, kinds, quiet: qf && qt ? {from: qf, to: qt} : null});
+                          fields, kinds, quiet: qf && qt ? {from: qf, to: qt} : null, on: !!form.querySelector("#pfReachOn")?.checked});
     if (r.error){ const s = form.querySelector("#pfReachSaid"); if (s){ s.textContent = r.error; s.classList.add("bad"); } unbusy(b, "Save"); return; }
     pfReachForm = null;
     notify(`the bell reaches you at ${r.dest.name}`);

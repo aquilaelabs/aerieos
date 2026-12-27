@@ -1,12 +1,14 @@
-// The Clusters page, under Machines beside Nodes: the
-// Kubernetes clusters a space may deploy to, each added once from a
-// kubeconfig, its credential kept sealed on the controller and never shown
-// again. Each cluster a section of its own that folds open (rows you open):
-// its facts as its API last said, its namespaces and the space that owns
-// each, and Test, Rename and Forget on its action bar. Add cluster is on the
-// page's head, its form opening under the list, or the page itself while
-// there is none; a node running k3s from the Library is a press of its own
-// beside it.
+// The Kubernetes page, in the Containers group beside Containers and VMs:
+// a place things run, as a node's Docker is. Each cluster is added once
+// from a kubeconfig, its credential kept sealed on the controller and never
+// shown again. Each cluster a section of its own that folds open (rows you
+// open): its facts as its API last said, a table of its namespaces with the
+// space that owns each and what runs there, as Containers lists every
+// container with its space, and Test, Rename and Forget on its action bar.
+// Add cluster is on the page's head, its form opening under the list, or the
+// page itself while there is none; a node running k3s from the Library is a
+// press of its own beside it. Its old address, #/machines/clusters, still
+// opens it (openRoute).
 //
 // Chrome from docSurface; data from GET /api/clusters, read when the page
 // opens and after each change.
@@ -19,7 +21,7 @@ let clAdding = false;            // the Add form shown with clusters already kep
 let clDraft = {name: "", text: ""};
 
 function openClustersTab(){
-  openTab({kind: "clusters", arg: "__clusters", label: "Clusters"});   // its kind's open reads the list
+  openTab({kind: "clusters", arg: "__clusters", label: "Kubernetes"});   // its kind's open reads the list
 }
 
 function loadClusters(){
@@ -47,9 +49,7 @@ function clBody(c){
     ["CPU", f.cpu ? `${f.cpu_used !== undefined ? `${f.cpu_used} of ` : ""}${f.cpu} core${f.cpu === 1 ? "" : "s"}${f.cpu_used !== undefined ? " in use" : ""}` : ""],
     ["Memory", f.mem ? `${f.mem_used !== undefined ? `${humanBytes(f.mem_used)} of ` : ""}${humanBytes(f.mem)}${f.mem_used !== undefined ? " in use" : ""}` : ""],
     ["Asked", f.at ? ago(f.at) : "never"]].filter(([, v]) => v), "clfacts");
-  const nsList = ns.length
-    ? `<div class="field"><label>Namespaces</label><div class="sub">${ns.map(n => `${esc(n.name)}${n.space ? ` <span class="dim">(${esc(projLabel(n.space))})</span>` : ""}`).join(", ")}</div></div>`
-    : "";
+  const nsList = ns.length ? `<div class="field"><label>Namespaces</label>${clNamespaces(ns)}</div>` : "";
   return `<div class="field">${facts}</div>
     ${f.error ? `<div class="field"><div class="notice warn">${esc(f.error)}</div></div>` : ""}
     ${c.insecure ? `<div class="field"><div class="hint warn">Its certificate is not checked: the kubeconfig says insecure-skip-tls-verify.</div></div>` : ""}
@@ -58,6 +58,28 @@ function clBody(c){
       <button type="button" data-clact="test" data-cl="${esc(c.id)}">Test</button>
       <button type="button" data-clact="rename" data-cl="${esc(c.id)}">Rename</button>
       <button type="button" class="caution" data-clact="forget" data-cl="${esc(c.id)}">Forget</button></div></div>` : ""}`;
+}
+
+// A cluster's namespaces as a table: each with the space that owns it, a
+// link to that space's Kubernetes view, and what runs there with how much
+// of it is ready. A credential that may not list workloads leaves those two
+// cells empty rather than saying none.
+const CL_NS_COLS = [{label: "Namespace"}, {label: "Space"}, {label: "Runs"}, {label: "Ready", w: "6rem", num: true}];
+function clNamespaces(ns){
+  const runs = n => (n.workloads || []).map(w => `${w.name}${w.desired !== 1 || w.ready !== 1 ? ` ${w.ready}/${w.desired}` : ""}`).join(", ");
+  const ready = n => {
+    const w = n.workloads || [];
+    if (!w.length) return "";
+    const up = w.filter(x => x.ready >= x.desired).length;
+    return up === w.length ? `${up} of ${w.length}` : `<span class="pill warn">${up} of ${w.length}</span>`;
+  };
+  return tblWrap(CL_NS_COLS, ns.map(n => `<div class="row">${tblLine(CL_NS_COLS, [
+    esc(n.name),
+    n.space ? (state?.projects || []).some(p => p.name === n.space)
+      ? `<a href="#/spaces/${esc(encodeURIComponent(n.space))}/kubernetes" class="pagelink">${esc(projLabel(n.space))}</a>` : esc(projLabel(n.space))
+      : `<span class="dim">none here</span>`,
+    Array.isArray(n.workloads) ? (n.workloads.length ? esc(runs(n)) : `<span class="dim">nothing</span>`) : "",
+    ready(n)])}</div>`).join(""), "clns");
 }
 
 function clAddBody(canCancel){
@@ -82,7 +104,7 @@ function renderClustersInto(i){
   d.setBar("");
   if (clustersData === null){
     drawHTML(d.list, clustersErr ? `<div class="field"><div class="notice bad">${esc(clustersErr)}</div></div>`
-      : skTpl(pageHead({title: "Clusters", line: [{value: GHOST, label: ""}]}) + docSection("clusters", "add", "Add cluster", "", skRows(2))));
+      : skTpl(pageHead({title: "Kubernetes", line: [{value: GHOST, label: ""}]}) + docSection("clusters", "add", "Add cluster", "", skRows(2))));
     if (!clustersErr && !readBusy("clusters")) loadClusters();
     return;
   }
@@ -92,7 +114,7 @@ function renderClustersInto(i){
   const k3s = (clustersData.k3s || []).map(k => `<button type="button" data-clk3s="${esc(k.node)}" data-clk3sname="${esc(k.name)}">Add k3s on ${esc(k.name)}</button>`).join("");
   // Add cluster on the head's action row once one is kept, as Schedules,
   // Users and Roles have theirs: it stood alone at the list's foot.
-  const head = pageHead({title: "Clusters", line: [{text: rows.length ? `${rows.length} cluster${rows.length === 1 ? "" : "s"}` : "none yet"},
+  const head = pageHead({title: "Kubernetes", line: [{text: rows.length ? `${rows.length} cluster${rows.length === 1 ? "" : "s"}` : "none yet"},
     down ? {text: `${down} not answering`, tone: "warn"} : null],
     actions: may && rows.length && !clAdding ? `${k3s}<button type="button" id="clAddOpen">Add cluster</button>` : ""});
   const items = rows.map(c => docSection("clusters", `c:${c.id}`, c.name, clStatus(c), clBody(c),

@@ -267,7 +267,7 @@ def run_exec(job):
     env = dict(os.environ)
     env.update({str(k): str(v) for k, v in (spec.get("env") or {}).items()})
     # Where it runs: the job's cwd when it names one, as the real agent's
-    # (a lent phone's shot names /tmp, report #56), else the data store.
+    # (a job naming /tmp), else the data store.
     cwd = str(spec.get("cwd") or CDIR_ROOT)
     state, code = stream(job, [0], argv, cwd, env, timeout=120)
     # Its outputs uploaded as the real agent's deliver() does: by basename,

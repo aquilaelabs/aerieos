@@ -1,7 +1,6 @@
 """The apps a person installs, shipped with every controller and kept current
-by it: the Android app, the VS Code extension and the
-Windows companion, each built for every release and attached to it with its
-sha256 (the android app and companion app workflows).
+by it: the Android app, built for every release and attached to it with its
+sha256 (the android app workflow).
 
 Which of them this controller offers is chosen on the Settings page (the
 apps_* switches, settings.py), or by the seed file a generator writes beside
@@ -10,8 +9,7 @@ once a day the controller fetches each offered app from the release that
 matches its own version (the newest release when none does, and says so),
 holds it to the release's signed list of its files and to its sha256
 file, keeps it under /config/apps, and serves it at /apps/NAME/FILE to
-anybody signed in and to a device's app, which is how the companion keeps
-itself current. Nothing here runs a file it fetched.
+anybody signed in. Nothing here runs a file it fetched.
 
 The signed list is what makes a file AerieOS's: the sha256 beside a file is
 the release's word for itself, and whoever can replace a file on a release
@@ -67,16 +65,8 @@ MAX_BYTES = 200 << 20
 # person downloads; the rest go beside it.
 APPS = {
     "android": {"title": "Android app", "setting": "apps_android",
-                "does": "The notebook, the bell and your sessions on a phone, and the phone lent to a space.",
+                "does": "The notebook, the bell and your sessions on a phone.",
                 "files": [("aerieos-app-", ".apk")]},
-    # dev: offered only with Offer dev features on, until walked on a real
-    # Windows PC and a real VS Code.
-    "vscode": {"title": "VS Code extension", "setting": "apps_vscode", "dev": True,
-               "does": "A space's files and its terminal in VS Code, opened from the controller.",
-               "files": [("aerieos-vscode-", ".vsix")]},
-    "companion": {"title": "Windows companion", "setting": "apps_companion", "dev": True,
-                  "does": "A folder on a Windows PC kept in step with a space both ways, for a tool that only runs there.",
-                  "files": [("aerieos-companion-", ".exe"), ("aerieos-companion-", ".pyz")]},
 }
 SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,120}$")
 # Who may sign a release: this build's own copy of config/release-signers,
@@ -172,15 +162,9 @@ def image_attention(own_node_id):
              "key": f"image-signed:{im.get('version')}:{str(im.get('registry') or '')[7:19]}"}]
 
 
-# Whether dev features are offered (settings' offer_unvetted), set by server.py.
-unvetted_ok = lambda: False  # noqa: E731
-
-
 def offered(name):
-    """On in Settings, and for a dev app, dev features on too: neither
-    fetched, listed nor served otherwise."""
-    a = APPS[name]
-    return bool(_setting(a["setting"])) and (not a.get("dev") or bool(unvetted_ok()))
+    """On in Settings: neither fetched, listed nor served otherwise."""
+    return bool(_setting(APPS[name]["setting"]))
 
 
 def _index():
@@ -207,9 +191,7 @@ def view():
     out = []
     for name, a in APPS.items():
         h = held.get(name) or {}
-        if a.get("dev") and not unvetted_ok():
-            continue
-        out.append({"name": name, "title": a["title"], "does": a["does"], "offered": offered(name), "dev": bool(a.get("dev")),
+        out.append({"name": name, "title": a["title"], "does": a["does"], "offered": offered(name),
                     "version": h.get("version", ""), "absent": (idx.get("absent") or {}).get(name, ""),
                     "files": [{"file": f["file"], "sha256": f["sha256"], "size": f["size"],
                                "url": f"/apps/{name}/{f['file']}"}
@@ -284,7 +266,7 @@ def signers():
 
 
 # The signed list itself and its signature, by tag, as the last look read
-# them: handed to the companion with the files, so it checks the signature
+# them: handed to the app with the files, so it checks the signature
 # with keys of its own and not on this controller's word.
 _proof = {}
 
@@ -413,8 +395,8 @@ def check():
     tag = str((rel or {}).get("tag_name") or "")
     idx = {"apps": held, "checked": int(time.time()), "problem": err, "absent": absent, "signature": signature,
            "release": tag or idx.get("release") or "", "matched": matched,
-           # The signed list the held files were taken on, kept for the
-           # companion's own check; the one before stays while
+           # The signed list the held files were taken on, kept for an
+           # app's own check; the one before stays while
            # nothing new was taken.
            "proof": _proof.get(tag) if tag and not refused else idx.get("proof"),
            # The container edition's image against its signed release.

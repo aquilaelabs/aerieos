@@ -61,7 +61,7 @@ TABLE = {
                            {"label": "Trivy (Apache 2.0)", "url": "https://github.com/aquasecurity/trivy/blob/main/LICENSE"},
                            {"label": "mobsfscan (LGPL 3.0)", "url": "https://github.com/MobSF/mobsfscan/blob/main/LICENSE"}]},
     # A one-node Kubernetes cluster: installed and removed from its
-    # card, and added to the Clusters page from there.
+    # card, and added to the Kubernetes page from there.
     "k3s": {"module": "k3s", "grant": "configure", "page": False,
             "terms": [{"label": "k3s (Apache 2.0)", "url": "https://github.com/k3s-io/k3s/blob/main/LICENSE"}]},
 }
@@ -183,7 +183,7 @@ def rows(nid, may=None, held=()):
     deployed there, what its Remove says, and its pack's digest. `may` is
     asked each one's grant and leaves out a service it refuses; a pack
     that does not validate is left out too, and one named in `held` (a
-    service nobody has proven, where dev features are off) is listed only
+    service nobody has proven) is listed only
     on a node that holds it already."""
     import toolpacks                                        # noqa: PLC0415 (it reads this table as it loads)
     out = []

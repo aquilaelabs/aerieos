@@ -13,8 +13,9 @@ the account's transcripts and nowhere else. `audit [DAYS]` is `aerie rules
 audit`: the same conversations counted against the rules that refuse
 commands. `label ID WORDS`, `note ID WORDS`, `keep ID` and `unkeep
 ID` say something of one of the account's own: the name and the note
-its person reads it by, and whether a copy of it is kept past its agent's
-own cleanup. AERIE_PROJECT is the project. The auth header is bbapi's own
+its person reads it by, and whether it is kept: every conversation is
+archived past its agent's own cleanup, and a kept one is never trimmed
+when the archive is over its size. AERIE_PROJECT is the project. The auth header is bbapi's own
 (AERIE_AUTH_HEADER, from aerie).
 """
 import os
@@ -87,8 +88,8 @@ if verb in ("label", "note", "keep", "unkeep"):
     elif verb == "note":
         print(f"noted on {argv[1]}" if r.get("note") else f"{argv[1]} has no note now")
     else:
-        print(f"{argv[1]} is kept: a copy stays on the controller past its agent's own cleanup" if r.get("kept")
-              else f"{argv[1]} is no longer kept: it lasts as long as its agent keeps it")
+        print(f"{argv[1]} is kept: never trimmed when the archive is over its size" if r.get("kept")
+              else f"{argv[1]} is no longer kept: it stays archived until the archive is over its size")
     raise SystemExit(0)
 
 if verb == "audit":

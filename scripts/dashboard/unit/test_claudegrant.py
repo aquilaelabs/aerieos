@@ -20,6 +20,20 @@ class Record(unittest.TestCase):
         self.home = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.home, True)
 
+    def test_a_sign_in_that_took_lifts_the_refusal_the_same_account_left(self):
+        # The node's heartbeat says the same account as before, which is no
+        # news to it: the sign-in job's success is what takes the mark off.
+        claudegrant.report(self.home, "n_1", "sam@example.org", "max", program="no", kept_at=1000)
+        self.assertTrue(claudegrant.on(self.home, "n_1")["refused"])
+        self.assertFalse(claudegrant.accepted(self.home, "n_2"))
+        self.assertTrue(claudegrant.on(self.home, "n_1")["refused"])
+        self.assertTrue(claudegrant.accepted(self.home, "n_1"))
+        on = claudegrant.on(self.home, "n_1")
+        self.assertNotIn("refused", on)
+        self.assertEqual((on["email"], on["plan"]), ("sam@example.org", "max"))
+        self.assertFalse(claudegrant.accepted(self.home, "n_1"))
+        self.assertFalse(claudegrant.accepted("", "n_1"))
+
     def test_a_fresh_account_is_signed_in_nowhere(self):
         self.assertEqual(claudegrant.nodes_of(self.home), {})
         self.assertEqual(claudegrant.nodes_of(""), {})
@@ -158,7 +172,7 @@ class WhichNode(unittest.TestCase):
 
     def test_one_that_is_not_answering(self):
         self.assertIn("not answering", signin.cannot(self.node(live=False)))
-        self.assertIn("draining and takes no new work", signin.cannot(self.node(state="draining")))
+        self.assertIn("paused and takes no new work", signin.cannot(self.node(state="draining")))
 
     def test_one_that_runs_no_sessions(self):
         self.assertIn("runs no sessions", signin.cannot(self.node(reported={})))

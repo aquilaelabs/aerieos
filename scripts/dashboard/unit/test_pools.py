@@ -86,6 +86,34 @@ class BackupFolder(unittest.TestCase):
         self.pm.give_backup_dir(top2, me)
         self.assertFalse(os.path.exists(os.path.join(other, "backup")), "a link where the folder goes is not followed")
 
+    def test_another_disk_or_share_mounted_to_write_gets_the_folder_too(self):
+        """The one place a copy is off the machine: a disk's or an NFS
+        export's folder is given to the account, an SMB share's is made
+        and left (its files' owner is the mount's), and one read-only or
+        off is not touched."""
+        import tempfile
+        from unittest import mock
+        root = tempfile.mkdtemp()
+        for n in ("usb", "smb", "ro", "off"):
+            os.makedirs(os.path.join(root, n))
+        pm = self.pm
+        array = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".array"]
+
+        class A(pm.PoolsMixin):
+            state = {"ext_mounts": [{"name": "usb", "kind": "disk", "on": True}, {"name": "smb", "kind": "smb", "on": True},
+                                    {"name": "ro", "kind": "nfs", "on": True, "ro": True}, {"name": "off", "kind": "nfs", "on": False}]}
+        given = []
+        with mock.patch.dict(os.environ, {"AERIE_OTHER_ROOT": root}), mock.patch.object(pm.os, "geteuid", return_value=0), \
+             mock.patch.object(pm, "controller_account", return_value=(1, 2)), mock.patch.object(pm, "pools_now", return_value=[]), \
+             mock.patch.object(array, "array_now", return_value={}), mock.patch.object(pm.os.path, "ismount", return_value=True), \
+             mock.patch.object(pm, "give_backup_dir", side_effect=lambda top, acct, owned=True: given.append((os.path.basename(top), acct, owned))):
+            A().backup_dirs_pass()
+        self.assertEqual(given, [("usb", (1, 2), True), ("smb", (1, 2), False)])
+        top = tempfile.mkdtemp()
+        self.pm.give_backup_dir(top, (os.getuid() + 1, os.getgid()), owned=False)
+        names = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".names"]
+        self.assertTrue(os.path.isdir(os.path.join(top, f".{names.SLUG}", "backup")), "made, and no owner asked of a share")
+
     def test_the_account_is_read_from_the_controllers_environment(self):
         import tempfile
         import pwd
@@ -124,6 +152,8 @@ class TheAgent(unittest.TestCase):
             return STATUS
         if argv[1:3] == ["get", "-H"]:
             return "/mnt/tank\n"
+        if argv[1:3] == ["get", "-Hp"] and "used,available" in argv:
+            return "1073741824\n2147483648\n"
         return ""
 
     def test_the_census_reads_each_pool_whole(self):
@@ -135,6 +165,8 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(p["vdevs"], [{"type": "mirror", "state": "online", "disks": [{"id": "ata-WDC_WD20EFRX_WD-A", "state": "online"}, {"id": "ata-WDC_WD20EFRX_WD-B", "state": "online"}]}])
         self.assertIn("scrub repaired 0B", p["scrub"])
         self.assertEqual(p["errors"], "No known data errors")
+        # What can be stored, beside the raw size zpool list counts.
+        self.assertEqual((p["used_mb"], p["avail_mb"]), (1024, 2048))
 
     def run_job(self, cfg):
         job = Job()

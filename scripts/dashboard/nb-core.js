@@ -47,7 +47,7 @@ function getNotebook(project){
 function openNotebook(name, view){
   // A project with no repository has no notebook: what there is to
   // open is its settings, as its card's Settings opens them.
-  if ((state?.projects || []).find(x => x.name === name)?.work) return renameProject(name, "project");
+  if ((state?.projects || []).find(x => x.name === name)?.work) return openSpaceSettings(name);
   openTab({kind: "notebook", arg: name, label: "Notebook: " + projLabel(name)});
   // Overview is the Briefing view under the name it is shown by, as the
   // address has it; a view the notebook has no pane for opens on its first
@@ -962,7 +962,6 @@ const NB_VIEWS = [
   // What runs in the space's Kubernetes environments: read
   // again as an environment or a deploy moves.
   {key: "kubernetes", label: "Kubernetes", group: "ship", read: nb => nbKubeLoad(nb), watch: {deploy: nb => nbKubeLoad(nb)}},
-  {key: "discord", label: "Discord", group: "ship", read: nb => nbDiscordLoad(nb), watch: {discord: nb => nbDiscordLoad(nb)}},
   // A release's APK looked for and signed, by the press or the
   // hourly look: the Releases section follows it to its end.
   {key: "signing", label: "Signing", group: "ship", read: nb => nb.loadSigning(), watch: {releasesign: nb => nb.loadSigning()}},

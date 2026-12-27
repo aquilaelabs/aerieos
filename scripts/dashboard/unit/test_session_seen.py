@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import server  # noqa: E402
 
-CARRIED = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(HERE, "..", "..", "..", "packs", "agents", "*", "bbtool.json")))
+CARRIED = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(HERE, "..", "..", "..", "test", "agent-packs", "*", "bbtool.json")))
 
 
 class Seen(unittest.TestCase):
@@ -23,7 +23,7 @@ class Seen(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.state, self.build, self.revs = Path(d.name), "1.0", {"bug": "a"}
         for name, value in (("STATE", self.state), ("_build_now", lambda: self.build), ("_seen_now", lambda p, w: dict(self.revs)),
-                            ("_diag_watch", lambda *a: []), ("_start_only", lambda p: {}),
+                            ("_start_only", lambda p: {}),
                             ("write_json", lambda p, d, sync=True: Path(p).write_text(json.dumps(d)))):
             m = mock.patch.object(server, name, value)
             m.start()

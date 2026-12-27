@@ -54,7 +54,6 @@ One word for each thing, here and in the catalog's own docs:
 | **proven** | An entry's pin is proven when a scripted walk of it on a running AerieOS passed and the catalog keeps the result. An ordinary install lists only what is proven ([Proven before it is served](#proven-before-it-is-served)). |
 | **Software update** | The button on a Library card or an Installed row when something newer can be installed on that node. It opens a dialog that says what changes, and that dialog's **Update** runs it. |
 | **Manifest update** | The button in a pack's own dialog that keeps a newer manifest of it here. It installs nothing. |
-| **dev features** | A switch of a test install (**Offer dev features**, on the Debug page of a controller started in debug mode). It is off on an ordinary install, and nothing on this page needs it. With it on the header says dev, and the Library also offers what is not proven yet. |
 
 ## Adding one
 
@@ -88,17 +87,8 @@ shows.
    **Toolchains**, and tick it. A pack starts off in every space, so
    adding one hands it to nobody by itself.
 
-**A pack with no repository** is a dev feature. With dev features on,
-the dialog also asks where the pack comes from, and offers two more ways
-beside **A repository**: **Paste bbtool.json**, the manifest alone, which
-is the whole pack when its install steps need no script of its own; and
-**Upload files**, a zip or tar of the pack's folder with the `bbtool.json`
-at its top beside the scripts it runs (a single top-level folder is
-dropped, and it is at most 8 MB, since every node carries it). A pack made
-this way is kept on the controller as a repository of its own, its version
-a commit there, and the nodes take it from the controller. With dev
-features off, as on every ordinary install, a pack is added from a
-repository and a paste or an upload is refused.
+**A pack is added from a repository.** A manifest pasted or a folder
+uploaded, with no repository behind it, is refused.
 
 **A coding agent you sideload is not offered by itself.** A pack that
 carries an `agent` block installs its program like any pack, but Start
@@ -689,9 +679,9 @@ Everything AerieOS ships is a pack in this same format too: under
 recipe `config/toolchains.json` has for it under `shipped` (where it is
 fetched from, how it is verified, the system packages it needs), under
 `packs/services/` one per service AerieOS deploys (the model router, nginx,
-the scanners), and under `packs/agents/` one folder per coding agent: a
-whole pack, with its install, its layout and its `agent`, written by hand
-and kept there as the source. All carry `"tier": "official"`; a pack
+the scanners). No coding agent comes with AerieOS: each is a whole pack
+of the catalog's, with its install, its layout and its `agent`, written by
+hand in the catalog's `packs/agents/`. All carry `"tier": "official"`; a pack
 you add is `url`, and a pack from the vetted catalog takes the tier its
 index entry says (the Library reads official and `aerie` as Packaged by Aerie).
 The word in the manifest is not what makes a pack official: AerieOS reads
@@ -702,24 +692,24 @@ official). A pack you add by its address, paste or upload that says
 An agent whose manifest cannot name how it takes the guards is
 not a pack and is not listed. The toolchains' and the services' files are
 written from the tables by `tools/packs-export.py --write`, and `aerie
-lint` fails when they drift or when an agent's manifest does not pass the
-one reading, so the format is one.
+lint` fails when they drift, so the format is one.
 
 A coding agent's official pack is no different from anybody's
-([A coding agent of your own](#a-coding-agent-of-your-own)): the image
-carries the five, the controller keeps each as a pack when it starts, and
-the catalog's later copy is kept in its place by Software update
-([agents.md](agents.md#where-an-agent-comes-from)). The same folders live
-in the catalog repository (`packs/official/NAME`, `packs/agents/NAME`,
-written there by `tools/packs-export.py --catalog DIR`), and its index
+([A coding agent of your own](#a-coding-agent-of-your-own)): an install
+keeps it from the catalog when a person installs it from the Library, and
+a later pin by Software update
+([agents.md](agents.md#where-an-agent-comes-from)). The official folders
+live in the catalog repository (`packs/official/NAME` and `packs/services/NAME`
+written there by `tools/packs-export.py --catalog DIR`, `packs/agents/NAME`
+kept there by hand), and its index
 pins every one of them at tier official to the catalog's own commit
 (`--catalog DIR --index`, then the maintainer signs), so the catalog is the
 one list of everything official and an install's Library shows each once.
 
 ### A coding agent of your own
 
-A coding agent is a pack: the five AerieOS carries and one you write are
-the same manifest, read by the same code. Its `agent` block is an adapter
+A coding agent is a pack: the catalog's and one you write are the same
+manifest, read by the same code. Its `agent` block is an adapter
 of data, never code: it says how AerieOS starts the agent, hands it the
 briefing and holds it to the guards. The pack installs the agent's program
 like any pack (its `install` steps, its `layout.bin` on `PATH`), and a
@@ -1086,7 +1076,7 @@ uses is never wrong.
 | 7.6 | A coding agent that says how its shell tool runs a command in the background (`agent.hooks.background`), so the rule that a build or a test run goes there is held for it; and its own tools that keep its list of what it is doing (`agent.hooks.plan`), which a session held while AerieOS is away may still use; and what its pane's title and its input box show (`agent.title`, `agent.pasted`), read for it where they were read for Claude Code alone. | Takes the entry and leaves these out: it refuses that agent's builds and tests as a run in the foreground, and a held session's plan is held by the list that release carries. | the release after 0.9.0-dev.7247 |
 | 7.7 | A coding agent whose conversation log is written one row a step (`agent.log` `steps`: a person's input, the model's reply with its tool calls, and each call's result after it, as Gemini's Antigravity writes them), so its conversations are listed and resumed. | Takes the entry and leaves the log out: that agent's conversations are not listed or resumed there. | 0.9.0-dev.7369 |
 | 7.8 | A coding agent whose resume words name the session's tree (`{tree}` in `agent.launch.resume.args`), for a program that otherwise asks at the keyboard which directory a conversation recorded in another goes on in, as Codex CLI does when a conversation moves between a person's sessions (`-C`). | Refuses that agent's manifest where `{tree}` stands, so the entry's earlier pin is the one it installs. | the release after 0.9.0-dev.7369 |
-| 7.9 | A coding agent whose program goes on with a conversation only in the tree it was recorded in (`agent.launch.resume.same_tree`), as Grok's does: Resume opens such a conversation in the session whose tree it was recorded in, and a resume asked for in another is refused in a sentence. And an index whose pins carry their proofs (`proofs`, a pin's `proof`, an entry's `proven` pin): a pin nobody has proven is listed only on an install with dev features on, marked unproven, and every other install stays on the entry's proven pin. | Refuses that agent's manifest where `same_tree` stands, so the entry's earlier pin is the one it installs; reads every pin as it did, proven or not. | the release after 0.9.0-dev.7385 |
+| 7.9 | A coding agent whose program goes on with a conversation only in the tree it was recorded in (`agent.launch.resume.same_tree`), as Grok's does: Resume opens such a conversation in the session whose tree it was recorded in, and a resume asked for in another is refused in a sentence. And an index whose pins carry their proofs (`proofs`, a pin's `proof`, an entry's `proven` pin): a pin nobody has proven is not listed, and an install stays on the entry's proven pin. | Refuses that agent's manifest where `same_tree` stands, so the entry's earlier pin is the one it installs; reads every pin as it did, proven or not. | the release after 0.9.0-dev.7385 |
 | 7.10 | A toolchain or a tool pack that shows itself working (`use`: up to four real uses of it, each the files it starts from, the words it runs and what it prints, [Showing that it works](#showing-that-it-works)), run in an empty folder of a session after the install by the walk that proves an entry, where its `verify` says only that the tool is there. And a Docker app that says how to tell it is working (`check`: the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing, [Docker apps in the catalog](#docker-apps-in-the-catalog)). | Takes the entry and leaves both out: nothing of an install reads either. | the release after 0.9.0-dev.7385 |
 | 7.11 | Agent skills (`skills`: the folders a pack carries that each hold a `SKILL.md`, by name, [Agent skills](#agent-skills)), which a session of any coding agent finds among its own skills on a space with the pack switched on; and where a coding agent reads skills from (`agent.skills.dir`). | Takes the entry and leaves the skills out: its sessions are given none. | the release after 0.9.0-dev.7467 |
 | 8.11 | A pack that is its agent skills alone (`"kind": "skills"`): it names no verb and installs nothing but its own files. A toolchain or a tool pack that carries skills beside its tools stays in the format it was written in. | Says the pack needs a later AerieOS, and adds nothing. | the release after 0.9.0-dev.7467 |
@@ -1528,9 +1518,7 @@ the pin then says `proof`, and the entry keeps its last proven pin under
 Once the index records proofs, the Library lists an entry at its newest
 pin only where that pin is proven. A newer pin nobody has walked is passed
 over for the proven one, so Software update does not offer it, and an
-entry that was never proven is not listed. An install with dev features on
-lists the unproven ones too, each with an `unproven` pill and a line in
-its Details that says what is not proven. A sideloaded pack is untouched:
+entry that was never proven is not listed. A sideloaded pack is untouched:
 it is yours to judge.
 
 What is walked, and when, differs by what an entry is:
@@ -1538,9 +1526,7 @@ What is walked, and when, differs by what an entry is:
 - **A coding agent is walked at every pin, and again for every AerieOS
   release.** Its maker changes it often and AerieOS drives it through its
   own screens, so a pin of it that moves is unproven until that exact pin
-  is walked. Until then the newer version is listed only on an install
-  with dev features on, and every other install stays on the last proven
-  pin.
+  is walked. Until then an install stays on the last proven pin.
 - **Everything else is walked once**: a toolchain, a tool pack, a service
   or a Docker app is walked when it is first added, and again only when a
   person edits its recipe or it is written for another pack format or
@@ -1554,35 +1540,33 @@ What is walked, and when, differs by what an entry is:
   replaces (an image by `tools/image-scan.py`, a download by
   `tools/download-scan.py`, both the catalog's).
 
-The walks are scripts of AerieOS's own, under `tools/proof/`, each run
-against a running install. Every step reads the outcome back, never the
+The walks are the maintainers' scripts, each run against a running
+install of the release. Every step reads the outcome back, never the
 absence of a symptom, and the result file names the pack that was walked
-(its commit, or the digest of the folder a release carries).
+(its commit, or the digest of the folder of a service a release carries).
 
 | Walk | For | What it does |
 |---|---|---|
-| `agent-walk.sh URL AGENT SPACE` | A coding agent | A session starts, a hook of it is heard during a turn, the turn is let end, the conversation is resumed beside a running session and the resumed agent is asked which directory it is in, and each session ends. The result names the program's version. |
-| `pack-walk.sh URL NAME SPACE` | A toolchain or a tool pack | The Library's own job installs it (after a removal with `--fresh`, or its Software update with `--update`), its row says how its download was checked, and each `use` its own manifest carries runs in an empty folder of a session on that node ([Showing that it works](#showing-that-it-works)). For one of AerieOS's own whose manifest carries none, the one use `config/proofs/uses.json` names for it runs. |
-| `app-walk.sh URL NAME SPACE` | A Docker app | The Library keeps it at its pin, New container makes a container from its panel as it stands, its Build brings it up, the app is asked as its own `check` says (one with no `check` is asked for `/` on its ports), and Remove takes it off again. |
-| `service-walk.sh URL NAME SPACE` | A service | The Library's own Install deploys it where it is not there, its container runs, and one real use of it passes (nginx and k3s answer on their ports, the model router says it is alive, the scanners finish a run asked for now). |
+| `agent-walk` | A coding agent | A session starts, a hook of it is heard during a turn, the turn is let end, the conversation is resumed beside a running session and the resumed agent is asked which directory it is in, and each session ends. The result names the program's version. |
+| `pack-walk` | A toolchain or a tool pack | The Library's own job installs it (after a removal, or its Software update), its row says how its download was checked, and each `use` its own manifest carries runs in an empty folder of a session on that node ([Showing that it works](#showing-that-it-works)). For one of AerieOS's own whose manifest carries none, the one use `config/proofs/uses.json` names for it runs. |
+| `app-walk` | A Docker app | The Library keeps it at its pin, New container makes a container from its panel as it stands, its Build brings it up, the app is asked as its own `check` says (one with no `check` is asked for `/` on its ports), and Remove takes it off again. |
+| `service-walk` | A service | The Library's own Install deploys it where it is not there, its container runs, and one real use of it passes (nginx and k3s answer on their ports, the model router says it is alive, the scanners finish a run asked for now). |
 
 So a pack of yours is proven by what its own manifest says: a toolchain's
 or a tool pack's `use`, a Docker app's `check`. That is why the catalog
 asks every new entry for them.
 
-The coding agents and the services a release carries itself
-(`packs/agents`, `packs/services`) are held the same way.
+The services a release carries itself (`packs/services`) are held the
+same way.
 `config/proofs/NAME.json` is the walk's result for the folder as it
 stands, by its digest, so a manifest edited after its walk is unproven
 again; `tools/proof/carried.py` lists each one's standing and `stamp NAME
 RESULT.json` keeps a result. One nobody can walk yet is named in
-`config/proofs/carried.json` with the reason, and an install offers it
-only with dev features on (a service a node already holds stays listed
-there). A release is refused while a carried pack is neither proven nor
-named (the release rule `proofs`), and a carried coding agent is proven
-for a release only by a walk made since the last one (`each_release` in
-`carried.json`): the agents are walked again before every cut, the rest
-when they change.
+`config/proofs/carried.json` with the reason, and an install does not
+offer it (a service a node already holds stays listed there). A release is refused while a carried pack is neither proven nor
+named (the release rule `proofs`). No coding agent comes with AerieOS:
+each is proven in the catalog, by a walk of each pin, before an install
+takes it.
 
 The toolchains a release ships (`config/toolchains.json`, written out as
 `packs/official`) are held to the catalog's proofs. `tools/packs-export.py
@@ -1592,8 +1576,8 @@ pins and records the pin, the recipe's digest and the pin's proof in
 installs the recipe that was walked. A recipe edited since it was taken,
 or taken from a pin nobody walked, is unproven: it is pinned and walked in
 the catalog and taken again, or named in `carried.json`, and one named
-there is neither listed nor installed without dev features (a node that
-holds it keeps its row).
+there is neither listed nor installed (a node that holds it keeps its
+row).
 
 ### What is not for this AerieOS
 
@@ -1935,7 +1919,7 @@ on.
 
 A skill is a folder holding a `SKILL.md`: a written procedure, with any
 files it refers to, that a coding agent loads when a task calls for it.
-The agents AerieOS carries all read them, each from a folder of its own.
+The catalog's coding agents all read them, each from a folder of its own.
 A pack lists the skills it carries under `skills` (framework 7.11), and a
 session on a space with the pack switched on finds each among its agent's
 own, whichever agent it is:

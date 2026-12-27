@@ -276,7 +276,7 @@ def _plan(project, instance, action, extra=None):
     # A shipped instance builds nothing on its node (the image came in the
     # tar), and pulls what it lacks: the tar carries the built images alone,
     # and with --pull never a service on a registry image (mariadb:11) met
-    # "No such image" and the move was undone (aquilaeLabs).
+    # "No such image" and the move was undone.
     up = {"name": "starting", "argv": stamped + base + ["up", "-d", "--remove-orphans"]
           + (["--no-build", "--pull", "missing"] if ship else []), "timeout": 1800, "env": env}
     # Every step reads the compose file with the same variables, the build's
@@ -603,15 +603,46 @@ def _plan_spec(project, instance, action, extra=None):
         for k in ("docker-compose.yml", "override.yml"):
             if k in files:
                 files[k] = devapp.env_to_instance(files[k], "${AERIE_INSTANCE_ENV}")
-    make, _cannot = devapp.missing_dirs(project, devapp._config(project, instance), instance)
+    cfg = devapp._config(project, instance)
+    make, _cannot = devapp.missing_dirs(project, cfg, instance)
+    make = list(make) + devapp.present_dirs(project, cfg)
     d = devapp.dev_data_dir(project, instance, make=False)
     return {"project": project, "instance": instance, "action": action,
             "name": devapp._pname(project, instance), "files": files,
             "dirs": sorted(set(list(make) + ([d] if d else []))),
+            # What the node follows before it builds or starts: a path of
+            # the compose file that is a link only it can see (link_watch).
+            "links": devapp.link_watch(project, cfg, instance),
             # Said in the spec as well as implied by the shorter plan, so the
             # bookkeeping does not have to infer intent from a step count.
             "gate": bool(action == "rebuild" and devapp.missing_env(project, instance)),
             "plan": _plan(project, instance, action, extra)}
+
+
+def links_fresh(project, instance, principal):
+    """The instance's node asked again which of its compose file's paths
+    are links, where it told of one: before a session's build waits for a
+    person over a link that may have been taken out of the tree since. The
+    node's word is kept as after any compose job (devapp.links_said), and a
+    node that does not answer in time leaves the list as it was. Whether
+    it answered. Of an instance built on one node and run on another, the
+    one it runs on is asked."""
+    if devapp.queue is None or not devapp.node_links(project, instance):
+        return False
+    nid = devapp._instance_node(project, instance)
+    cfg = devapp._config(project, instance)
+    if not nid or cfg is None:
+        return False
+    r = devapp.queue.compose_read(principal, nid, {"name": devapp._pname(project, instance), "files": {}, "dirs": [],
+                                                   "links": devapp.link_watch(project, cfg, instance)})
+    if r.get("error") or r.get("state") != "succeeded":
+        return False
+    for o in r.get("outputs") or []:
+        if o.get("kind") == "compose" and isinstance(o.get("links"), list):
+            if devapp.links_said(project, instance, o["links"], alone=not shipped(project, instance)):
+                devapp._bump()
+            return True
+    return False
 
 
 def last_line(text):
@@ -675,6 +706,15 @@ def _compose_done(job, state):
     sp = (job or {}).get("spec") or {}
     project, instance = sp.get("project", ""), sp.get("instance") or devapp.MAIN
     action = sp.get("action")
+    # The links the job's node met among the compose file's paths, kept:
+    # what the row lists for a person to acknowledge, and what the next job
+    # carries as acknowledged. Of an instance built on one node and run on
+    # another, each node's word is kept for its own half.
+    for o in ((job or {}).get("outputs") or []) if project else []:
+        if isinstance(o, dict) and o.get("kind") == "compose" and isinstance(o.get("links"), list):
+            if devapp.links_said(project, instance, o["links"], half="build" if sp.get("ship") == "build" else "run",
+                                 alone=not sp.get("ship")):
+                devapp._bump()
     if sp.get("ship") == "build":
         # The build node's half: nothing is recorded against it; the
         # instance node's half follows, or the row says why it did not, in
@@ -726,6 +766,10 @@ def _compose_done(job, state):
                 "loading": "loading the image failed", "stopping": "stopping it failed",
                 "starting": "up failed", "testing": "the tests failed",
                 "preparing": "a bind directory could not be made on the node",
+                # A link out of the space nobody has acknowledged: met
+                # before any step, or before a later one. Said of the job,
+                # not of the container, which may be running as it was.
+                "links": "nothing was run" if not steps else "stopped part way",
                 "checking out": "the branch's files could not be checked out on the node"}.get(step, "")
         # The row says what failed and the last line the step wrote, which
         # is where compose and docker put the reason ("No such image:
@@ -880,36 +924,22 @@ def state_ports(project, instance):
 
 
 def route_set(project, instance, mode, port=None):
-    """Choose how an instance is reached. lan is a record; funnel is a
-    record and a system job on the node (and leaving funnel turns the
-    node's funnel off); public is refused, named as unbuilt."""
+    """Choose how an instance is reached. lan is a record; public is
+    refused, named as unbuilt."""
     if mode not in devapp.ROUTE_MODES:
         return {"error": f"a route is {', '.join(devapp.ROUTE_MODES)}"}
     if mode == "public":
-        return {"error": "public routes are not built; lan and funnel are (docs/nodes.md §7)"}
+        return {"error": "public routes are not built; lan is (docs/nodes.md §7)"}
     try:
         port = int(port) if port not in (None, "") else None
     except (TypeError, ValueError):
         return {"error": "a port is a number"}
     if port is not None and not 1 <= port <= 65535:
         return {"error": "a port is a number between 1 and 65535"}
-    nid = devapp._instance_node(project, instance)
-    was = (devapp._read_rec(project, instance).get("route") or {}).get("mode", "lan")
-    job = None
-    if mode == "funnel" or was == "funnel":
-        if devapp.queue is None or not nid:
-            return {"error": "no node to apply a funnel on"}
-        fport = port or (devapp.route_view(project, instance, state_ports(project, instance)).get("port"))
-        if not fport:
-            return {"error": "a funnel needs a port, and the instance publishes none"}
-        r = devapp.queue.node_funnel(_by.get(), nid, fport, on=(mode == "funnel"))
-        if r.get("error"):
-            return r
-        job = r.get("job")
     with devapp.edit_rec(project, instance, create=True) as rec:
         rec["route"] = {"mode": mode, "port": port}
     devapp._bump()
-    return {"ok": True, "job": job}
+    return {"ok": True, "job": None}
 
 
 def abort_job(project, instance):
@@ -991,7 +1021,24 @@ def _remove_records(project, instance):
     and the agent's completion hook, so the two cannot drift on which of a
     container's traces survive it."""
     if devapp.is_file_source(project, instance):
-        devapp.forget_container(project)
+        # A copy of a written container is an instance beside it under its
+        # name, run from the same compose file: the one removed goes alone,
+        # its env with it, and the file the others run from stays. Forgetting
+        # the name took every copy's record and their compose file with it,
+        # and left them running on their nodes as nobody's.
+        with devapp._lock:
+            d = devapp._load()
+            mine = d.get(project) or {}
+            others = [i for i in mine if i != instance]
+            if others:
+                mine.pop(instance, None)
+                devapp.write_json(devapp.FILE, d)
+        if others:
+            with contextlib.suppress(OSError):
+                devapp.env_path(project, instance).unlink()
+            devapp._bump()
+            return
+        devapp.forget_container(project, keep_app_env=True)
         devapp._bump()
         # ...and a key of its own at a model router goes with it,
         # asked behind the remove: one the router misses goes at its
@@ -1132,7 +1179,7 @@ def state(project, instance=devapp.MAIN):
     if a["on"]:
         cfg = devapp._config(project, instance)
         out["needs_build"] = devapp.needs_build(cfg)
-        rs = devapp.risks(project, cfg)
+        rs = devapp.risks(project, cfg, instance)
         out["risks"] = rs
         out["problems"] = devapp.problems(project, cfg) + devapp.host_map()[1]
         # A compose that reserves the GPU on a node that cannot hand it to a
@@ -1711,7 +1758,7 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
         # takes it, and what it adds meets the gates as the base file's does.
         r = devapp.set_override(project, instance, f(req, "file"))
     elif action == "gpu":
-        # The machine's GPU given to it, nvidia or amd, or none:
+        # The machine's NVIDIA card given to it, or none:
         # the next build takes it, through a file laid over its compose.
         r = devapp.set_gpu(project, instance, f(req, "kind"))
     elif action == "env-get":
@@ -1723,8 +1770,13 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
         # Seeded only when the box opens on an example: a tree with none
         # opens empty, and was said to have started from one (the website's,
         # 22 Nov).
+        # ...and whether a copy or move pulls its image wherever it goes (a
+        # written container whose compose file builds nothing), which Copy
+        # or move's dialog says rather than that its image is shipped.
+        rec = devapp._read_rec(project, instance)
         return {"text": stored or start,
                 "seeded": bool(start),
+                "pulls": rec.get("source") == "file" and not relocate.builds_image(project, instance),
                 "missing": devapp.missing_env(project, instance)}, 200
     elif action == "env-set":
         r = devapp.write_env(project, req.get("text") or "", instance)
@@ -1743,8 +1795,8 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
         import containers
         r = containers.rename_container(project, f(req, "name"), instance)
     elif action == "route":
-        # How the instance is reached (docs/nodes.md §7): lan or funnel,
-        # on which published port.
+        # How the instance is reached (docs/nodes.md §7): lan, on which
+        # published port.
         r = route_set(project, instance, f(req, "mode"), req.get("port"))
     else:
         return {"error": f"unknown action: {action}"}, 400
@@ -1854,6 +1906,11 @@ def request(project, instance, action, req, *, me, principal, dial="", test_cmd=
     # their Allow acknowledges it, so the same file is asked about once.
     if sess and dial == "auto" and action == "rebuild":
         reach = devapp.unacked_risks(project, instance)
+        # ...and a link its node told of is asked about there again first:
+        # taken out of the tree since, it is off the list, and nobody is
+        # asked about a link that is not there any more.
+        if reach and links_fresh(project, instance, principal):
+            reach = devapp.unacked_risks(project, instance)
         if reach:
             dial = "ask"
             req = dict(req, why=("Its compose file asks for more than its own folder: " + "; ".join(reach[:4])

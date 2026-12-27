@@ -147,7 +147,6 @@ const SETTINGS_SAYS = {
   idle: "when an idle session is ended", paths: "the shares and disks this controller uses",
   tunnel: "a hostname that reaches it from outside",
   apps: "the apps your people install, kept current",
-  mail: "the SMTP server the bell goes out through",
   move: "to another home, its nodes following",
   updates: "the release running, the newest, and Update",
   connections: "every outside service this install holds a credential for: who added it, its last use, its expiry, Forget",
@@ -187,7 +186,7 @@ function renderSettingsInto(i){
   if (!state?.settings){
     const titles = [["controller", "Controller"], ["logs", "Logs"], ["reports", "AerieOS bug reports"], ["idle", "Idle sessions"], ["paths", "Storage on this controller"],
       ...(state?.can?.["controller-read"] === false ? [] : [["connections", "Connected services"]]),
-      ...SETTING_GROUPS.filter(g => !g.debug && !g.bare && !NETWORK_GROUPS.includes(g.key)).map(g => [g.key, g.title]),
+      ...SETTING_GROUPS.filter(g => !g.bare && !NETWORK_GROUPS.includes(g.key)).map(g => [g.key, g.title]),
       ["copies", "Backup copies"], ["move", "Move this controller"], ["reset", "Reset AerieOS"]];
     drawHTML(d.list, `${head}<div class="sectjump" data-sects></div>
       ${titles.map(([k, t]) => sect(k, t, "", `<div class="field loading">${skRows(2)}</div>`)).join("")}`);
@@ -296,6 +295,9 @@ const reportsCount = () => reportsList === null ? null : reportsList.length;
 // The channel picked and not yet answered for, drawn over every read until
 // the read after the answer has it (wireUpdates).
 let relChannelHeld = "";
+// ...and the channel picked and not yet saved: a setting, written by the
+// channel's own Save, "" while the pick is the saved one.
+let relChannelStaged = "";
 // The Updates head's word: an update at work, a newer one out, or up to date once the channel
 // in force has named its newest (the dev channel's is a dev build, with no
 // release yet to be up to date with).
@@ -345,25 +347,22 @@ function updatesSection(){
         foot: [h.reboot ? `<button type="button" data-hostreboot="${esc(r.node || "")}">Restart now</button>` : "",
           `<button type="button" data-hostupdate="${esc(r.node || "")}"${r.node && h.pending ? "" : " disabled"}>Apply updates</button>`]})}`;
   // The release channel, on any install.
-  // A form: the channel, the version to install (debug mode), and a
-  // folder of an update file on an AerieOS machine, its verbs at the foot.
+  // A form: the channel, and a folder of an update file on an AerieOS
+  // machine, its verbs at the foot.
+  const ch = relChannelStaged || r.channel;
   const channel = formField("relChannel", "Channel", `<select id="relChannel" data-relchannel>
-        <option value="normal"${r.channel !== "dev" ? " selected" : ""}>Releases</option><option value="dev"${r.channel === "dev" ? " selected" : ""}>Dev builds</option></select>
-      <div class="hint">${r.channel === "dev" ? `The dev channel takes every pre-release CI publishes${r.dev_latest ? `; the newest is ${esc(r.dev_latest)}${r.dev_draft ? " (a draft, seen with this controller's token)" : ""}` : ""}${
-        r.draft_fetch?.tag ? `. ${r.draft_fetch.error ? `The draft ${esc(r.draft_fetch.tag)}: ${esc(r.draft_fetch.error)}` : r.draft_fetch.done ? `The draft ${esc(r.draft_fetch.tag)}'s files are here; Update runs from them` : `Fetching the draft ${esc(r.draft_fetch.tag)}'s files`}` : ""}${
-        helpIcon("A dev build is not a release: it may not come up, and on AerieOS the other slot's fallback is what brings the machine back. A draft not published yet is seen with this controller's token for AerieOS's repository, under Unpublished builds.")}`
+        <option value="normal"${ch !== "dev" ? " selected" : ""}>Releases</option><option value="dev"${ch === "dev" ? " selected" : ""}>Dev builds</option></select>
+      <div class="hint">${ch === "dev" ? `The dev channel takes every pre-release CI publishes${r.dev_latest ? `; the newest is ${esc(r.dev_latest)}` : ""}${
+        helpIcon("A dev build is not a release: it may not come up, and on AerieOS the other slot's fallback is what brings the machine back.")}`
         : `Published releases alone${helpIcon("The dev channel takes every dev build as it is published, which may not come up.")}`}</div>`, {wide: true});
-  // Debug mode alone: any version, the unpublished ones with the token,
-  // older ones too, since a test goes both ways.
-  const pick = r.pick?.length ? formField("relPick", "Version", `<select id="relPick">${
-      r.pick.map(v => `<option value="${esc(v.tag)}">${esc(v.tag)}${v.draft ? " (not published)" : ""}</option>`).join("")}</select>`)
-    + `<div class="fcell fcellbtn"><button type="button" data-relpick="${esc(r.node || "")}" data-os="${os ? "1" : ""}"${r.node ? "" : " disabled"}>Install this version</button></div>` : "";
   return `<div class="row stack2" data-group="Updates"><div class="grow">
       <div class="sub">This install runs ${runs}; the newest ${r.channel === "dev" ? "on the dev channel" : "release"} is ${newest ? esc(newest) : r.at ? "not known" : "asked for a little after a start"} (${when}${r.error ? `; ${esc(r.error)}` : ""}).${notes}</div>
       ${back ? `<div class="sub" data-relback>${esc(back)}.${r.newer_went_back ? " Update tries it again." : ""}</div>` : ""}
       ${r.uncheckable ? `<div class="sub dim" data-relbeyond>A newer release, ${esc(r.uncheckable)}, is out that this build cannot check${r.newer ? `: ${esc(r.newer)} is the one to take first` : ", and nothing it can check is out yet"}.</div>` : ""}
       <div class="sub dim">${how}</div>
-      ${formBox({fields: [channel, pick,
+      ${formBox({fields: [channel], cls: "relchannelbox", state: `<span class="state">${relChannelStaged ? "unsaved" : ""}</span>`,
+        foot: saveVerbs({save: "data-relchannelsave", revert: "data-relchannelrevert", dead: !relChannelStaged})})}
+      ${formBox({fields: [
         os ? formField("osFrom", "From a folder here", `<input type="text" id="osFrom" placeholder="/mnt/stick/aerieos-os" autocomplete="off" spellcheck="false">`, {wide: true}) : ""],
         // A slot written and waiting is the section's state, with the
         // restart that finishes it beside it (the machine's own, asked
@@ -775,21 +774,32 @@ function sysSaid(ahead, words){
     : typeof words === "function" ? words(j) : words);
 }
 function wireUpdates(root){
-  // The channel's pick: saved, then the newest asked for again.
-  // The section says the channel picked at once, and
-  // puts the one before it back, saying why, on a refusal.
-  root.querySelectorAll("[data-relchannel]").forEach(s => s.onchange = async () => {
-    const to = s.value, redraw = () => { readMoved("settings"); drawPanes(); };
+  // The channel is a setting: its pick stages, and its own Save writes it
+  // and asks for the newest again, Revert putting the saved one back. The
+  // section says the channel saved at once, and puts the one before it
+  // back, saying why, on a refusal.
+  const redraw = () => { readMoved("settings"); drawPanes(); };
+  const savedChannel = () => (state?.release || {}).channel === "dev" ? "dev" : "normal";
+  root.querySelectorAll("[data-relchannel]").forEach(s => s.onchange = () => {
+    relChannelStaged = s.value === savedChannel() ? "" : s.value;
+    redraw();
+  });
+  root.querySelectorAll("[data-relchannelrevert]").forEach(b => b.onclick = () => { relChannelStaged = ""; redraw(); });
+  root.querySelectorAll("[data-relchannelsave]").forEach(b => b.onclick = () => pressing(b, async () => {
+    const to = relChannelStaged;
+    if (!to) return;
+    busy(b, "Saving");
     const j = await drawNow(() => {
-      relChannelHeld = to;
+      relChannelHeld = to; relChannelStaged = "";
       redraw();
-      return () => { relChannelHeld = ""; redraw(); };
+      return () => { relChannelHeld = ""; relChannelStaged = to; redraw(); };
     }, () => postJSON("/api/settings", {set: {release_channel: to}}));
     if (j.error) return;
+    notify(to === "dev" ? "Saved: this install follows dev builds" : "Saved: this install follows releases");
     await postJSON("/api/v1/nodes", {action: "release-check"}).catch(() => {});
     await refresh();
     if (relChannelHeld === to) relChannelHeld = "";
-  });
+  }));
   root.querySelectorAll("[data-hostupdate]").forEach(b => b.onclick = () => pressing(b, async () => {
     const reboot = !!$("hostReboot")?.checked;
     if (!await askYes(`Update the system's own packages?\n\napt brings every package to its newest with the configuration files kept as they are${reboot ? ", and the machine restarts after if the update asks for it" : "; a restart, if one is needed, is yours to press after"}. The log is on the Jobs page.`, {title: "Apply updates?", verb: "Update"})) return;
@@ -819,14 +829,6 @@ function wireUpdates(root){
     const ahead = await sysJobAhead(b.dataset.osfrom);
     await sayPost(b, "Updating", "/api/v1/nodes", {action: "os-update", id: b.dataset.osfrom, from},
       sysSaid(ahead, "updating: the job writes the other slot, and Restart here finishes it once it is done"));
-  }));
-  root.querySelectorAll("[data-relpick]").forEach(b => b.onclick = () => pressing(b, async () => {
-    const tag = $("relPick")?.value;
-    if (!tag || !await askYes(`Install ${tag} on this machine?\n\nIt is fetched and checked as any update is. An older build may refuse this machine's state, and a dev build may not come up.`, {title: "Install this version?", verb: "Install"})) return;
-    const ahead = await sysJobAhead(b.dataset.relpick);
-    await sayPost(b, "Installing", "/api/v1/nodes", {action: b.dataset.os ? "os-update" : "controller-update", id: b.dataset.relpick, release: tag},
-      sysSaid(ahead, `installing ${tag}: its job is on the Jobs page`));
-    unbusy(b, "Install this version");
   }));
   root.querySelectorAll("[data-relupdate]").forEach(b => b.onclick = () => pressing(b, () => controllerUpdate(b)));
 }
@@ -883,7 +885,7 @@ function reportsSection(){
   return `<div class="field"><div class="hint">What sessions and people reported about AerieOS. Delete any you do not want in the diagnostics before downloading them.</div></div>
     <div class="replist">${list}</div>
     <div class="field"><div class="actbar"><span class="sp"></span>
-      <a class="btnish" href="/logs/download?what=diag" download title="the controller's diagnostics as one file, with the reports listed here">Download diagnostics</a>
+      <a class="btnish" href="/logs/download?what=diag" download title="the controller's diagnostics as one file: the report, its own logs with secrets left out, and the reports listed here">Download diagnostics</a>
       ${mayDelete && rows.length ? `<button type="button" class="danger" id="setReportsClear">Clear reports</button>` : ""}</div></div>`;
 }
 
@@ -948,28 +950,18 @@ const SETTING_GROUPS = [
   // The vetted catalog: where its signed index is read, and a mirror
   // of it imported for a controller that cannot reach it (step 6).
   {key: "catalog", title: "Vetted catalog", intro: catalogIntro, status: catalogStatus,
-   heading: s => `${state?.catalog_index?.test ? "a test catalog, under this install's test key"
-     : /aerieos\.org\/cgi-bin\/at\/catalog\/|aquilaelabs\/[a-z]+-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
+   heading: s => `${/aerieos\.org\/cgi-bin\/at\/catalog\/|aquilaelabs\/[a-z]+-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
    // An address is as long as an address is: the whole row, so it reads
    // whole and the form's buttons end where its one field does.
    fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://aerieos.org/cgi-bin/at/catalog/",
      hint: "where the Library reads the catalog's index.json and index.sig, checked against the maintainers' key this install ships"},
     {key: "sideload_agents", label: "Offer coding agents from packs added here", type: "bool",
-     hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."},
-    // A dev option: for proving a catalog branch here before it is signed
-    // for everyone. A release's build refuses it.
-    {key: "catalog_test_key", label: "Test catalog key", type: "text", wide: true, dev: true, when: () => !!state?.catalog_test_ok, placeholder: "64 characters of 0-9 and a-f",
-     hint: "the public key of a test catalog: an index signed with it is read beside the maintainers', on a build from a branch only, and said as a test catalog wherever it is in use"}]},
+     hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."}]},
   {key: "apps", title: "Apps", off: "apps", intro: appsIntro, status: appsStatus,
-   heading: s => `${["apps_android", ...(s?.settings?.offer_unvetted?.value ? ["apps_vscode", "apps_companion"] : [])]
-     .filter(k => s?.settings?.[k]?.value).length} offered`,
+   heading: s => `${["apps_android"].filter(k => s?.settings?.[k]?.value).length} offered`,
    fields: [
     {key: "apps_android", label: "Android app", type: "bool",
-     hint: "The notebook, the bell and your sessions on a phone, and the phone lent to a space."},
-    {key: "apps_vscode", label: "VS Code extension", type: "bool", dev: true,
-     hint: "A space's files and terminal in VS Code."},
-    {key: "apps_companion", label: "Windows companion", type: "bool", dev: true,
-     hint: "A folder on a Windows PC kept in step with a space, for a tool that only runs there."}]},
+     hint: "The notebook, the bell and your sessions on a phone."}]},
   // The home tunnel the controller runs itself: the public hostname
   // a node off the LAN dials, the tunnel's token, and an API token that
   // writes the hostname's record and the tunnel's rules rather than having
@@ -990,7 +982,7 @@ const SETTING_GROUPS = [
   // The dashboard's own connection (tls.py): http, the
   // install's own certificate, or Let's Encrypt for the controller's own
   // hostname; its line says what is in force, with the fingerprint a phone
-  // or the companion pins and Download for the certificate itself.
+  // pins and Download for the certificate itself.
   {key: "connection", title: "Connection", status: connectionStatus, intro: connectionIntro,
    heading: s => !s?.tls ? "" : s.tls.on ? (s.tls.kind === "acme" ? "https, Let's Encrypt" : "https, own certificate") : "http",
    headingCls: s => s?.tls?.on ? "ok" : "warn",
@@ -1007,26 +999,6 @@ const SETTING_GROUPS = [
      hint: "Where Let's Encrypt writes about the certificate. Optional."},
     {key: "trusted_proxies", label: "Reverse proxy in front", type: "text", placeholder: "192.168.1.20",
      hint: "Only if another machine's proxy stands in front of this page: its address, or several and networks parted by spaces. Wrong passwords are then counted against each visitor's own address, where without this the proxy is the one address everybody shares, and a hundred wrong passwords from anyone hold them all. The tunnel under Reach from outside needs no entry."}]},
-  // The mail server the bell's rows go out through (reach.py): each
-  // person picks where the bell reaches them on their Profile; email needs
-  // this server.
-  {key: "mail", title: "Mail", status: s => s?.settings?.smtp_host?.value ? "set" : "no server yet",
-   heading: s => s?.settings?.smtp_host?.value ? "set" : "",
-   headingCls: s => s?.settings?.smtp_host?.value ? "ok" : "",
-   fields: [
-    {key: "smtp_host", label: "SMTP server", type: "text", placeholder: "smtp.example.com",
-     hint: "The server AerieOS sends mail through, for a person who asked for the bell by email on their Profile. Nothing is sent until one is set."},
-    {key: "smtp_port", label: "Port", type: "text", placeholder: "587",
-     hint: "Empty takes 587 with STARTTLS and 465 with TLS."},
-    {key: "smtp_security", label: "Security", type: "select",
-     options: [["starttls", "STARTTLS (port 587)"], ["tls", "TLS from the start (port 465)"], ["none", "none: a server on this network only"]],
-     hint: "What the connection to the server is: STARTTLS and TLS encrypt it; none sends in the clear."},
-    {key: "smtp_user", label: "Sign-in name", type: "text", placeholder: "you@example.com",
-     hint: "Empty sends without signing in, which a server on this network may allow."},
-    {key: "smtp_password", label: "Password", type: "secret",
-     hint: "Kept sealed under the install key, as the tokens are."},
-    {key: "smtp_from", label: "From", type: "text", placeholder: "AerieOS <aerieos@example.com>",
-     hint: "The address the mail is from; the sign-in name when empty."}]},
   // The room a node keeps for itself: the numbers the bell, the
   // build gate, a rebuild's check and the hourly prune go by, and a memory
   // limit for a container whose compose file sets none. Every node's
@@ -1040,6 +1012,17 @@ const SETTING_GROUPS = [
      hint: "A node or a VM using more than this share of its memory over ten minutes is on the bell, before the system starts killing processes."},
     {key: "container_mem_gb", label: "Default container memory (GB, 0 for none)", type: "number",
      hint: "A container whose compose file sets no memory limit gets this one when it starts, so one runaway app cannot take the node's memory. A limit the compose file sets is kept."}]},
+  // Each account's conversation archive: every conversation of every
+  // coding agent is kept past the agent's own cleanup, and past this size
+  // the oldest the agents no longer have go (transcripts.trim), never a kept
+  // one and never one younger than the days below.
+  {key: "convs", title: "Conversations", status: () => "each account's own archive; at the next hourly sweep",
+   heading: s => { const gb = s?.settings?.conv_archive_gb?.value ?? 10; return gb ? `${gb} GB an account` : "kept whole"; },
+   fields: [
+    {key: "conv_archive_gb", label: "Archive size an account (GB, 0 for no limit)", type: "number",
+     hint: "Every conversation with every coding agent is archived on the controller, past the agent's own cleanup. Past this size an account's oldest ones its agent no longer has go first; one marked Keep never does."},
+    {key: "conv_archive_days", label: "Always keep the last (days)", type: "number",
+     hint: "A conversation written to within this many days stays whatever the size."}]},
   // Maintenance mode, the owner's alone (state.can.maintenance): every
   // other account is told why and kept out until it is off, and a band on
   // every page reminds the owner it is on.
@@ -1051,14 +1034,6 @@ const SETTING_GROUPS = [
    fields: [
     {key: "backup_password", label: "Backup password", type: "secret",
      hint: "Eight characters at least. With one set, a sealed copy of the configuration (accounts, nodes, spaces, settings, the stores) is written after every change onto every pool of this machine and under the state, the five newest kept; a fresh install's first page restores one with this password. A copy carries the install key, so whoever holds a copy and this password holds everything the controller keeps: keep the password where you keep the owner's. A copy without it is a sealed file."}]},
-  // Unpublished builds: in debug mode alone, a GitHub
-  // token that may read AerieOS's repository, with which the dev channel and
-  // the version picker see the drafts not published yet.
-  {key: "drafts", title: "Unpublished builds", debug: true,
-   heading: s => s?.settings?.release_token?.set ? "token set" : "no token",
-   fields: [
-    {key: "release_token", label: "GitHub token", type: "secret",
-     hint: "A personal access token that may read AerieOS's repository (contents, read). With it, and the dev channel picked under Updates, this controller also sees the builds not published yet, and Update on AerieOS fetches one's files with it and takes the update from them, checked as a folder's are. Kept sealed here, never shown again, and cleared at any start out of debug mode."}]},
   // The update window: a newer release applied by itself at
   // the hour named, daily or one weekday; off by default, so nothing moves
   // the install without a press or this choice.
@@ -1106,7 +1081,7 @@ function connectionIntro(s){
   const when = t.expires ? fmtTime(t.expires * 1000, {year: "numeric", month: "numeric", day: "numeric"}) : "";
   const p = t.pending || {};
   return `<div class="hint">https with ${t.kind === "acme" ? "a Let's Encrypt certificate" : "the install's own certificate"} for ${esc((t.names || []).join(", ") || "this install")}${when ? `, until ${esc(when)}` : ""}${
-      t.kind === "self" ? "; a browser warns once until it is pinned, and the phone and the companion pin it by its fingerprint" : ""}.</div>
+      t.kind === "self" ? "; a browser warns once until it is pinned, and the phone app pins it by its fingerprint" : ""}.</div>
     <div class="field"><div class="sub mono">${esc(t.fingerprint || "")}</div></div>
     <div class="field"><div class="actbar"><span class="sp"></span><a class="btn" href="/api/tls?download=1" download="controller-certificate.pem">Download the certificate</a>${
       t.mode === "acme" ? `<button type="button" data-tlsissue${p.state && !["done", "failed"].includes(p.state) ? " disabled" : ""}>Ask Let's Encrypt now</button>` : ""}</div></div>${
@@ -1162,11 +1137,9 @@ function catalogIntro(){
   // When the index in use was made: an address that keeps answering an
   // old one shows here, where nothing else would say it.
   const made = i ? `The index in use was made ${esc(i.made || "at an unknown time")}${i.read ? `, read ${esc(ago(i.read))}` : ""}.` : "No index has been read yet.";
-  // One under the test key, never the maintainers': said, in the warning's voice.
-  const test = i?.test ? `<div class="sub warn" data-catalogtest>This is a test catalog, signed with this install's test key and not the maintainers'.</div>` : "";
   return `<div class="sub">The Library lists the packs and apps AerieOS's maintainers reviewed, from the signed index at this address${
     helpIcon("Another address can only mirror the same files: index.json and index.sig are checked against the maintainers' key this install ships, so no other catalog passes as vetted. A controller that cannot reach the address imports a mirror instead: tools/catalog-mirror.py makes one on a machine with the network, and the Library installs from it with nothing fetched.")}</div>
-    <div class="sub" data-catalogmade>${made}</div>${test}
+    <div class="sub" data-catalogmade>${made}</div>
     <div class="field">${m
       ? `<div class="row stack2"><div class="grow"><span class="name">Mirror</span> <span class="sub">${m.packs} entr${m.packs === 1 ? "y" : "ies"} from ${m.repos} repositor${m.repos === 1 ? "y" : "ies"}, made ${esc(m.generated || "at an unknown time")}, imported ${esc(ago(m.imported_at))}</span></div>
           <button type="button" data-mirrorforget>Forget</button></div>`
@@ -1379,7 +1352,7 @@ function settingsSections(){
   const offSect = offs.length ? [{key: "off", title: "Switched off", status: String(offs.length), cls: "",
     html: `<div class="row stack2"><div class="grow"><div class="sub">Set where this container starts (FEATURES_OFF), so nothing here turns them back on.</div>${
       offs.map(w => `<div class="setrow">${esc(w)}</div>`).join("")}</div></div>`}] : [];
-  return offSect.concat(SETTING_GROUPS.filter(g => (!g.can || state?.can?.[g.can]) && (!g.debug || state?.release?.dev_ok)
+  return offSect.concat(SETTING_GROUPS.filter(g => (!g.can || state?.can?.[g.can])
                                                 && (!g.bare || state?.bare_metal)).map(g => {
     const field = f => {
             const v = s.settings[f.key]?.value;
@@ -1389,7 +1362,7 @@ function settingsSections(){
             // left empty it is left alone, and its own tick takes it off.
             if (f.type === "text" || f.type === "secret"){
               const isSet = f.type === "secret" ? !!s.settings[f.key]?.set : !!v;
-              const tail = `${f.dev ? devMark() : ""}${f.type === "secret" ? (isSet ? ` <span class="pill ok">set</span>` : ` <span class="pill">not set</span>`) : src(f.key)}`;
+              const tail = `${f.type === "secret" ? (isSet ? ` <span class="pill ok">set</span>` : ` <span class="pill">not set</span>`) : src(f.key)}`;
               const value = esc(f.type === "secret" ? "" : sdVal(id, v || ""));
               const ph = esc(f.type === "secret" ? (isSet ? "set: paste a new one to replace it" : "paste it") : (f.placeholder || ""));
               return formField(id, f.label, `<input id="${id}" type="${f.type === "secret" ? "password" : "text"}" data-set="${f.key}"${f.type === "secret" ? ' data-secret="1"' : ""} value="${value}" placeholder="${ph}" autocomplete="off" spellcheck="false">${
@@ -1414,7 +1387,7 @@ function settingsSections(){
             // does beside its label: after the label, a cell's column
             // stretched it across a line of its own.
             return `<div class="fcell fwide"><label class="ndcap">
-                <input id="${id}" type="checkbox" data-set="${f.key}"${sdVal(id, !!v) ? " checked" : ""}> ${esc(f.label)}${f.dev ? devMark() : ""}${helpIcon(f.hint)}${src(f.key)}</label>
+                <input id="${id}" type="checkbox" data-set="${f.key}"${sdVal(id, !!v) ? " checked" : ""}> ${esc(f.label)}${helpIcon(f.hint)}${src(f.key)}</label>
               </div>`;
     };
     // A group whose feature this install switched off: its sentence
@@ -1426,7 +1399,7 @@ function settingsSections(){
       <div class="grow">
         <div class="logset">
           ${g.intro ? g.intro(s) : ""}
-          ${formBox({fields: g.fields.filter(f => (!f.dev || s.settings.offer_unvetted?.value) && (!f.when || f.when(s))).map(field),
+          ${formBox({fields: g.fields.filter(f => !f.when || f.when(s)).map(field),
             state: `<span class="state">${g.status ? g.status(s) : "applies at once"}</span>`,
             foot: [`<button type="button" class="setApply" title="save">Apply</button>`]})}
         </div>
@@ -1451,7 +1424,13 @@ function wireSettingsSections(el){
       box.querySelectorAll("[data-set]").forEach(i => {
         // A secret left empty is left as it is; its tick takes it off.
         if (i.dataset.secret && !i.value.trim()) return;
-        set[i.dataset.set] = i.type === "checkbox" ? i.checked : i.dataset.num ? Number(i.value) : i.value.trim();
+        const v = i.type === "checkbox" ? i.checked : i.dataset.num ? Number(i.value) : i.value.trim();
+        // A field still at its default, untouched, is not written: an Apply
+        // for one field in the group pinned every other at the default's
+        // value, so a later default no longer reached it.
+        const was = state?.settings?.settings?.[i.dataset.set];
+        if (was?.source === "default" && String(was.value ?? "") === String(v)) return;
+        set[i.dataset.set] = v;
       });
       box.querySelectorAll("[data-clear]:checked").forEach(i => { set[i.dataset.clear] = ""; });
       busy(btn, "Applying");
@@ -1466,6 +1445,10 @@ function wireSettingsSections(el){
         }
         if (j.error) return notify(j.error, true);
         box.querySelectorAll("[data-set]").forEach(i => { delete settingsDraft[i.id]; });
+        // A secret once saved is sealed and never shown again: its field is
+        // emptied, so it is not held in the page nor sent again with the
+        // group's next Apply (it kept the typed password, masked).
+        box.querySelectorAll("[data-set][data-secret]").forEach(i => { i.value = ""; });
         // What the tunnel did with it: the record and rules written,
         // or why not, said here rather than only on the next poll's line.
         if (j.published?.error) notify(`saved; Cloudflare: ${j.published.error}`, true);
@@ -1473,6 +1456,10 @@ function wireSettingsSections(el){
         else if (j.tunnel?.error) notify(`saved; the tunnel: ${j.tunnel.error}`, true);
         else notify("saved");
         refresh();
+        // The backup password turns the copies on or off: their section reads
+        // its own record, so it is read again, or Back up now stayed dead
+        // after a password was set.
+        if ("backup_password" in set || "backup_also" in set) loadBackup();
       }catch(e){ notify("settings: " + failWords(e), true); }
       finally{ if (btn.isConnected) unbusy(btn, "Apply"); }
     };

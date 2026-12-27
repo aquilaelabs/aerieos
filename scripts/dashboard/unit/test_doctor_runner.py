@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import doctor  # noqa: E402
 
-OUT = ("  [FAIL] runner token for 192.168.1.16-3000-lab-hello on n_495a2118: its host rejected it (revoked or expired?)\n"
+OUT = ("  [FAIL] runner token for 192.168.1.77-3000-lab-hello on n_495a2118: its host rejected it (revoked or expired?)\n"
        "  [ok]   runner token for github.com-acme-app on n_11111111: stored root-only, and its host accepts it\n")
 
 
@@ -22,9 +22,9 @@ class RunnerLine(unittest.TestCase):
         return doctor.payload()["checks"]
 
     def test_the_node_and_repository_by_name_and_the_way_to_fix_it(self):
-        names = {"n_495a2118": ("bb-dev-sandbox-rh", "lab/hello"), "n_11111111": ("box", "acme/app")}
+        names = {"n_495a2118": ("devbox-rh", "lab/hello"), "n_11111111": ("box", "acme/app")}
         bad, good = self.checks(lambda nid, slot: names[nid])
-        self.assertEqual(bad["text"], "the CI runner token for lab/hello on bb-dev-sandbox-rh: "
+        self.assertEqual(bad["text"], "the CI runner token for lab/hello on devbox-rh: "
                                       "its host rejected it (revoked or expired?)")
         self.assertEqual(bad["href"], "#/build/runner/n_495a2118")
         self.assertIn("new token", bad["detail"])
@@ -35,7 +35,7 @@ class RunnerLine(unittest.TestCase):
         def boom(nid, slot):
             raise KeyError(nid)
         bad, _ = self.checks(boom)
-        self.assertTrue(bad["text"].startswith("runner token for 192.168.1.16-3000-lab-hello on n_495a2118"))
+        self.assertTrue(bad["text"].startswith("runner token for 192.168.1.77-3000-lab-hello on n_495a2118"))
 
 
 

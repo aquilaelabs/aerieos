@@ -1,5 +1,5 @@
 {
- "about": "A one-node Kubernetes cluster on this node for your spaces to deploy to. Once it is up, the Clusters page under Machines adds it with one press. Where this node runs AerieOS's nginx, the cluster's own Traefik is left off so nginx stays the front door.",
+ "about": "A one-node Kubernetes cluster on this node for your spaces to deploy to. Once it is up, the Kubernetes page under Containers adds it with one press. Where this node runs AerieOS's nginx, the cluster's own Traefik is left off so nginx stays the front door.",
  "config": [],
  "credits": [
   {

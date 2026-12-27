@@ -1,12 +1,11 @@
 // engines: chromium: it opens no browser, so one run of it is every engine's
 // The controller's diagnostics (diag.py, POST /api/diag, aerie diag). No
 // browser: it is the gate and the report, asked for with real credentials.
-// An administrator reads it anywhere. A session reads it only when debug mode
-// is on, its node is ticked for it on Debug settings, and its account is an
-// administrator's, because a node is shared and the tick alone would hand it
-// to every tester whose session runs there. Whatever it returns carries no
-// credential. Nothing it makes is left behind, and what it touches is put back:
-// the account, the node's tick, the project's node and the switch.
+// An administrator reads it anywhere. No session reads it, whoever's it is:
+// the diagnostics, the trace, the reports and a machine's log each answer a
+// session with the one sentence that says where they are read. Whatever it
+// returns carries no credential. Nothing it makes is left behind, and what
+// it touches is put back: the accounts and the project's node.
 import { ok, done, URL, DIR, asUser as basic, OWNER as ADMIN, asSession as bearer, section } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -38,7 +37,7 @@ await section("an administrator", async () => {
   ok(typeof r.body.tunnel?.running === 'boolean' && typeof r.body.tunnel?.registered === 'boolean'
      && Array.isArray(r.body.tunnel?.tail) && !('ids' in r.body.tunnel),
      `...the home tunnel's state among it, with nothing of its token (${JSON.stringify(r.body.tunnel)})`);
-  ok(typeof r.body.controller?.agent_shipped === 'string' && 'debug_mode' in (r.body.settings || {})
+  ok(typeof r.body.controller?.agent_shipped === 'string' && 'setup_done' in (r.body.settings || {}) && !('debug_mode' in r.body.settings) && !('offer_unvetted' in r.body.settings)
      && Array.isArray(r.body.doctor?.checks) && typeof r.body.jobs?.last_24h === 'object',
      '...with the build it ships, the switches, the doctor and the jobs in it');
   const one = await call('/api/diag', { sections: ['nodes'] });
@@ -76,13 +75,10 @@ print(m.redact("GET /x?t=bbs_abcdefgh1234 Authorization: Bearer abc.def.ghi pass
      `the redactor takes tokens, headers and passwords out and leaves the words (${out})`);
 });
 
-// ---- a session: the switch, the project's grant, the account's grant -------
-// Per project since 6 Oct: the grant is alpha's (its settings' Debug), not
-// the node's, and the account must hold `debug`, which only the owner has
-// until a role names it; the built-in admin's "everything" leaves it out.
-// What is touched is read first and put back: alpha's node and grants and
-// the switch.
-await section("a session: the switch, the project's grant, the account's grant", async () => {
+// ---- a session reads none --------------------------------------------------
+// Whoever's the session is, the owner's included, and whatever is asked: the
+// diagnostics, a node's own job, the trace, the reports, a machine's log.
+await section("a session reads none", async () => {
   const prefsPy = code => execFileSync('python3', ['-c', `
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("prefs", ${JSON.stringify(join(HERE, 'prefs.py'))})
@@ -92,7 +88,6 @@ ${code}`], { encoding: 'utf8' }).trim();
   const node = ((await call('/api/v1/nodes')).body.nodes || []).find(x => x.kind === 'agent' && x.state !== 'retired');
   ok(!!node, `the harness has an agent node to ask from (${node?.name})`);
   const wasNode = prefsPy('print(p.get("alpha").get("node") or "")');
-  const wasDiag = prefsPy('print(p.get("alpha").get("diag"))') === 'True';
   await call('/api/prefs', { project: 'alpha', node: node.id });
   const mk = (name, role) => usersPy(`
 d = u.load()
@@ -104,25 +99,24 @@ u._save(d)
 print(uid)`);
   const plainUid = mk('diag.plain', 'user'), adminUid = mk('diag.admin', 'admin');
   const asOwner = bearer(tok(ownerUid)), asPlain = bearer(tok(plainUid)), asAdmin = bearer(tok(adminUid));
-  await call('/api/prefs', { project: 'alpha', diag: false, log_from: [] });
+  const ELSEWHERE = /a session reads no controller's diagnostics and no machine's log: a person downloads them .*aerie diag read FILE/;
 
-  // Debug mode is DEBUG_MODE's: on here, since the
-  // harness starts the controller with it, and not a setting to save.
-  const saved = await call('/api/settings', { set: { debug_mode: false } });
-  ok(/started with DEBUG_MODE=1/.test(saved.body.error || '')
-     && (await call('/api/diag', { sections: ['settings'] })).body.settings?.debug_mode === true,
-     `debug mode follows DEBUG_MODE, on here, and saving it is refused saying so (${saved.body.error})`);
-  let r = await call('/api/diag', {}, asOwner);
-  ok(r.status === 403 && /alpha has not been granted the controller's diagnostics: the Debug page grants them/.test(r.body.error || ''),
-     `...and on, still refused until the PROJECT is granted it (${r.body.error})`);
-  const g = (await call('/api/prefs', { project: 'alpha', diag: true })).body;
-  ok(!g.error && prefsPy('print(p.get("alpha").get("diag"))') === 'True', `the grant is the space's (${g.error || 'set'})`);
-  r = await call('/api/diag', {}, asOwner);
-  ok(r.status === 200 && Array.isArray(r.body.nodes) && r.body.nodes.some(n => n.name === node.name),
-     `...then the owner's session on alpha reads the report (${r.status})`);
-  // The node's own jobs the report lists open for the same reader:
-  // a system job by its id and in the listing, through the redactor, and
-  // for nobody without the grant. Queued straight into the harness's store.
+  for (const [whose, as] of [['the owner', asOwner], ['an administrator', asAdmin], ['a plain account', asPlain]]){
+    const r = await call('/api/diag', {}, as);
+    ok(r.status === 403 && ELSEWHERE.test(r.body.error || ''), `${whose}'s session is refused the diagnostics, told where they are read (${r.status}: ${(r.body.error || '').slice(0, 70)})`);
+  }
+  let r = await call('/api/nodelog', { node: node.id, stream: 'agent' }, asOwner);
+  ok(r.status === 403 && ELSEWHERE.test(r.body.error || ''), `...and a machine's log the same (${r.status})`);
+  r = await call('/api/trace?since=0', undefined, asOwner);
+  ok(r.status === 403 && ELSEWHERE.test(r.body.error || ''), `...and the trace of what the controller was asked (${r.status})`);
+  r = await call('/api/reports', { action: 'list' }, asOwner);
+  ok(r.status === 403 && ELSEWHERE.test(r.body.error || ''), `...and the reports other sessions made (${r.status})`);
+  // No grant a space could be given for them is taken: the fields are no
+  // setting of a space's any more.
+  r = await call('/api/prefs', { project: 'alpha', diag: true, log_from: [node.id] });
+  const kept = prefsPy('g = p.get("alpha"); print("diag" in g or "log_from" in g)');
+  ok(kept === 'False', `a space keeps no grant of them, whatever a save names (${r.status}, kept ${kept})`);
+  // A node's own job is no session's to open, by its id or in a listing.
   const sysJob = execFileSync('python3', ['-c', `
 import importlib.util, json
 spec = importlib.util.spec_from_file_location('nodes', ${JSON.stringify(join(HERE, 'nodes.py'))})
@@ -132,39 +126,25 @@ print(json.dumps(m.job_add('system', {'node': '${node.id}'}, 'exec', {'argv': ['
     { encoding: 'utf8' }).trim().split('\n').pop();
   const jid = JSON.parse(sysJob).job;
   r = await call(`/api/v1/jobs?id=${jid}`, undefined, asOwner);
-  ok(r.status === 200 && r.body.id === jid && !r.body.project && !/hunter22/.test(JSON.stringify(r.body))
-     && r.body.spec?.argv?.[1] === '<redacted>' && r.body.spec.argv[0] === 'echo',
-     `...and opens a node's own job by its id, its spec through the redactor (${r.status} ${JSON.stringify(r.body.spec || r.body.error).slice(0, 80)})`);
+  ok(r.status === 404, `a node's own job is not a session's to open, the owner's included, as for a typo (${r.status})`);
   r = await call(`/api/v1/jobs?node=${node.id}&n=50`, undefined, asOwner);
-  ok((r.body.jobs || []).some(j => j.id === jid), '...and sees it in the listing');
-  r = await call(`/api/v1/jobs?id=${jid}`, undefined, asPlain);
-  ok(r.status === 404, `...which an account without the grant does not, as for a typo (${r.status})`);
-  await call('/api/prefs', { project: 'alpha', diag: false });
-  r = await call(`/api/v1/jobs?id=${jid}`, undefined, asOwner);
-  ok(r.status === 404, `...nor the owner's session once alpha's grant is off (${r.status})`);
-  await call('/api/prefs', { project: 'alpha', diag: true });
+  ok(!(r.body.jobs || []).some(j => j.id === jid), '...nor in the listing');
   await call('/api/v1/jobs', { action: 'cancel', id: jid });
-  // Admin is built in with everything the owner may do,
-  // the debug options included; a plain account is not.
-  r = await call('/api/diag', {}, asAdmin);
-  ok(r.status === 200, `an administrator's session reads it too: admin holds everything the owner does (${r.status} ${r.body.error || ''})`);
-  r = await call('/api/diag', {}, asPlain);
-  ok(r.status === 403 && /debug grant/.test(r.body.error || ''), `...and a plain account's is refused (${r.body.error})`);
+  // A person still reads the report: an administrator with a password, in
+  // the dashboard, and a plain account does not.
   r = await call('/api/diag', {}, basic('diag.admin', 'diag.admin-pw'));
-  ok(r.status === 200, `...as is the administrator with a password, in the dashboard (${r.status})`);
-  r = await call('/api/prefs', { project: 'alpha', diag: false }, basic('diag.plain', 'diag.plain-pw'));
-  ok(r.status === 403, `a plain account may not change a space's Debug grants (${r.status})`);
+  ok(r.status === 200, `an administrator with a password reads it, in the dashboard (${r.status})`);
+  r = await call('/api/diag', {}, basic('diag.plain', 'diag.plain-pw'));
+  ok(r.status === 403, `...and a plain account does not (${r.status})`);
   const can = acc => call('/api/status', undefined, basic(acc, `${acc}-pw`)).then(x => x.body?.can?.debug);
   ok(await can('diag.admin') === true && await can('diag.plain') === false,
-     'the status gives an administrator the debug options and a plain account none');
+     'the status gives an administrator the reading of a machine\'s logs and a plain account none');
 
   // Everything back as it was found.
-  await call('/api/roles', { action: 'remove', name: 'debugger' });
-  await call('/api/prefs', { project: 'alpha', diag: wasDiag, log_from: [] });
   await call('/api/prefs', { project: 'alpha', node: wasNode });
   usersPy('d = u.load(); d["users"].pop("diag.plain", None); d["users"].pop("diag.admin", None); u._save(d)');
   ok(prefsPy('print(p.get("alpha").get("node") or "")') === wasNode,
-     `...and what it touched is as it was: alpha's node (${wasNode || 'none'}) and its grants`);
+     `...and what it touched is as it was: alpha's node (${wasNode || 'none'})`);
 });
 
 await done();

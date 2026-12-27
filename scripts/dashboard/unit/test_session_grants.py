@@ -178,6 +178,33 @@ class Worktree(unittest.TestCase):
         self.assertFalse(session.worktree_unfilled(odd))
 
 
+    def test_what_a_removed_worktree_left_is_known_and_nothing_else_is(self):
+        # A folder whose .git names a record git no longer keeps, with only
+        # the machine's own files beside it: a session started in one was
+        # told its tree is broken. Anything of a person's and it is kept.
+        left = os.path.join(self.d, "left")
+        os.makedirs(os.path.join(left, ".bb-map"))
+        with open(os.path.join(left, ".git"), "w") as f:
+            f.write(f"gitdir: {self.src}/.git/worktrees/gone\n")
+        open(os.path.join(left, ".bbsync-state"), "w").close()
+        self.assertTrue(session.worktree_left(left))
+        with open(os.path.join(left, "notes.txt"), "w") as f:
+            f.write("mine\n")
+        self.assertFalse(session.worktree_left(left), "a file of a person's")
+        live = os.path.join(self.d, "live")
+        git(self.src, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--no-checkout", "-b", "claude/z", live)
+        self.assertFalse(session.worktree_left(live), "a worktree git has, checked out to nothing yet")
+        self.assertFalse(session.worktree_left(self.src), "a repository's own folder")
+        self.assertFalse(session.worktree_left(os.path.join(self.d, "not-there")))
+        # The shell's test, which an account that is not its own user runs, agrees.
+        sh = lambda d: subprocess.run(["bash", "-c", f'. "{ROOT}/scripts/lib/common.sh" >/dev/null 2>&1; worktree_left "$1"', "x", d],
+                                      check=False).returncode == 0   # noqa: E731
+        os.remove(os.path.join(left, "notes.txt"))
+        self.assertTrue(sh(left))
+        self.assertFalse(sh(live))
+        self.assertFalse(sh(self.src))
+
+
 class Launcher(unittest.TestCase):
     def test_an_accounts_terminal_server_reads_nothing_from_its_home(self):
         with open(os.path.join(ROOT, "scripts", "dashboard", "bb-tty"), encoding="utf-8") as f:

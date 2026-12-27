@@ -102,6 +102,34 @@ await section("The look is the person's", async () => {
      `a terminal takes its person's look from Profile, whatever a space once said (${JSON.stringify(mine)} then ${JSON.stringify(there)}; ${said})`);
   await page.evaluate(async () => fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ project: 'alpha', term_scheme: '' }) }));
+  // On Profile the look is a setting: a pick changes the preview and stages,
+  // writing nothing, with Save and Revert asleep until it differs; Revert
+  // puts it back and Save writes it.
+  await page.evaluate(() => openProfileTab());
+  await page.waitForSelector('#pfTerm_size', { state: 'attached', timeout: 20000 });
+  // Its section, picked in the page's list of them as a person picks it.
+  await page.click('.doc.on .snav [data-spick$="terminal"]');
+  await page.waitForSelector('#pfTerm_size', { timeout: 10000 });
+  const sizeSaved = async () => page.evaluate(async () => (await (await fetch('/api/status')).json()).term_look?.size);
+  const bar = () => page.evaluate(() => ({ v: document.querySelector('#pfTerm_size').value, save: !document.querySelector('[data-pftsave]').disabled,
+    revert: !document.querySelector('[data-pftrevert]').disabled, state: document.querySelector('[data-pftsave]').closest('.ffoot')?.querySelector('.state')?.textContent || '' }));
+  const asleep = await bar();
+  await page.selectOption('#pfTerm_size', '20');
+  await page.waitForFunction(() => !document.querySelector('[data-pftsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  const staged = await bar();
+  const unwritten = await sizeSaved();
+  await page.click('[data-pftrevert]');
+  await page.waitForFunction(() => document.querySelector('[data-pftsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  const back = await bar();
+  await page.selectOption('#pfTerm_size', '20');
+  await page.waitForFunction(() => !document.querySelector('[data-pftsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  await page.click('[data-pftsave]');
+  const wrote = await until(async () => (await sizeSaved()) === 20, 10000, 250);
+  await page.waitForFunction(() => document.querySelector('[data-pftsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  const after = await bar();
+  ok(!asleep.save && !asleep.revert && staged.v === '20' && staged.save && staged.revert && /unsaved/.test(staged.state) && unwritten === 16
+     && back.v === '16' && !back.save && wrote && after.v === '20' && !after.save && !/unsaved/.test(after.state),
+     `the look on Profile is a setting: a pick stages with Save and Revert, writing nothing until Save (${JSON.stringify({ asleep, staged, unwritten, back, wrote, after })})`);
 });
 
 // On a phone (step 11): a finger dragged down scrolls back through a

@@ -36,14 +36,7 @@ function nbKubeLoad(nb){
 // The space's settings opened at its Deploy section, where environments
 // are added and changed.
 function nbKubeSettings(project){
-  renameProject(project, "project");
-  const at = Date.now();
-  const look = () => {
-    const d = document.querySelector('#rnmodal:not([hidden]) details[data-sect="rn:deploy"]:not([hidden])');
-    if (d){ d.open = true; d.scrollIntoView({block: "start"}); return; }
-    if (Date.now() - at < 5000) requestAnimationFrame(look);
-  };
-  requestAnimationFrame(look);
+  openSpaceSettings(project, "deploy");
 }
 
 function nbKubeDraw(nb){
@@ -58,7 +51,7 @@ function nbKubeDraw(nb){
   if (!envs.length){
     drawHTML($("kbList"), `<div class="field"><div class="hint nbempty">${d?.kept
       ? "No environment yet: add one in this space's settings, under Deploy."
-      : `No cluster is kept yet: an administrator adds one on the ${pageLink("clusters", "Clusters page")}, then an environment is added in this space's settings, under Deploy.`}</div></div>`);
+      : `No cluster is kept yet: an administrator adds one on the ${pageLink("clusters", "Kubernetes page")}, then an environment is added in this space's settings, under Deploy.`}</div></div>`);
     return;
   }
   drawHTML($("kbList"), envs.map(e => nbKubeEnvHtml(project, e, status[e.name] || {}, mayDeploy)).join(""));

@@ -42,7 +42,7 @@ if [ ! -b "$DATA" ]; then
 fi
 mkdir -p "${rootmnt}/var"
 mount -t ext4 -o defaults,noatime "$DATA" "${rootmnt}/var" \
-    || panic "AerieOS: the data partition did not mount (fsck it from a rescue system, or Safe mode once R161 step 2 lands)"
+    || panic "AerieOS: the data partition did not mount: check it with fsck from another system (Safe mode and Rescue need it too)"
 mkdir -p "${rootmnt}/var/lib/aerieos-os/etc/upper" "${rootmnt}/var/lib/aerieos-os/etc/work"
 mount -t overlay overlay \
     -o "lowerdir=${rootmnt}/etc,upperdir=${rootmnt}/var/lib/aerieos-os/etc/upper,workdir=${rootmnt}/var/lib/aerieos-os/etc/work" \

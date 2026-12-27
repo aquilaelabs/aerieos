@@ -1044,11 +1044,11 @@ class Before(Base):
     def test_the_nodes_state_is_said(self):
         # The node it is signed on, in its words: offline, or without the
         # build-tools, which a rotation's proof and an APK need.
-        n = {"id": "n_1", "name": "bb-sandbox", "state": "online", "kind": "agent", "live": False}
+        n = {"id": "n_1", "name": "node-1", "state": "online", "kind": "agent", "live": False}
         signing.node_get = lambda nid: n
         r = releasesign.readiness("app", fresh=True)
-        self.assertIn("app's node bb-sandbox is not answering", r["why"])
-        self.assertEqual(r["node"], "bb-sandbox")
+        self.assertIn("app's node node-1 is not answering", r["why"])
+        self.assertEqual(r["node"], "node-1")
         n["live"] = True
         signing.node_tools = lambda node: {"jdk", "android-tools"}
         self.assertIn("has no Android SDK Build-Tools", releasesign.readiness("app", fresh=True)["why"])

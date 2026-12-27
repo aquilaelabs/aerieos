@@ -134,8 +134,11 @@ else
     echo "resources: [../k8s]" > "$k/kustomization.yaml"
   else
     k=deploy/k8s
+    # The list is written into the folder it lists, and the shell makes the
+    # file before the glob is read: it is left out by name, or it would be
+    # one of its own resources and kubectl refuses the lot.
     { echo "resources:"; for f in deploy/k8s/*.yaml deploy/k8s/*.yml; do
-        [ -f "$f" ] && echo "- ${f#deploy/k8s/}"; done; } > "$k/kustomization.yaml"
+        [ -f "$f" ] && [ "${f##*/}" != kustomization.yaml ] && echo "- ${f#deploy/k8s/}"; done; } > "$k/kustomization.yaml"
   fi
   if [ "$BUILD" = 1 ]; then
     { echo "images:"; echo "- name: \"$IMAGE_NAME\""; echo "  newName: \"$IMAGE\""; echo "  newTag: \"$TAG\""

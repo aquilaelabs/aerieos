@@ -62,6 +62,11 @@ const TOUR_STEPS = {
     {say: "One installed thing on one node: what it is there, and what you set for it. Back, at the top, returns to the page you opened it from."},
     {say: "Its sections are its kind's: an agent's facts, your sign-in and what you added to it; a toolchain's path and system packages; a pack's or a service's Configure, saved with Save."},
   ],
+  // A space's own page, reached from its card's Settings.
+  space: [
+    {say: "One space's settings: its repositories, how it builds and tests, its releases, its files and snapshots, and what its agents may do. Back, at the top, returns to the page you opened it from."},
+    {say: "Pick a section from the list beside them. Save at each section's foot keeps what you changed there, and Revert puts it back."},
+  ],
   library: [
     {say: "The Library is everything an AerieOS installs or runs on a node: the coding agents, the toolchains for builds and tests, the tool packs, the services a node runs for the others, the apps a NAS runs, and the apps for your own machines."},
     {at: TOUR_MHEAD, say: "Pick the node here; it holds across the Library, the Emulator and the Phone. Check for updates reads what is newer; Add your own brings in a tool pack or an app of yours, looked at before it is kept."},
@@ -78,7 +83,7 @@ const TOUR_STEPS = {
     {at: TOUR_MHEAD, say: "The node picked above is the one the images install on. A device starts from its row, and a session drives it with aerie emu."},
   ],
   phone: [
-    {say: "A real Android phone, lent to a space by plugging it into a node: a session can install its app and look at the screen, and every command waits for the phone's owner to allow it unless they trust it."},
+    {say: "A real Android phone, connected to a node over wireless debugging: every command a session sends it waits for the phone's owner to allow it, unless they trust that session."},
   ],
   runner: [
     {say: "CI runners: a node registered with GitHub or Gitea so your space's workflows run on it."},
@@ -136,8 +141,8 @@ const TOUR_STEPS = {
     {at: TOUR_FIRST, say: "A node's sections: its health, the spaces on it, its sessions, its features, and the advanced verbs at the end."},
   ],
   clusters: [
-    {say: "Clusters: the Kubernetes clusters your spaces may deploy to, each added once from a kubeconfig. Its credential is kept sealed on the controller and never shown again."},
-    {at: TOUR_FIRST, say: "Each cluster is a section: its version and nodes ready on the heading, its namespaces and the space that owns each inside, and Test, Rename and Forget at its foot."},
+    {say: "Kubernetes: the clusters your spaces may deploy to, and what runs on each, each added once from a kubeconfig. Its credential is kept sealed on the controller and never shown again."},
+    {at: TOUR_FIRST, say: "Each cluster is a section: its version and nodes ready on the heading, a table of its namespaces inside, with the space that owns each and what runs there, and Test, Rename and Forget at its foot."},
   ],
   storage: [
     {say: "Storage: what every node's disks hold, by space and by kind, and where the room is going."},

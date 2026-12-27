@@ -34,8 +34,6 @@ from fields import field
 # The server's, set by configure(): an account's home (home_for).
 home_for = None
 sessions_seen = None     # (node id, a heartbeat's session rows): server's, for turns.watch
-# Whether dev features are offered (settings' offer_unvetted), set by server.py.
-unvetted_ok = lambda: False  # noqa: E731
 
 # The sign jobs a key has been handed to: once per job, so a node
 # that asks twice is refused the second time rather than given it again.
@@ -146,18 +144,11 @@ def fetch(verb, auth, q, authed):
     # the operator's own login, for reading it in a browser.
     if auth.get("error") and not authed():
         return {"error": auth["error"]}, 401
-    # A Mac is a dev feature until one has been proven end to end:
-    # its provisioner is served only with Offer dev
-    # features on, which is also when the Enroll dialog names it.
-    if what == "provisioner-macos" and not unvetted_ok():
-        return {"error": "enrolling a Mac is a dev feature: turn on Offer dev features in Settings"}, 404
-    if what in ("provisioner", "provisioner-macos"):
+    if what == "provisioner":
         # The provisioner too, from the copy this image carries: the
         # Enroll dialog's command names it, and a machine with an
-        # enroll token is what has to get it, a Mac's as well
-        # as a Linux machine's.
-        p = workspace.REPO / "nodes" / ("provision-macos.sh" if what == "provisioner-macos"
-                                        else "provision-linux.sh")
+        # enroll token is what has to get it.
+        p = workspace.REPO / "nodes" / "provision-linux.sh"
         body = p.read_bytes() if p.is_file() else b""
         if not body:
             return {"error": "this controller ships no provisioner"}, 404
@@ -494,6 +485,9 @@ def verb(name, auth, req, addr):
         # Alive, while its loop is held by a census (nodes.beat).
         nodes.beat(nid)
         return {"ok": True}, 200
+    if name == "part":
+        # Some of its census, alone, the moment it changed (nodes.part).
+        return _answer(nodes.part(nid, req.get("part")))
     if name == "ftp-auth":
         # One FTP login on this node's bb-ftpd, relayed by its agent:
         # the name and password checked as a sign-in checks them, and the
@@ -577,7 +571,7 @@ def _logins(nid, rows):
         # about them. The first agent's was the row's own two fields before it
         # was one of them, and is read there from a node that says it so.
         said = r["agents"] if isinstance(r.get("agents"), dict) else {}
-        first = agents.default().id
+        first = agents.default_id()
         if first not in said:
             _login(home, nid, first, r.get("email"), r.get("plan"))
         if isinstance(r.get("agents"), dict):

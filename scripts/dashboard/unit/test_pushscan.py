@@ -24,12 +24,12 @@ DIFF = """diff --git a/config.py b/config.py
  import os
 +GITHUB_TOKEN = "ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCD"
 +DB = "postgres://app:s3cretpass@db.internal:5432/app"
-+ADMIN_EMAIL = "sean@example.com"
++ADMIN_EMAIL = "robin@example.com"
 +password = os.environ["PASSWORD"]
 +SECRET_KEY = "${SECRET_KEY}"
 @@ -10,1 +14,3 @@
  x = 1
-+HOME = "192.168.1.16"
++HOME = "192.168.1.77"
 +version = "1.2.3.4"
 diff --git a/README.md b/README.md
 --- a/README.md
@@ -47,8 +47,8 @@ class Classify(unittest.TestCase):
         self.assertEqual(pushscan.classify("url: postgres://app:s3cretpass@db:5432/app"), "a password in an address")
         self.assertEqual(pushscan.classify("Authorization: Bearer abcdef0123456789abcdef"), "an Authorization header")
         self.assertEqual(pushscan.classify("api_key = 'q7Gh2kLp9sTz4wXv'"), "a password or secret")
-        self.assertEqual(pushscan.classify("contact sean@acme-widgets.io"), "an email address")
-        self.assertEqual(pushscan.classify("host = 192.168.1.16"), "an IP address")
+        self.assertEqual(pushscan.classify("contact robin@acme-widgets.io"), "an email address")
+        self.assertEqual(pushscan.classify("host = 192.168.1.77"), "an IP address")
         self.assertEqual(pushscan.classify("AWS_KEY=AKIAIOSFODNN7EXAMPLE"), "an AWS key")
         self.assertEqual(pushscan.classify("key: sk-ant-api03-abcdefghijklmnopqrstuvwxyz"), "an Anthropic key")
         # A GitHub App's installation token as it is now: a JWT, its first
@@ -96,8 +96,8 @@ class Scan(unittest.TestCase):
         diff = ("diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -3,0 +4,3 @@\n"
                 '+++ token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCD"\n'
                 "++ write to ops@acme-widgets.io\n"
-                "+@@ -1 +1 @@ host = 192.168.1.16\n"
-                "diff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -0,0 +1 @@\n+contact sean@acme-widgets.io\n")
+                "+@@ -1 +1 @@ host = 192.168.1.77\n"
+                "diff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -0,0 +1 @@\n+contact robin@acme-widgets.io\n")
         got = pushscan.scan(diff)
         self.assertEqual([(f["path"], f["line"], f["kind"]) for f in got],
                          [("notes.txt", 4, "a GitHub token"), ("notes.txt", 5, "an email address"), ("notes.txt", 6, "an IP address"),

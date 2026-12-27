@@ -1,18 +1,18 @@
-"""The proofs of the coding agents and the services a release carries.
+"""The proofs of the services a release carries (no coding agent comes
+with AerieOS: each is the catalog's, proven there by a walk per pin).
 
-A carried pack (a folder of packs/agents or packs/services) is proven when
+A carried pack (a folder of packs/services) is proven when
 a walk of it on a running install passed and its result is kept:
-config/proofs/NAME.json is the walk's own result file
-(tools/proof/agent-walk.sh, tools/proof/service-walk.sh), held to the
+config/proofs/NAME.json is the walk's own result file (a
+service-walk's), held to the
 folder by its digest, so a manifest edited after its walk is unproven
 again. One nobody has proven is named in config/proofs/carried.json with
-the reason, and is then offered only on an install whose dev features are
-on: every other install stays on the copy it holds, and a new one lists
-none. A release is cut only when each carried pack is one or the other
+the reason, and is then not offered: an install stays on the copy it
+holds, and a new one lists none. A release is cut only when each carried pack is one or the other
 (version.unproven_carried, the release rule `proofs`).
 
 Stdlib only, and nothing here has an effect: the server asks which names
-are dev-only, the release gate and tools/proof/carried.py ask the rest.
+are held back, the release gate and tools/proof/carried.py ask the rest.
 """
 import datetime
 import hashlib
@@ -33,7 +33,7 @@ WALKS = {"agent-walk": 2, "service-walk": 1}
 
 
 def folder_digest(folder):
-    """The digest a carried pack's folder is kept under (toolpacks.keep_bundled):
+    """The digest a carried pack's folder is kept under (services.digest):
     every file by its path under the folder, in path order, name and bytes."""
     folder = Path(folder)
     seen = hashlib.sha256()
@@ -61,9 +61,9 @@ def said(proofs=DIR):
             "unproven": {str(k): str(v) for k, v in un.items() if isinstance(v, str) and v.strip()} if isinstance(un, dict) else {}}
 
 
-def dev_only(proofs=DIR):
-    """The carried agents nobody has proven, by name: kept only where dev
-    features are on."""
+def held_back(proofs=DIR):
+    """The carried packs and recipes nobody has proven, by name: not
+    offered."""
     return frozenset(said(proofs).get("unproven") or ())
 
 
@@ -117,8 +117,8 @@ def carried_all(root, proofs=DIR, since="", release=""):
     """carried for every folder carried.json names, under `root`, and
     recipes for the folder of toolchain recipes it names. `since` is when
     the last release was made (an ISO time) and `release` its name: a pack
-    in a folder carried.json walks for each release (`each_release`, the
-    coding agents) is proven only by a walk made after it. The rest are
+    in a folder carried.json walks for each release (`each_release`) is
+    proven only by a walk made after it. The rest are
     walked when they are added or changed, and not again."""
     s = said(proofs)
     return ([row for folder in s.get("folders") or []
@@ -137,7 +137,7 @@ def recipes(folder, proofs=DIR):
     recipe is the catalog's own (tools/packs-export.py --take writes the
     row from the pin and RECIPES says which pin, the recipe's digest and
     the pin's proof): `proven` where the folder still holds that recipe
-    and the pin was proven, `dev-only` where carried.json names it, else
+    and the pin was proven, `held` where carried.json names it, else
     `unproven` with why."""
     try:
         with open(os.path.join(proofs, RECIPES), encoding="utf-8") as f:
@@ -164,7 +164,7 @@ def recipes(folder, proofs=DIR):
         if not why:
             out.append((name, "proven", f"{proof.get('walk')} on {proof.get('aerieos')}"))
         elif name in un:
-            out.append((name, "dev-only", un[name]))
+            out.append((name, "held", un[name]))
         else:
             out.append((name, "unproven", why))
     return out
@@ -172,7 +172,7 @@ def recipes(folder, proofs=DIR):
 
 def carried(folder, proofs=DIR, since="", release=""):
     """Each carried pack's standing in one folder, [(name, state, words)]: `proven` with
-    the build its walk ran on, `dev-only` with the reason carried.json
+    the build its walk ran on, `held` with the reason carried.json
     gives, or `unproven` with why the kept result (or the want of one) does
     not prove the folder as it is."""
     out = []
@@ -193,7 +193,7 @@ def carried(folder, proofs=DIR, since="", release=""):
         if not why:
             out.append((name, "proven", f"{result['walk']}/{result['rev']} on {result['aerieos']}"))
         elif name in un:
-            out.append((name, "dev-only", un[name]))
+            out.append((name, "held", un[name]))
         else:
             out.append((name, "unproven", why))
     return out

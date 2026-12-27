@@ -52,6 +52,9 @@ function drawn(root){
   quietFields(root);
   untitleIn(root);
   chipsBack(root);
+  // A ⋯ drawn opens its menu whether or not its page remembered to wire it
+  // (the Storage page's rows and a VM's did not, so their menus never opened).
+  wireMore(root, true);
   for (const el of all("[data-ph-short]")) phWatch(el);
   for (const el of all("[data-running]")) runShow(el);
   return root;

@@ -34,6 +34,15 @@ class EveryAgent(unittest.TestCase):
         self.assertEqual(names.running_session("", "alpha", {"codex-alpha", "claude-alpha"}), "claude-alpha")
         self.assertEqual(names.running_session("", "alpha", set()), "claude-alpha")
 
+    def test_an_install_with_no_coding_agent_names_no_session(self):
+        # No agent comes with an install: a roadmap or a memory read there
+        # raised on the first of an empty list.
+        from unittest import mock
+        with mock.patch.object(names.agents, "live", return_value=[]):
+            self.assertEqual(names.agent_sessions("alpha"), ())
+            self.assertEqual(names.running_session("", "alpha", set()), "")
+            self.assertEqual(names.running_session("u_1~", "alpha", {"u_1~codex-alpha"}, want="u_1~codex-alpha"), "")
+
 
 class ItemNumbers(unittest.TestCase):
     def test_the_ways_a_person_types_one(self):

@@ -16,6 +16,8 @@
     bb-agent-hook --walls TREE WHO WORKS WORKDIRS   the folders the session in TREE is walled
                                                  from, one a line: the rule the hook's wall
                                                  reads, for Claude's deny list
+    bb-agent-hook --trees-said REPO TREE WORKS WORKDIRS   what a session in worktrees is told of
+                                                 its own trees, for the end of its briefing
     bb-agent-hook --allow AGENT                  what its session's start does so it need
                                                  not ask about the aerie verbs the controller
                                                  decides (agents.allow_plan), as JSON
@@ -383,6 +385,30 @@ def wall_rule(tree, who, works="", workdirs=""):
     return list(dict.fromkeys(real(d) for d in (ws, wts, share))), own, trees
 
 
+def trees_said(project, tree, works="", workdirs=""):
+    """What a session is told of its own trees where they are worktrees, ""
+    where each is its repository's own folder (the briefing's own lines are
+    right for that one, its space's owner's first).
+
+    The briefing is assembled on the controller, which names each
+    repository by its own folder; only the node knows which tree of each
+    this session was given. A session in worktrees was told the folders
+    alone, and worked in them: the owner's own trees."""
+    ws = (os.environ.get("WORKSPACE") or "/workspace").rstrip("/")
+    mine = [(r, t.rstrip("/")) for r, t in [(project, tree), *zip(str(works).split(), str(workdirs).split(), strict=False)] if r and t]
+    if not mine or all(t == f"{ws}/{r}" for r, t in mine):
+        return ""
+    lines = ["## This session's own trees", "",
+             f"This session works in trees of its own, each a worktree of a repository on this session's own branch, and "
+             f"not in the folders named above ({ws}/NAME). Those are the space's own trees, where its owner's first "
+             f"session works: read them freely, and write, build, test and commit in yours:", ""]
+    lines += [f"- {r}: {t}" + ("" if t != f"{ws}/{r}" else " (the space's own folder: this session has no other tree of it)")
+              for r, t in mine]
+    lines += ["", "It starts in the first. `aerie` answers for the repository whose tree it is run in, so before a bare verb for "
+              "another repository change into its tree here, never into the folder of that name above."]
+    return "\n".join(lines)
+
+
 def walls_listed(tree, who, works="", workdirs=""):
     """The folders the rule walls, as they are named: each folder held
     inside the rule that is not one of the session's own and holds none of
@@ -560,6 +586,49 @@ def walled(call):
     return ""
 
 
+def _space_of(tree):
+    """The space a tree is of, by where it stands in the workspace: its own
+    folder's name, or the one its worktree is kept under. "" for a path
+    that is neither."""
+    ws = (os.environ.get("WORKSPACE") or "/workspace").rstrip("/")
+    parts = os.path.normpath(tree or "").split("/")
+    base = ws.split("/")
+    if parts[:len(base)] != base or len(parts) <= len(base):
+        return ""
+    rest = parts[len(base):]
+    if rest[0] == ".worktrees":
+        return rest[1] if len(rest) > 2 else ""
+    return rest[0]
+
+
+def elsewhere(agent, sid, proj):
+    """Why this conversation is not this session's to go on with, or "".
+
+    A conversation is its space's: the first hook that hears of one stamps
+    it with the tree of the session it is in, and a session of another
+    space that is handed it afterwards refuses the prompt and every tool
+    call, saying where it belongs. An agent keeps its conversations in the
+    account's one home, which every session of the account on a node
+    shares, and some will go on with any of them in whichever of their
+    processes is asked (a remote app's message for one space's conversation
+    was served by the session of another, in that one's view, where the
+    first one's files are not and the second one's are). Within a space a
+    conversation may move between its trees, as a resume does."""
+    tree = os.environ.get("AERIE_TREE", "") or os.getcwd()
+    if not sid or not tree:
+        return ""
+    was = mark_read(agent, sid, "tree")
+    if was is None:
+        mark_write(agent, sid, "tree", tree)
+        return ""
+    there, here = _space_of(was), _space_of(tree)
+    mine = {proj, here, *(os.environ.get("AERIE_WORKS") or "").split()} - {""}
+    if not there or not here or there in mine:
+        return ""
+    return (f"This conversation belongs to the session on {there}, and this session is on {proj or here}: "
+            f"nothing of {there} is here to work on. Go on with it in {there}'s own session, or start a new conversation here.")
+
+
 # What a session is told when its gate cannot be run at all.
 GUARD_GONE = ("AerieOS's guard could not be run in this session, so nothing runs here: its tools are gone "
               "from this node or damaged. Start the session again from its space; if that does not bring "
@@ -577,6 +646,29 @@ def closed(command):
     is the gate's own and goes through as it is."""
     return (f"{command}; r=$?; if [ $r -eq 126 ] || [ $r -eq 127 ]; then "
             f"echo {shlex.quote(GUARD_GONE)} >&2; exit 2; fi; exit $r")
+
+
+def closed_for(agent, command):
+    """The same for an agent whose hooks file this script writes: its hook
+    before a tool, refusing in that agent's own answer when this script
+    itself cannot be run. Each of them called it bare, and a hook that
+    could not start is one an agent passes over, so with the tools gone
+    from under a running session (a bundle moved, a store unmounted) its
+    every tool call ran with no gate. The answer is the one its own
+    refusals take: exit 2 and the reason, a decision on its output, or
+    the object its adapter's refusal is written as. An agent whose
+    adapter has no word for a refusal before a tool is called as it was."""
+    proto, pack = protocol(agent), adapter(agent) or {}
+    if proto == "exit":
+        return closed(command)
+    if proto == "decision":
+        said = {"permissionDecision": "deny", "permissionDecisionReason": GUARD_GONE}
+    else:
+        if "refuse" not in (((pack.get("hooks") or {}).get("answers") or {}).get("pre") or {}):
+            return command
+        said = _answer(pack, "pre", "refuse", reason=GUARD_GONE)
+    return (f"{command}; r=$?; if [ $r -eq 126 ] || [ $r -eq 127 ]; then "
+            f"printf '%s\\n' {shlex.quote(json.dumps(said))}; exit 0; fi; exit $r")
 
 
 def claude_settings(proj, who, where):
@@ -658,10 +750,12 @@ def _fill(t, subs):
     return t
 
 
-def hooks_document(layout, evs, cmd, was=None):
+def hooks_document(layout, evs, cmd, was=None, shut=None):
     """The hooks file as a layout says it: every event this agent raises
     calling this script, in a file started afresh or, where the layout
-    keeps what is there, in the one read before (`was`)."""
+    keeps what is there, in the one read before (`was`). `shut` makes the
+    command before a tool one that refuses when this script cannot be run
+    (closed_for)."""
     doc = dict(was) if layout.get("keep") and isinstance(was, dict) else {}
     doc.update(layout.get("with") or {})
     cur, under = doc, list(layout.get("under") or ["hooks"])
@@ -677,7 +771,8 @@ def hooks_document(layout, evs, cmd, was=None):
         events = {name: [e for e in entries if not ours(e)] if isinstance(entries, list) else entries
                   for name, entries in cur[under[-1]].items()}
     for name, ev, seconds in evs:
-        hook = _fill(layout.get("handler") or {}, {"{command}": f"{cmd} {ev}", "{seconds}": seconds})
+        command = shut(f"{cmd} {ev}") if shut and ev == "pre" else f"{cmd} {ev}"
+        hook = _fill(layout.get("handler") or {}, {"{command}": command, "{seconds}": seconds})
         entry = _fill((layout.get("entries") or {}).get(ev) or layout.get("entry") or ["{handler}"], {"{handler}": hook})
         events[name] = (events[name] + entry) if isinstance(events.get(name), list) and isinstance(entry, list) else entry
     cur[under[-1]] = events
@@ -866,7 +961,7 @@ def pack_hooks(agent, home, cmd):
                 was = json.load(f)
         except (OSError, ValueError):
             was = None
-    doc = hooks_document(layout, agent_events(agent), cmd, was)
+    doc = hooks_document(layout, agent_events(agent), cmd, was, shut=lambda command: closed_for(agent, command))
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     tmp = path + ".new"
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
@@ -929,13 +1024,42 @@ def _has(path):
         return False
 
 
+def _checkout_behind(tree):
+    """The checkout a linked worktree was made from, or "": read from the
+    worktree's own .git file (gitdir: REPO/.git/worktrees/NAME), with no
+    git run."""
+    try:
+        with open(os.path.join(tree, ".git"), encoding="utf-8") as f:
+            line = f.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+    at = line[len("gitdir:"):].strip() if line.startswith("gitdir:") else ""
+    parts = at.split(os.sep)
+    if len(parts) < 4 or parts[-2] != "worktrees" or parts[-3] != ".git" or not os.path.isabs(at):
+        return ""
+    return os.sep.join(parts[:-3])
+
+
 def first_run(agent, tree):
     """An agent's own question at its first run in a folder, whether to
     trust it, answered for the session's tree where it is not answered
     already, in the file and the way its row says (launch.trust): a table
     of a TOML config, or a list in a JSON one. Added, never replacing what
     is there. The file it wrote the answer into, "" when there was nothing
-    to add, or None where it could not."""
+    to add, or None where it could not.
+
+    A session's tree is a worktree of the space's checkout, and an agent
+    may ask about the repository and not the folder it was started in
+    (Grok names the checkout behind the worktree): that checkout is
+    answered too, the same space's and the same repository."""
+    behind = _checkout_behind(tree)
+    wrote = [_first_run(agent, t) for t in ([tree, behind] if behind else [tree])]
+    if None in wrote:
+        return None
+    return next((w for w in wrote if w), "")
+
+
+def _first_run(agent, tree):
     row, L = (_launch(agent) or ({}, {}))[:2]
     t = L.get("trust") or {}
     if t.get("how") not in ("toml-table", "json-list") or not t.get("file"):
@@ -1316,6 +1440,10 @@ def main(argv):
         # Claude's deny list: the rule the hook's wall reads (wall_rule).
         sys.stdout.write("".join(d + "\n" for d in walls_listed(*argv[1:])))
         return 0
+    if argv[:1] == ["--trees-said"] and len(argv) == 5:
+        # A session's own trees, for the end of its briefing (bb-tty), or nothing.
+        sys.stdout.write(trees_said(*argv[1:]))
+        return 0
     if argv[:1] == ["--agent-events"] and len(argv) == 2:
         print(json.dumps(agent_events(argv[1])))
         return 0
@@ -1420,9 +1548,9 @@ def main(argv):
         # go unchecked.
         mark_drop(agent, sid, "stop")
     said = []
-    why = walled(call) if event == "pre" else ""
+    why = (elsewhere(agent, sid, proj) if event in ("pre", "prompt") else "") or (walled(call) if event == "pre" else "")
     if why:
-        if proto == "decision":
+        if proto == "decision" and event == "pre":
             print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": why}))
             return 0
         print(why, file=sys.stderr)
@@ -1479,7 +1607,24 @@ def main(argv):
 #          stop_hook_active) and a check cannot loop
 #   brief  the briefing this conversation was last handed, by its hash
 def marks_dir():
-    return product.found(os.path.join(os.environ.get("HOME", ""), ".cache"), "{slug}/turns")
+    """Where the hooks keep their marks, between calls and between sessions.
+
+    In the account's own part of the cache where the session is an
+    account's (u/<account>/account/turns). A session's view covers the cache
+    with a folder of its own and keeps only the account's, the space's and
+    the machine's parts of it (bb-session plan), so a mark kept beside them
+    went with its session and was never seen by another: a conversation one
+    space's session had stamped was unknown to the next space's, so
+    `elsewhere` refused nothing, and a conversation resumed was handed its
+    whole briefing again at every start. Where no account's part is there
+    (the controller's own image, a test), under the cache as before."""
+    cache = os.path.join(os.environ.get("HOME", ""), ".cache")
+    who = os.environ.get("AERIE_AGENT_WHO", "")
+    if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", who):
+        mine = os.path.join(product.found(cache, "{slug}/u"), who, "account")
+        if os.path.isdir(mine):
+            return os.path.join(mine, "turns")
+    return product.found(cache, "{slug}/turns")
 
 
 def _mark(agent, sid, kind):
@@ -1649,7 +1794,9 @@ def answered(agent, event, raw, call, proj, who):
         if isinstance(where, dict) and not where.get("stop_active"):
             call["stop_hook_active"] = mark_read(agent, sid, "stop") is not None
     said, refused = [], ""
-    if event == "pre":
+    if event in ("pre", "prompt"):
+        refused = elsewhere(agent, sid, proj)
+    if event == "pre" and not refused:
         refused = walled(call)
     if not refused:
         for cmd, timeout, payload in handed(event, call, proj, who):

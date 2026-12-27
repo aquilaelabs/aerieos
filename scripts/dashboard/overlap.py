@@ -66,13 +66,16 @@ def trees(project, worktrees):
     """{label: path} for every working tree this project is being worked in.
 
     The project directory is the owner's; the rest are worktrees named for the
-    account id that owns them, which is how they are laid out on disk.
+    account id that owns them, which is how they are laid out on disk. A
+    folder whose name begins with a dot is nobody's tree: one set aside when
+    its worktree was removed (.removed-NAME-TIME) was listed as a tree being
+    worked in, and its files as open in two.
     """
     out = {"": WORKSPACE / project}
     root = Path(worktrees) / project
     try:
         for d in sorted(root.iterdir()):
-            if d.is_dir():
+            if d.is_dir() and not d.name.startswith("."):
                 out[d.name] = d
     except OSError:
         pass
@@ -123,24 +126,32 @@ def collisions(project, worktrees, names=None):
 # read by `aerie work`; nothing else depends on it, so a hook that never runs
 # leaves the git half working on its own.
 
-def key(uid, agent="", slot=1):
+def key(uid, agent="", slot=1, home=""):
     """The notes' key for one session: the account, and the coding agent
     after a slash when it is not Claude. One person's Claude and Codex
     sessions on a project are two sessions, each told when the other has
     the file it is about to edit; Claude's key is the account alone, as it
     always was. A slot past the first adds its number after a #:
-    one person's two Claude sessions are two sessions too."""
+    one person's two Claude sessions are two sessions too. `home` is the
+    repository a session is on, said after an @ where its note is kept
+    among another's (a file of another repository of its space): one
+    person's sessions on two repositories of a space are two sessions,
+    which the account, the agent and the slot alone do not tell apart."""
     agent = str(agent or "")
     import agents
-    k = str(uid) if agent in ("", agents.default().id) else f"{uid}/{agent}"
-    return k + (f"#{slot}" if str(slot).isdigit() and int(slot) > 1 else "")
+    k = str(uid) if agent in ("", agents.default_id()) else f"{uid}/{agent}"
+    k += f"#{slot}" if str(slot).isdigit() and int(slot) > 1 else ""
+    return k + (f"@{home}" if home else "")
 
 
 def said(k, names=None):
     """A notes key as a reader says it: the account's name (from `names`, a
     uid to name map, or the key itself), and which coding agent's session
-    it is: "sam (Claude Code)", "sam (Codex CLI)"."""
-    k, _, slot = str(k).partition("#")
+    it is: "sam (Claude Code)", "sam (Codex CLI)", and for a session of
+    another repository of the space which one it is on: "sam (Claude Code,
+    on shop)"."""
+    k, _, home = str(k).partition("@")
+    k, _, slot = k.partition("#")
     uid, _, agent = k.partition("/")
     who = (names or {}).get(uid) or uid or "owner"
     product = agent or "Claude Code"
@@ -156,7 +167,7 @@ def said(k, names=None):
         product = a.product if a else product
     except ImportError:
         pass
-    return f"{who} ({product}{f' {slot}' if slot else ''})"
+    return f"{who} ({product}{f' {slot}' if slot else ''}{f', on {home}' if home else ''})"
 
 
 def note(project, session, path, symbol=""):

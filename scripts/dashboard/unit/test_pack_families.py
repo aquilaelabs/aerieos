@@ -138,7 +138,7 @@ class Variables(unittest.TestCase):
     def test_what_an_agent_s_launch_sets_is_held_to_it_too(self):
         # A coding agent's pack is a pack: what its launcher exports is held
         # to the one rule, for one of AerieOS's own as for anybody's.
-        good = agents.bundled_manifest(agents.bundled_ids()[0])
+        good = agents.fixture_manifest(agents.fixture_ids()[0])
         self.assertEqual(toolpacks.validate(good, official=True)[1], [])
         for name in KEPT:
             m = json.loads(json.dumps(good))

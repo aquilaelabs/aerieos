@@ -134,27 +134,12 @@ Three rules follow from that and are held on their own:
 
 ### The device door
 
-- **Who depends on it**: the Windows companion and anything else that
-  signs in as a device.
+- **Who depends on it**: the Android app, which signs in through it and
+  makes its terminal's cookie there.
 - **Versioned by**: `DOOR` and `DOOR_MIN` in `scripts/dashboard/devices.py`.
   An app below the minimum is answered 426 with what to update.
-- **Held by**: `scripts/dashboard/test/deviceapi.mjs` against
-  `scripts/dashboard/test/device-api.json` (every endpoint and field an app
-  reads), `scripts/dashboard/unit/test_app_compat.py`.
-
-### The Files API
-
-- **Who depends on it**: the editor extension, signed in as a device of
-  its person's (a token of the kind editor from the device door, which
-  opens a space's files, the status and an agent's session, and nothing
-  else of the dashboard). An extension from before that kept the cookie a
-  browser's sign-in gives, and is answered as it was.
-- **Versioned by**: `API` and `API_MIN` in `scripts/dashboard/files.py`,
-  refused the same way.
-- **Held by**: `scripts/dashboard/test/deviceapi.mjs`,
-  `scripts/dashboard/test/editor.mjs`,
-  `scripts/dashboard/unit/test_app_compat.py`,
-  `scripts/dashboard/unit/test_editor_token.py`.
+- **Held by**: `scripts/dashboard/test/devices.mjs`,
+  `scripts/dashboard/unit/test_app_compat.py`.
 
 ### The phone app's API
 
@@ -185,7 +170,7 @@ Three rules follow from that and are held on their own:
 
 ### The contracts themselves
 
-- **Who depends on it**: every released app, extension and command: each
+- **Who depends on it**: every released app and command: each
   reads the controller by the contract its release carried.
 - **Versioned by**: the newest release's copies of
   `apps/android/api-surface.json`, `scripts/dashboard/test/device-api.json`
@@ -325,7 +310,7 @@ Three rules follow from that and are held on their own:
 - **Versioned by**: the conventions themselves: `VERSION`, the changelog's
   headings, the tags' shapes, the names of builds in `dist/`, the lines a
   test run prints, and the files under `.aerie/` (`version-stamp`,
-  `release-files`, `after-release`, `discord.yml`, and `release.json`, where
+  `release-files`, `after-release`, and `release.json`, where
   a repository asks for a release rule by name). The one list of them is
   `scripts/lib/repofiles.py`; a place a file was read from before is still
   read, after the one under `.aerie/`.
@@ -436,8 +421,7 @@ Three rules follow from that and are held on their own:
 - **Who depends on it**: every install's Library.
 - **Versioned by**: the index's `version`, the moment it was made (never
   an older one after a newer), and the key in `config/catalog.pub`.
-- **Held by**: `scripts/dashboard/unit/test_catalogindex.py`,
-  `scripts/dashboard/unit/test_catalog_test_key.py`.
+- **Held by**: `scripts/dashboard/unit/test_catalogindex.py`.
 
 ### Labels made under the first name
 
@@ -459,12 +443,14 @@ Three rules follow from that and are held on their own:
   and fixed for good. The token prefixes `bbe_`, `bbn_`, `bbd_` and `bbs_`;
   the `bb_session` cookie and the `X-BB-` headers; a pack's `bbtool.json`
   and an app's `bbapp.json`; the marks `BBSEAL2`, `BBMOVE1`, `BBBACKUP1`
-  and `BB-MIRROR-1`; the node's `bb` and `bbu-` accounts; and the `.bb-`
-  marker files. With them, the words made under today's name that are
+  and `BB-MIRROR-1`; the node's `bb` and `bbu-` accounts; the `.bb-`
+  marker files; the `bb-` names of the snapshots AerieOS takes (by which
+  it knows its own from a person's and prunes them); and a backup copy's
+  `.bbbackup` suffix, by which a restore finds the copies on a pool. With them, the words made under today's name that are
   already stored or on a disk: a space repository's `.aerie/` folder, a
   bundle's `.aeriemove` suffix, the marker files `.aerie-project`,
   `.aerie-snapraid` and `.aerie-modes`, the catalog's tier `aerie` and its
-  folder `packs/aerie/`, and the editor extension's `aerieosApi` key. A
+  folder `packs/aerie/`. A
   rename of the product touches none of them.
 - **Held by**: `scripts/dashboard/unit/test_session_token_ends.py`,
   `scripts/dashboard/unit/test_packformat.py`.

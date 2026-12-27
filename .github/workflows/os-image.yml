@@ -264,17 +264,19 @@ jobs:
           # nothing reads it afterwards. Left at the default it sat for
           # ninety days, several gigabytes from every branch push that
           # touched the image and every weekly rebuild, and that is what
-          # used up the account's Actions storage. A tag's run keeps it the
-          # seven days its other artifacts are kept, since its release job
-          # reads it, and a job run again days later still finds it.
-          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}
+          # used up the account's Actions storage. A tag's run keeps it
+          # three days, since its release job reads it and a job run again
+          # a day or two later still finds it: at seven, a month of dev
+          # releases held some thirty gigabytes of images at once. A release
+          # sealed later than that builds its image again.
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 3 || 1 }}
 
   # The image booted before anything of it is published (R160 step 5): the
   # VM disk under QEMU with KVM, the dashboard's port forwarded, and a run
   # that does not see the setup page answer within ten minutes fails here,
   # so appliance-publish never runs. What the lab suite adds (a pool and an
   # array on virtual disks, a share over SMB, a node and a container) lands
-  # with the storage work, and the canary on the dev pair with it.
+  # with the storage work, and the canary on a test install with it.
   appliance-boot:
     needs: appliance
     runs-on: ubuntu-24.04
@@ -282,6 +284,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned by commit (R206)
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
+        # A download that stalls ends here, said as the download: one sat
+        # for over two hours and handed on half its files as a whole folder.
+        timeout-minutes: 30
         with:
           name: aerieos-os
           path: out

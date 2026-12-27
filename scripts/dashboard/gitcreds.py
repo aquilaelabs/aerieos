@@ -67,6 +67,23 @@ def path(project):
     return STATE / "gitcreds" / project
 
 
+def _write(project, text):
+    """The project's credential file, whole or not at all: written beside
+    itself and moved into place, the owner's alone from its first byte
+    (statefile.write_text). Opened in place and cut to nothing before the
+    write, a restart or a crash between the two left an empty file, and
+    the space's git access was gone until its token was given again."""
+    import statefile                                        # noqa: PLC0415
+    statefile.write_text(path(project), text, mode=0o600)
+
+
+def _files():
+    """The credential files there are, one a project: never what a write
+    cut short left beside one (a name that begins with a dot)."""
+    d = STATE / "gitcreds"
+    return [f for f in (sorted(d.iterdir()) if d.is_dir() else []) if not f.name.startswith(".")]
+
+
 def open_text(text):
     """A file's content as its plain line: opened if sealed, "" when it
     cannot be (another install key, or none)."""
@@ -188,9 +205,7 @@ def keep_as_own(project, line):
     os.chmod(d, 0o700)
     with _glock:
         rows = givers(project)
-        fd = os.open(path(project), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            fh.write(_kept(line) + "\n" + "".join(f"{LINKED}{u}:{f}\n" for u, f in rows))
+        _write(project, _kept(line) + "\n" + "".join(f"{LINKED}{u}:{f}\n" for u, f in rows))
     return True
 
 
@@ -254,9 +269,7 @@ def _write_givers(project, rows, keep_own=True):
         own = [ln for ln in path(project).read_text().splitlines() if ln.strip() and not ln.startswith(LINKED)][:1] if keep_own else []
     except OSError:
         own = []
-    fd = os.open(path(project), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        fh.write("".join(x + "\n" for x in own) + "".join(f"{LINKED}{u}:{f}\n" for u, f in rows))
+    _write(project, "".join(x + "\n" for x in own) + "".join(f"{LINKED}{u}:{f}\n" for u, f in rows))
 
 
 # Each read of a project's givers and the write after it, as one: two
@@ -286,8 +299,7 @@ def unlink_person(project, uid):
 
 def linked_projects(uid, fid=None):
     """The projects this account gave a token, or one entry of it."""
-    d = STATE / "gitcreds"
-    return [f.name for f in (sorted(d.iterdir()) if d.is_dir() else [])
+    return [f.name for f in _files()
             if any(u == uid and (fid is None or x == fid) for u, x in givers(f.name))]
 
 
@@ -320,15 +332,20 @@ def keep_for(project, uid, line, login):
         # one kept, so no project is left on a token that is gone.
         if got.get("replaced"):
             remap(uid, got["replaced"], got["id"])
-    return helper(project)
+    # What git is handed for the work that follows (a link's first read and
+    # push, a clone): the giver's own token as a handout, since the space's
+    # helper answers with the space's own line and never a giver's. Handed
+    # that one alone, git had no credential and a link by a kept or a typed
+    # token stopped at "could not read Username".
+    hs = helpers(project, uid, why="link") if uid and not got.get("error") else []
+    return hs[0] if hs else helper(project)
 
 
 def remap(uid, olds, new):
     """Each project linked to one of `uid`'s entries `olds` linked to `new`
     instead: the replaced token's projects keep a token, the current one."""
     olds = {str(o) for o in olds}
-    d = STATE / "gitcreds"
-    for f in sorted(d.iterdir()) if d.is_dir() else []:
+    for f in _files():
         with _glock:
             rows = givers(f.name)
             if any(u == uid and x in olds for u, x in rows):
@@ -454,9 +471,7 @@ def write_line(project, line):
     d = STATE / "gitcreds"
     d.mkdir(parents=True, exist_ok=True)
     os.chmod(d, 0o700)
-    fd = os.open(path(project), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        fh.write(_kept(line) + "\n")
+    _write(project, _kept(line) + "\n")
     if on_added:
         on_added(project)
 
@@ -475,12 +490,21 @@ def names_helper(value, project):
     under the earlier path, a link to the same file, and asked for the resolved
     path it read as no credential at all, its pushes refused."""
     f = str(path(project))
+    # ...or on a giver's handout for this project (unlocks.handout's two
+    # places, each <uid>/<project>):
+    # what a link by a person's token wrote into the repository before the
+    # space's own helper was kept there, and such a repository authenticates
+    # by token as much as any.
+    runs = [str(b).rstrip("/") + "/" for b in (unlocks.RUN_DIR, (unlocks.STATE / "handouts") if unlocks.STATE else None) if b]
     for line in value.splitlines():
         try:
             words = shlex.split(line.strip().lstrip("!"))
         except ValueError:
             continue
-        if words and Path(words[0]).name == HELPER.name and f in words[1:]:
+        if not words or Path(words[0]).name != HELPER.name:
+            continue
+        if f in words[1:] or any(w.startswith(run) and w[len(run):].count("/") == 1 and Path(w).name == project
+                                 for w in words[1:] for run in runs):
             return True
     return False
 
@@ -498,9 +522,8 @@ def seal_all(again=False):
     once more, under today's key. Returns how many."""
     if not (seal and sealing and sealing()):
         return 0
-    d = STATE / "gitcreds"
     n = 0
-    for f in (sorted(d.iterdir()) if d.is_dir() else []):
+    for f in _files():
         try:
             text = f.read_text().strip()
         except OSError:

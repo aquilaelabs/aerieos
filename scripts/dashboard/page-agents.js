@@ -59,7 +59,12 @@ try { agentsAdopt(JSON.parse(document.getElementById("agentsTable")?.textContent
 // The agent a record, an argument or a press that names none means: the
 // table's first.
 const agentFirst = () => AGENTS[0] || null;
-const agentOr = id => agentById(id) || AGENTS[0] || null;
+// The agent a record or a press names, the first of the table where it
+// names none (a record from before agents were named), and null where it
+// names one this install does not have: another agent is never taken for
+// it, since a conversation resumes only in the program it is with. A
+// caller holds null as "not here".
+const agentOr = id => agentById(id) || (id ? null : AGENTS[0]) || null;
 // The keys this account's kept model and effort for a space are under.
 const agentKept = id => agentById(id)?.kept || [`${id}_model`, `${id}_effort`];
 // Whether an agent's model and effort ride the terminal's argument: all but
@@ -128,7 +133,7 @@ function agentAsker(rec){ return rec?.agent ? agentById(rec.agent)?.name || rec.
 // anything else as it is stored. Without a record a session reads the table's first.
 function byWho(by, rec){ return by && by === AGENT_SESSION_WORD ? agentAsker(rec) : by || ""; }
 // The argument that opens an agent's session on a project: `claude:alpha`.
-function agentArg(id, project){ return `${(agentById(id) || AGENTS[0]).id}:${project}`; }
+function agentArg(id, project){ return `${(agentById(id) || AGENTS[0])?.id || id}:${project}`; }
 // ...and its slot's, which bb-tty reads by suffix before the boot, so
 // it goes after a resume, a model and an effort, and before a node.
 const slotArg = slot => slot > 1 ? `:s:${slot}` : "";

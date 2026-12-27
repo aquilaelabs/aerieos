@@ -16,10 +16,11 @@ from .coverage import _COV_OUT, _cov_write
 from .base import BEAT_S, CHANNEL, REFUSED, RUNNER_DIAG_KEEP, SESSION_WALL, TRIAL_S
 from .base import FS_REFUSED, NotHeld, cap_file, fs_holds, log, log_once, own_digest, own_path, prune_dir
 from .base import back_note, selfcheck, test_lock_ready, trial_begin, trial_give_way, trial_note, trial_passed
+from . import controller
 from .controller import CA_PIN, KEY_PIN, Controller, address_ok
 from .stores import STATE_LOCK, console_said, load_state, pin_release, pin_spare, save_state, tc_root, use_scope
 from .toolchains import share_images, tc_replace
-from .sessnet import SessionNet
+from .sessnet import SessionNet, session_net_kept
 from .runners import RunnersMixin, runner_dirs
 from .census import Sampler, census
 from .jobs import Job
@@ -28,6 +29,7 @@ from .wssync import WorkspaceSync
 from .claudesync import ClaudeMirror
 from .screen import ScreenRelay
 from .sessions import SessionWatch, SessionsMixin
+from .statewatch import StateWatch
 from .accounts import AccountsMixin, kept_lookup
 from .tokens import TokensMixin
 from .workspace import WorkspaceMixin
@@ -237,6 +239,10 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         # the coding agents' rows on a node whose root keeps none.
         base.store_bundle = lambda: os.path.join(tc_root(self.state), ".bb", "current") if tc_root(self.state) else ""
         self.legacy_sweep()
+        # The controller on this very machine met under another key (a
+        # restore or a move landed here) is taken and kept (controller.py
+        # own_controller_key), where this node refused it from then on.
+        controller.on_repin = self.took_own_key
         self.ctl = Controller(state["controller"], state["token"], state.get("pin", ""))
         self.quiet = 0                    # hellos in a row the controller did not answer (a move's knock)
         self.jobs = {}
@@ -247,6 +253,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.hello_said = False           # a hello has been answered once this process
         self.census_asked = False         # a hello asked for again has its census on the way
         self.census_stale = False         # ...and was asked for once more meanwhile
+        self.census_again = False         # ...or once more after it is said (hello_again)
         self.controller_digest = ""
         self.controller_sig = ""          # the release's signature over that digest, where the build has one
         self.controller_keys = []         # the release keys the controller's build names (release.first_pin)
@@ -271,6 +278,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.tool_lock = threading.Lock()  # the session tool's files, written from two threads
         self.sessnet = SessionNet(self)    # each session kept to its own project's network
         self.sesswatch = SessionWatch(self)  # its sessions reported as they change
+        self.statewatch = StateWatch(self)  # ...and what else changes by itself (its VMs)
         self.ftp = FtpServers(self)        # a project's file access over FTP
         # The console's admin account made again from its kept hash: the
         # OS's root forgets it at every boot.
@@ -539,7 +547,13 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.census_thread = None
         self.census_asked = False
         c, self.census_next = self.census_next, None
-        return self.hello(taken=c) if c is not None else self.hello()
+        again, self.census_again = getattr(self, "census_again", False), False
+        said = self.hello(taken=c) if c is not None else self.hello()
+        if again:
+            # Asked for while that one was on its way and nothing here had
+            # changed: it is said, and the one the ask is owed starts now.
+            self.hello_at = 0
+        return said
 
     def census_beating(self):
         """census_take on the loop, with the controller told every twenty
@@ -573,7 +587,13 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         if taken is None and getattr(self, "census_thread", None) is not None \
                 and self.census_thread.is_alive():
             self.census_stale = True
+        watch = getattr(self, "statewatch", None)
+        sent = watch.sent if watch is not None else 0
         c = taken if taken is not None else self.census_beating()
+        # A part the watch sent while this census was being taken may be
+        # newer than what the census read of it: said again after the hello.
+        if taken is None and watch is not None and watch.sent != sent:
+            watch.again()
         # This boot's public half and the seals here, in the census
         # the controller keeps of the node, while there are any.
         if isinstance(c, dict):
@@ -678,6 +698,8 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             # imported into Samba once per change.
             if isinstance(r.get("smb_users"), list):
                 self.smb_users_want(r["smb_users"])
+                # ...and its shares as this agent writes them, once a start.
+                self.shares_again_once()
             # What each added pack is configured with here: its env
             # written into the store for its verbs, once per change.
             if isinstance(r.get("pack_config"), list):
@@ -718,14 +740,9 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             ft = r.get("ftp")
             if isinstance(ft, list):
                 self.ftp.want(ft)
-            sn = r.get("session_net")
-            if isinstance(sn, dict) and sn != self.state.get("session_net"):
-                self.state["session_net"] = {"on": bool(sn.get("on")),
-                                             "own": sn.get("own") if isinstance(sn.get("own"), dict) else {},
-                                             # ...and the containers': whether each project's
-                                             # are kept to their own network here, and the map.
-                                             "ctr_on": bool(sn.get("ctr_on")),
-                                             "ctr": sn.get("ctr") if isinstance(sn.get("ctr"), dict) else {}}
+            sn = session_net_kept(r.get("session_net"))
+            if sn is not None and sn != self.state.get("session_net"):
+                self.state["session_net"] = sn
                 save_state(self.state)
             # Published ports bound to 127.0.0.1 by default: the
             # controller's switch, kept in node.json, and applied on every
@@ -735,6 +752,8 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             # never wrote it (a hosting node).
             # The journal kept across boots on a managed node.
             self.keep_journal()
+            # ...and bubblewrap let make its sandbox where AppArmor holds it back.
+            self.allow_bwrap()
             # ...and the files the node writes itself kept to their size.
             self.cap_logs()
             pl = r.get("ports_local")
@@ -744,6 +763,15 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
                     save_state(self.state)
                 self.apply_ports_local(pl)
             n = r.get("node") or {}
+            # The record the controller knows this machine by: another than
+            # the one this agent enrolled as where a configuration restored
+            # onto this machine took its own record back (move.carry_here).
+            # Taken, so its stores and what it reports are that record's.
+            if isinstance(n.get("id"), str) and re.fullmatch(r"n_[0-9a-f]{8}", n["id"]) and n["id"] != self.state.get("node_id"):
+                with STATE_LOCK:
+                    was, self.state["node_id"] = self.state.get("node_id"), n["id"]
+                    save_state(self.state)
+                log(f"the controller knows this machine as {n['id']} now (was {was}): this node is that record")
             # ...and again, a store the Nodes tab moved being made there too.
             use_scope((self.state.get("stores") or {}).get("toolchains") or "", self.state.get("node_id"))
             self.own_toolchains()
@@ -809,7 +837,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
     def cap_logs(self):
         """The node's own log files kept bounded on every hello:
         the runners' in the data store, this agent's own output where it goes to a file (a
-        guest's and a Mac's unit, OpenRC's), and each runner's _diag to its
+        guest's unit, OpenRC's), and each runner's _diag to its
         newest RUNNER_DIAG_KEEP."""
         data = (self.state.get("stores") or {}).get("data") or "/tmp"
         files = [os.path.join(data, "runner.log")]
@@ -828,6 +856,20 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         if cut or trimmed:
             log(f"logs: kept to size: {', '.join(os.path.basename(f) for f in cut) or 'nothing'} cut, "
                 f"{trimmed} old runner diagnostics removed")
+
+    def took_own_key(self, url, pin):
+        """This machine's own controller presented the key its state came
+        with: kept in node.json, said once."""
+        with STATE_LOCK:
+            if self.state.get("controller", "").rstrip("/") != url.rstrip("/") or self.state.get("pin") == pin:
+                return
+            self.state["pin"] = pin
+            save_state(self.state)
+        # A hello at once: the restored record it may be (the id the
+        # hello names) and what it serves are the controller's to say now,
+        # not ten minutes on.
+        self.hello_at = 0
+        log(f"this machine's own controller came back under the key its state carries ({pin[:19]}…): this node follows it")
 
     def reread_state(self):
         """node.json read again while the controller stays quiet: a follow
@@ -894,13 +936,29 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         if done:
             self.hello_again("the LAN card is in a bridge now")
 
-    def hello_again(self, why):
+    def hello_again(self, why, changed=True):
         """Ask the loop for a fresh hello, saying why in the journal: a node
         was saying hello every hundred seconds with nothing in its log to
-        say which of the dozen askers it was."""
-        log(f"hello again: {why}")
+        say which of the dozen askers it was. `changed` is whether the
+        machine is different from a moment ago (a job ended, a card was
+        bridged): the census on its way then predates the ask and is taken
+        again. An ask that changed nothing here (the controller wanting the
+        state said again) has the one on its way said when it lands and one
+        more taken after it: thrown away as stale, a controller asking once
+        a minute of a node whose census takes longer than that (one that
+        has just booted) had every census let go as it landed and none
+        said, and no session started there for as long as it asked; and
+        left to answer the ask alone, a census that had read the toolchains
+        before the ask said nothing of what the ask was about. Either way
+        the loop is woken: a census that landed after a job's own hello had
+        set the clock waited there for the ten-minute hello to collect it,
+        and a setting sent meanwhile waited with it."""
         if getattr(self, "census_asked", False):
-            self.census_stale = True         # the one on its way predates this ask
+            if changed:
+                self.census_stale = True     # the one on its way predates this ask
+            else:
+                self.census_again = True     # ...said as it lands, and one more after it
+        log(f"hello again: {why}")
         self.hello_at = 0
 
     def running(self):
@@ -1036,6 +1094,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.bridging = threading.Thread(target=self._lan_bridge, name="lanbridge", daemon=True)
         self.bridging.start()
         self.sesswatch.start()
+        self.statewatch.start()
         self.wssync.start()
         self.claudesync.start()
         self.screen.start()
@@ -1227,7 +1286,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
                 # operator is about to make reasons about this machine as it
                 # is rather than as it was. Logged, so a controller asking
                 # every minute is on the box's own record.
-                self.hello_again("the controller asked for a fresh census")
+                self.hello_again("the controller asked for a fresh census", changed=False)
                 continue
             if st == 200 and r.get("console_close"):
                 # ...or setup has ended on a machine whose screen still

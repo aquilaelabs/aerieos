@@ -128,10 +128,12 @@ from there. A derivative lands with its parent through `ID_LIKE`.
 | Void | | xbps | the distribution | runit |
 | Gentoo | | emerge | the distribution | OpenRC or systemd |
 
-Debian's and RHEL's families need nothing more. The other five have been
-written against their documented commands and run little, so the script asks
-for `--dev` before it goes ahead on one, and says at the end what it could
-not do. NixOS and Slackware are refused with the reason.
+Debian's, RHEL's, Arch's and SUSE's families need nothing more: each has
+been run for real, end to end, on a machine of its own. The other three
+(Alpine, Void and Gentoo) have been written against their documented
+commands and never run, so the script asks for `--dev` before it goes ahead
+on one, and says at the end what it could not do. NixOS and Slackware are
+refused with the reason.
 
 What differs by family:
 

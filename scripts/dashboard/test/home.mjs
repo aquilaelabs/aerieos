@@ -195,6 +195,27 @@ await section("the top bar's search", async () => {
     null, { timeout: 10000 }).catch(() => {});
   ok(await page.$eval('#jumpList', l => l.hidden) && await page.$eval('#jump', i => i.value) === '',
      `...and Enter opens the marked row (${want})`);
+  // Every page row it offers is one a press opens by itself: a space's own
+  // page, a Library entry's or an installed thing's needs its subject, and
+  // a row for one left the person where they were.
+  const dead = await page.evaluate(() => [...'abcdefghijklmnopqrstuvwxyz'].flatMap(c => jumpItems(c))
+    .filter(r => / page$|^page$/.test(r[1]) && !Object.entries(PAGE_KINDS).some(([k, v]) => v.label === r[0] && OPENERS[k]))
+    .map(r => r[0]));
+  ok(!dead.length, `the search offers no page it cannot open by itself (${[...new Set(dead)].join(', ') || 'none'})`);
+  // On a phone the field is a sliver: its rows take the screen's width
+  // inside the gutters, each row's where whole (one read "nod").
+  const was = page.viewportSize();
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.fill('#jump', 'e');
+  await page.waitForSelector('#jumpList:not([hidden]) .jrow', { timeout: 5000 });
+  const m = await page.evaluate(() => {
+    const l = document.getElementById('jumpList').getBoundingClientRect(), f = document.getElementById('jump').getBoundingClientRect();
+    const cut = [...document.querySelectorAll('#jumpList .jrow .jw')].filter(w => w.scrollWidth > w.clientWidth + 1 || w.getBoundingClientRect().right > l.right).length;
+    return { left: Math.round(l.left), right: Math.round(innerWidth - l.right), under: l.top >= f.bottom - 1, cut };
+  });
+  ok(m.left === 16 && m.right === 16 && m.under && !m.cut, `at 393 the search's rows span the screen inside its gutters, under the field, none cut (${JSON.stringify(m)})`);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(was);
   await page.click('#rail [data-rail="home"]');
   await page.waitForSelector('.doc.on .homegrid', { timeout: 15000 });
 });

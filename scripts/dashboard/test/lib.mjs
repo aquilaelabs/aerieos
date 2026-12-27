@@ -107,7 +107,7 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 // language is test/device-api.json's: types are string, number, boolean,
 // object, array, null, any or a union like string|null; KEY? is checked
 // only when present, LIST[].FIELD on every row, LIST[] a row's columns by
-// position, and A.B a field of an object. Held by deviceapi.mjs and appapi.mjs.
+// position, and A.B a field of an object. Held by appapi.mjs.
 const pinKind = v => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
 const pinFits = (v, want) => want === 'any' || want.split('|').includes(pinKind(v));
 export function pinBreaks(body, reads, where){
@@ -487,6 +487,13 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
       if (!d) return 'done';
       // Mid-slide either way: wait for it to land (page-motion.js's fold).
       if (d.getAnimations().some(a => a.id === 'fold' && a.playState === 'running')) return 'wait';
+      // On a page of settings (a space's page, a notebook's Settings view) a
+      // section is picked from the list beside it, not unfolded.
+      const split = d.parentElement?.classList.contains('ssplit') ? d.parentElement : null;
+      if (split && !d.classList.contains('scur')){
+        split.querySelector(`:scope > .snav [data-spick="${d.dataset.sect.split(':')[1]}"]`)?.click();
+        return 'wait';
+      }
       if (!d.open){ d.querySelector(':scope > summary').click(); return 'wait'; }
       if (getComputedStyle(d).display === 'none' || el.closest('[hidden]')) return 'done';
       return el.checkVisibility?.() ?? el.offsetParent !== null ? 'done' : 'wait';
@@ -743,6 +750,18 @@ export const faded = page => page.waitForFunction(() => !document.querySelector(
   null, { timeout: 5000 });
 export const rnSect = splitPick;
 
+// A space's settings, on its own page (tab-space.js), as its card's Settings
+// opens them: filled afresh from what is stored unless `fresh` is false, and
+// at a section when `sect` names one.
+export async function spaceSettings(page, name, { sect = '', fresh = true, timeout = 10000 } = {}){
+  await page.evaluate(([n, s, f]) => {
+    if (f && rnHost && rnMode === 'project'){ settingsOut(); rnFor = null; }
+    openSpaceSettings(n, s);
+    drawPanes();
+  }, [name, sect, fresh]);
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: patience(timeout) });
+}
+
 // A section bar's own verbs: a form's foot holds others beside them (the
 // Repository section's Unlink), as the page's RN_VERBS says.
 const RN_VERBS = '[data-rnsave],[data-rnkeep],[data-rnrevert],[data-rnend]';
@@ -777,7 +796,7 @@ export async function saveDialog(page, { end = false, timeout = 15000 } = {}){
     const err = await sectSave(page, sect, { end, timeout });
     if (err) return err;
     // A rename closes the form and draws it again under the new name.
-    if (await page.$eval('#rnmodal', e => e.hidden) && !(await page.$('.nbsettings .rnbar'))) break;
+    if (await page.$eval('#rnmodal', e => e.hidden) && !(await page.$('.nbsettings .rnbar, .spsettings .rnbar'))) break;
   }
   if (await page.$eval('#rnmodal', e => !e.hidden) && await page.$eval('#rnCancel', e => !e.hidden)){
     await page.click('#rnCancel');
@@ -1023,7 +1042,7 @@ export function projectKey(name){
 // prefs.GROUP_FIELDS: what the project's record lays over a repository's.
 const GROUP_FIELDS = ['node', 'nodes', 'hosts', 'reads', 'sees', 'reaches', 'tc_off', 'packs_on', 'agents_off',
   'agent_default', 'agent_slots', 'gitpol', 'color', 'devbuild', 'makevms', 'vm_caps', 'test_change', 'gpu', 'report', 'sign',
-  'keys', 'release', 'pc', 'log_from', 'diag'];
+  'keys', 'release'];
 export function prefsOf(name){
   const all = stateFile('claude-prefs.json').projects || {}, key = projectKey(name);
   const proj = key !== name ? all[key] || {} : {};
@@ -1382,6 +1401,12 @@ export async function kubeApi({ token = 'good', namespaces = [] } = {}){
         if (req.url === '/apis/metrics.k8s.io/v1beta1/nodes') return send(200, { items: [{ usage: { cpu: '500m', memory: '1Gi' } }, { usage: { cpu: '250m', memory: '512Mi' } }] });
         if (req.url === '/api/v1/namespaces')
           return send(200, { items: [{ metadata: { name: 'default' } }, ...[...api.objs].filter(([p]) => /^\/api\/v1\/namespaces\/[^/]+$/.test(p)).map(([, o]) => o)] });
+        // A kind's workloads across every namespace, as the Kubernetes page
+        // reads what runs on a cluster: each with its namespace from its path.
+        const every = /^\/apis\/apps\/v1\/(deployments|statefulsets|daemonsets)$/.exec(req.url);
+        if (every)
+          return send(200, { items: [...api.objs].map(([p, o]) => [new RegExp(`^/apis/apps/v1/namespaces/([^/]+)/${every[1]}/[^/]+$`).exec(p), o])
+            .filter(([m]) => m).map(([m, o]) => ({ ...o, metadata: { ...(o.metadata || {}), namespace: m[1] } })) });
         const o = api.objs.get(req.url);
         return o ? send(200, o) : send(404, { message: 'not found' });
       }

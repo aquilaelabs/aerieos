@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import phone  # noqa: E402
 
-HEAD = "# root on this node, allowed by sean: load the module\n$ modprobe binder\n"
+HEAD = "# root on this node, allowed by robin: load the module\n$ modprobe binder\n"
 
 
 class RootSaid(unittest.TestCase):

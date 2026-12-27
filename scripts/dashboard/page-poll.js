@@ -226,6 +226,11 @@ async function refresh(){
     // A role of this account requires a second factor it has not set up:
     // the setup page before anything else.
     if (r.status === 403 && (await r.clone().json().catch(() => ({}))).two_factor_setup){ location.href = "/login/setup"; return; }
+    // Kept out while the owner works (maintenance mode): not a restart and
+    // not a failure. Said as what it is, the page left as it was, and
+    // asked again on the ordinary clock, so it is back by itself once
+    // maintenance ends; the cookie is kept, as the sign-in page says.
+    if (r.status === 503 && (await r.clone().json().catch(() => ({}))).maintenance){ maintAway(); return; }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const got = await r.json();
     // An action's own answer was adopted while this poll was out: this
@@ -301,9 +306,6 @@ async function refresh(){
     // is shown only when it says something the title does not (the server
     // says which, host_is_name).
     setText($("host"), state.host_is_name ? "" : state.host || "");
-    // The word that tells two dashboards apart: on when dev features, the
-    // ones not yet vetted, are offered here, which production never has.
-    setHidden($("devtag"), !state.settings?.settings?.offer_unvetted?.value);
     drawSetup();
     setText($("uptime"), "up " + shortUptime(state.uptime));
     settingsPaintFacts();
@@ -613,9 +615,10 @@ function unsavedHere(){
     try { w = nb.unsaved?.() || ""; } catch { w = ""; }
     if (w) said.push(`${w} in ${name}`);
   });
-  // A space's settings open in the dialog (a notebook's own view counts them itself).
+  // A space's settings open in the dialog or on the space's page (a
+  // notebook's own view counts them itself).
   try {
-    if (!rnHost && !$("rnmodal")?.hidden && rnDirty().length) said.push("a space's settings being edited");
+    if ((rnHost ? rnMode === "project" : !$("rnmodal")?.hidden) && rnDirty().length) said.push("a space's settings being edited");
   } catch { /* no form filled yet */ }
   // A message half typed: to a session's console, in the chat, in a report.
   const typed = [...Object.values(consDraft), ...Object.values(chatDraft), $("reportText")?.value]
@@ -732,6 +735,15 @@ function awayQuiet(on){
     const band = $("awayBand");
     if (band){ band.hidden = true; band.textContent = ""; }
   }
+}
+// Kept out by maintenance mode: the calm look, with its own words and no
+// count of seconds, since it lasts as long as the owner's work does.
+function maintAway(){
+  awayQuiet(true);
+  const band = $("awayBand");
+  if (!band) return;
+  band.textContent = "AerieOS is down for maintenance: only its owner can use it until it is over. This page carries on where it is when it ends.";
+  band.hidden = false;
 }
 // Back: the reads land again, or the page starts over on a new run.
 function awayEnd(){

@@ -73,6 +73,18 @@ class Store(unittest.TestCase):
         self.assertTrue(schedules.remove(s["id"])["ok"])
 
 
+    def test_a_scheduled_snapshot_is_queued_as_one_to_take(self):
+        """The record holds the pool, the kind and how many are kept; the
+        job it queues also says take, which the agent refuses a snapshot
+        job without: every scheduled snapshot was refused on the node."""
+        sysj = {"apply": "storage-snapshot", "config": {"pool": "tank", "kind": "daily", "keep": 7}}
+        self.assertEqual(schedules.system_config(sysj), {"pool": "tank", "kind": "daily", "keep": 7, "snapshot": "take"})
+        self.assertEqual(sysj["config"], {"pool": "tank", "kind": "daily", "keep": 7}, "the record is not written on")
+        self.assertEqual(schedules.system_config({"apply": "storage-array", "config": {"array": "sync"}}), {"array": "sync"})
+        src = open(os.path.join(os.path.dirname(__file__), "..", "server.py"), encoding="utf-8")
+        self.addCleanup(src.close)
+        self.assertIn('"config": schedules.system_config(s["system"])', src.read())
+
     def test_an_array_verb_has_one_schedule_on_a_node(self):
         # A second save of the mover's (the takeover after an earlier one)
         # changes the one there, never makes two.

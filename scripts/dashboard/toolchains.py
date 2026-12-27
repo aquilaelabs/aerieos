@@ -232,12 +232,6 @@ def load_toolchains(packs=()):
         if isinstance(pk, dict):
             row["pack"] = {"url": str(pk.get("url") or ""), "commit": str(pk.get("commit") or "")[:40],
                            "by": str(pk.get("by") or ""), "at": int(pk.get("at") or 0), "here": bool(pk.get("here")),
-                           # One this release carries, kept at its start:
-                           # it has no address to show and is not a
-                           # person's to remove.
-                           "bundled": bool(pk.get("bundled")),
-                           # ...and its folder's digest, which a proof of it is held to.
-                           "digest": str(pk.get("digest") or "")[:64],
                            # Why it is switched off for not fitting this
                            # AerieOS, "" where it fits.
                            "disabled": str(pk.get("disabled") or "")[:300],
@@ -1195,7 +1189,7 @@ def attention(project_nodes):
                  if r["status"] == "update" and name in labels and name not in running and name not in pack_agents()]
         if tools:
             # (sessions and projects: Claude's there, as a reader from before reads them)
-            live = agent_running(n["id"], project_nodes, agents.default().id)
+            live = agent_running(n["id"], project_nodes, agents.default_id())
             out.append({"kind": "toolchain", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
@@ -1231,7 +1225,7 @@ def agent_attention(project_nodes):
                     tools.append({"name": name, "label": packed[name], "from": r["installed"], "to": r["latest"],
                                   "sessions": len(ends), "projects": sorted(set(ends))})
         if tools:
-            live = agent_running(n["id"], project_nodes, agents.default().id)
+            live = agent_running(n["id"], project_nodes, agents.default_id())
             out.append({"kind": "agents", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
@@ -1363,7 +1357,7 @@ def levels_needed(nid):
     level has no image here. An image is the Emulator page's to pick,
     not a row on Toolchains: it exists at every level in several flavors,
     under names only Google's index knows (API 37 is android-37.0), and a
-    guessed id failed as a job on bb-sandbox beside the build-tools it had
+    guessed id failed as a job on a node beside the build-tools it had
     been ticked with."""
     if project_nodes is None or WORKSPACE is None:
         return {}
@@ -2206,7 +2200,7 @@ def family_miss(tc, fam):
     names system packages, but none for that manager. "" when it fits, or
     when the node has not said its family."""
     sysd = tc.get("system") or {}
-    if not fam or not sysd or fam in sysd or fam == "macos":
+    if not fam or not sysd or fam in sysd:
         return ""
     return f"it names system packages for {', '.join(sorted(sysd))} only, and this node installs with {fam}"
 
@@ -2488,6 +2482,11 @@ def node_job(principal, nid, action, names, driver="", end=None):
     added = []
     if action not in ("install", "remove", "sysdeps", "check"):
         return {"error": f"a node takes install, remove, sysdeps or check, not {action!r}"}
+    # A node that refused this controller's bundle and has none from before
+    # runs no job: said here, where the job would end with a bare exit.
+    bare = nodes.bundle_bare(n)
+    if bare:
+        return {"error": bare}
     if action == "sysdeps" and not (n.get("reported") or {}).get("sandbox"):
         return {"error": f"{n['name']} was not provisioned as an AerieOS sandbox, so its "
                          "system packages are its owner's to install; the row names them"}

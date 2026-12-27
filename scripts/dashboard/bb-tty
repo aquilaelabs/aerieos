@@ -98,6 +98,20 @@ esac
 # one project with user rights and an expiry, which is exactly what the
 # launcher below would have minted; it is not the operator's password.
 url_tok=""
+# The same token handed in the environment (AERIE_TTY_TOKEN) by whoever
+# starts this and reads here that it is taken so: bb-session tty, or the
+# node's agent. A word of a command line is what ps shows and what sudo
+# writes to the machine's log, so the token is no longer one where both
+# sides are of this build. Taken in the token's own shape alone, and gone
+# from the environment at once: nothing this starts is handed it twice.
+case "${AERIE_TTY_TOKEN:-}" in
+    bbs_*)
+        case "$AERIE_TTY_TOKEN" in
+            *[!A-Za-z0-9_-]*) ;;
+            *) url_tok="$AERIE_TTY_TOKEN"; export AERIE_TOKEN="$url_tok" ;;
+        esac ;;
+esac
+unset AERIE_TTY_TOKEN
 for extra in "${@:2}"; do
     case "$extra" in
         tok:bbs_*)
@@ -1386,6 +1400,9 @@ start_account_envs() {
              GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1
              GIT_CONFIG_KEY_2 GIT_CONFIG_VALUE_2 GIT_CONFIG_KEY_3 GIT_CONFIG_VALUE_3 GIT_TERMINAL_PROMPT AERIE_TOOLCHAINS_OFF)
     for v in "${own[@]}"; do
+        # The token is no word of tmux's where the pane's command loads it
+        # from the session's own file (start's token_e).
+        [ "$v" = AERIE_TOKEN ] && [ -z "${token_e-1}" ] && continue
         [ -n "${!v:-}" ] && envs+=(-e "$v=${!v}")
     done
     # ...and each of them a script written before reads under the name it
@@ -1393,6 +1410,7 @@ start_account_envs() {
     # session alone, as today's name is.
     for v in ${PRODUCT_HANDED_VARIABLES:-}; do
         product_today "$v"
+        [ "$REPLY" = AERIE_TOKEN ] && [ -z "${token_e-1}" ] && continue
         case " ${own[*]} " in *" $REPLY "*) [ -n "${!REPLY:-}" ] && envs+=(-e "$v=${!REPLY}") ;; esac
     done
     # No history on disk: a person's shell and their
@@ -1455,7 +1473,7 @@ start_server_env() {
     # so on a node, once one session existed, every later one ran with
     # the environment the agent had back then: no NODE_PATH from a recipe
     # installed since, no AERIE_CI_LOG_DIR from an agent updated since,
-    # measured on bb-sandbox after the agent update that added it. Copied
+    # measured on a node after the agent update that added it. Copied
     # in before every session, minus what is one account's rather than the
     # machine's; those ride on -e below, per session, and must never sit
     # where another account's pane could inherit them.
@@ -1562,6 +1580,18 @@ start() {
     # on the session this creates, and -A ignores it on an attach, which is
     # right: the session that exists already has its own.
     local -a envs=()
+    # The session's token is kept off the tmux client's command line where
+    # the pane's command is the session helper. That one loads the
+    # session's environment from its own file (isolate's --env) after sudo
+    # has reset what tmux handed it, so the -e value was read by nothing
+    # there, and for as long as the client ran it stood in its argv, which
+    # ps shows to a job on the node that is in no session's view. Where the
+    # pane's command is the session's own (no helper on this machine), -e is
+    # the one way the token reaches it, and it stays.
+    local token_e=1
+    if [ "${1:-}" = sudo ] && [ "${3:-}" = "${SESSION_BIN:-}" ] && [ "${4:-}" = enter ]; then
+        token_e=""
+    fi
     start_gradle_home
     start_account_envs
     forget_history
@@ -1921,7 +1951,7 @@ agent_resume_id() {
 # written beside the launcher and handed to the agent its own way, and the
 # name the dashboard shows the project by on Claude's command.
 agent_briefing() {
-    local pre roadmap_block shown pref idir
+    local pre roadmap_block shown pref idir own_trees
     # What this session is handed, in front of it: the house rules first,
     # then the open roadmap, then the open bugs. This is the whole reason
     # the list is worth keeping: a note left in a conversation dies with
@@ -1943,6 +1973,14 @@ agent_briefing() {
     # since the briefing joined it, empty means the fetch failed.
     pre="$(AERIE_PROJECT="$proj" AERIE_UID="$account" AERIE_AGENT="$agent" aerie preamble --json 2>/dev/null || true)"
     roadmap_block="$(printf '%s' "$pre" | jq -r '.text // ""' 2>/dev/null || true)"
+    # ...and where this session's own trees are, where they are worktrees:
+    # the controller names each repository by its own folder, and only this
+    # side knows which tree of each the session was given (agent_trees). A
+    # session told the folders alone worked in them, the owner's own.
+    if [ -n "$roadmap_block" ]; then
+        own_trees="$(python3 "$(lasting_dir)/bb-agent-hook" --trees-said "$proj" "${dir:-}" "${AERIE_WORKS:-}" "${AERIE_WORK_DIRS:-}" 2>/dev/null || true)"
+        [ -n "$own_trees" ] && roadmap_block="$roadmap_block"$'\n\n'"$own_trees"
+    fi
     # Named as the dashboard shows the project, with its id, not by its
     # folder: the name is what the Claude app lists the session under,
     # as "myapp (P3)".
@@ -2111,6 +2149,15 @@ agent_trust() {
 # agent_project_env: the project and the tree, for every bb verb the
 # session runs.
 agent_project_env() {
+    # The account's own part of the cache, made before the session's view
+    # is: a view keeps it where it is there (bb-session plan), and it is
+    # where the hooks keep what one session leaves for the next (a
+    # conversation's space, its briefing handed over: bb-agent-hook
+    # marks_dir). Nothing made it, so nothing was kept.
+    local mine
+    mine="$(cache_project_dir "$proj")"
+    mine="${mine%/project/*}/account"
+    ( umask 077; mkdir -p "$mine" ) 2>/dev/null || true
     # Every bb verb resolves the project as AERIE_PROJECT first and falls back
     # to the directory's name, which in a worktree is an account id. One
     # export rather than a special case in each of them.
@@ -2260,8 +2307,9 @@ agent_session() {
     need_author "a ${agent_name} session"
     agent_base_command
     agent_resume_id
-    agent_briefing
+    # Its trees before its briefing: the briefing's last lines say where they are.
     agent_trees
+    agent_briefing
     agent_resume_other
     agent_trust
     agent_project_env
@@ -2285,8 +2333,15 @@ case "$target" in
     [a-z]*:*)
         pa="${target%%:*}"
         case "$pa" in shell|ctr|*[!a-z0-9]*) ;; *)
-            if facts="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --agent-facts "$pa" 2>/dev/null)"; then
+            hookp="$(dirname "$(readlink -f "$0")")/bb-agent-hook"
+            if facts="$(python3 "$hookp" --agent-facts "$pa" 2>/dev/null)"; then
                 eval "$facts"
+            elif [ ! -r "$hookp" ]; then
+                # The tools this script is one of are not whole: said, where
+                # the silence read as an agent nobody knows and the tab was
+                # told its session's name was invalid.
+                bad "AerieOS's tools on this node are gone or damaged, so an agent's session cannot be opened here." \
+                    "A session that is open goes on. The node's row says what is wrong."
             fi ;;
         esac ;;
 esac

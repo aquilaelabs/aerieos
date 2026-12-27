@@ -125,27 +125,33 @@ function machineSaid(said){
   return j => queuedSaid(typeof said === "function" ? said(j) : said, ahead);
 }
 
-// Hold the next start: a checkbox beside Restart
-// and Shut down, ticked for the one restart that follows and shown ticked
-// while it is armed; a bare-metal install's alone.
-function holdNextBox(){
-  if (!state?.bare_metal) return "";
-  const armed = !!state?.held?.armed;
-  return `<label class="ndcap holdnext" title="the restart after this one comes back with nothing running, for a look first"><input type="checkbox" data-holdnextbox${armed ? " checked" : ""}> hold the next start</label>`;
+// Hold the next start: an action, as Reboot beside it is, arming the one
+// restart that follows (a tick that wrote on its click was a setting taking
+// effect on a tick, which no setting does); its row says while it is armed
+// and its button takes it back. A bare-metal install's alone.
+function holdNextSaid(){
+  return state?.held?.armed
+    ? `<span class="warn">The next start is held: nothing runs after it until Start is pressed on This controller.</span>`
+    : "The restart after this one comes back with nothing running, for a look first.";
 }
-// The tick is the click's, as the browser drew it; a refusal takes it back
-// and says why (drawNow), where the poll's draw, saying what it said before,
-// would have left it standing.
+function holdNextButton(){
+  const armed = !!state?.held?.armed;
+  return `<button type="button" data-holdnext="${armed ? "off" : "on"}">${armed ? "Don't hold it" : "Hold the next start"}</button>`;
+}
+// A refusal says why; the row is redrawn from what the controller says.
 function wireHoldNext(root){
-  root.querySelectorAll("[data-holdnextbox]").forEach(c => c.onchange = async () => {
-    const on = c.checked;
-    c.disabled = true;
-    const j = await drawNow(() => () => { c.checked = !on; }, () => postJSON("/api/v1/nodes", {action: "hold-next", on}));
-    if (!j.error) notify(on ? "the next start is held: nothing runs after the restart until Start is pressed on This controller" : "the next start runs as usual");
-    c.disabled = false;
+  root.querySelectorAll("[data-holdnext]").forEach(b => b.onclick = () => pressing(b, async () => {
+    const on = b.dataset.holdnext === "on";
+    busy(b, on ? "Holding" : "Letting it run");
+    const j = await postJSON("/api/v1/nodes", {action: "hold-next", on});
+    if (j.error) notify(j.error, true);
+    else {
+      if (state?.held) state.held.armed = on;
+      notify(on ? "the next start is held: nothing runs after the restart until Start is pressed on This controller" : "the next start runs as usual");
+    }
     readMoved("nodes");
     await refresh();
-  });
+  }));
 }
 
 // Older versions: what updates pushed out of
@@ -175,7 +181,7 @@ function wireOlderVersions(root){
     if (verb !== "next" && !await askYes(`Remove ${version} from this machine?\n\nIt goes from the boot menu and its files are deleted. A release can be installed again by updating to it.`,
         {title: "Remove it?", verb: "Remove", danger: true})) return;
     await sayPost(b, verb === "next" ? "Setting" : "Removing", "/api/v1/nodes", {action: "os-kept", id: ownMachine()?.id || "", verb, version},
-      machineSaid(verb === "next" ? `${version} boots next, once: Reboot under Advanced on the Nodes page starts it` : `removing ${version}`), () => loadNodes());
+      machineSaid(verb === "next" ? `${version} boots next, once: Reboot under Restart and shut down on the Nodes page starts it` : `removing ${version}`), () => loadNodes());
   }));
 }
 
@@ -336,7 +342,9 @@ function firstbootSection(){
 // dry run and Adopt; once adopted, what is mounted where and Release.
 let adoptWritable = false;
 function adoptFound(n, id){
-  const disks = n.reported?.disks || [];
+  return adoptFoundIn(n.reported?.disks || [], id);
+}
+function adoptFoundIn(disks, id){
   return disks.find(d => { const link = String(d.by_id || "").split("/").pop();
     return link === id || link.endsWith("-" + id) || link.endsWith("_" + id) || (d.serial && String(d.serial).length >= 4 && (id === d.serial || id.endsWith("_" + d.serial))); });
 }
@@ -375,6 +383,22 @@ function adoptDegradedSaid(){
   const d = state?.firstboot?.adopt?.degraded || [];
   return `The old system's array is degraded: ${d.slice(0, 4).map(x => `${x.slot || x.id} (${x.status})`).join(", ")}. Its files may live only in the parity, so nothing writes to the array until that disk is rebuilt or replaced on the old system and the stick made again.`;
 }
+// What Check last said, drawn above the presses where it was asked: the
+// job's lines once it ends, a word while it runs. Null until Check is
+// pressed, and again once Adopt or Release is.
+let adoptChecked = null;
+function adoptCheckedHTML(){
+  const c = adoptChecked;
+  if (!c) return "";
+  if (c.running) return `<div class="hint adcheck">Checking each disk against the plan; nothing is mounted.</div>`;
+  const lines = String(c.log || "").split("\n").filter(l => l.trim()).slice(-40);
+  const head = c.state === "succeeded" ? "Checked: each disk can be adopted as planned, and nothing was mounted"
+    : c.state === "failed" ? "Checked: what is refused below stops the adoption, and nothing was mounted"
+    : `The check ${c.state || "ended"}`;
+  return `<div class="field adcheck"><div class="hint${c.state === "failed" ? " warn" : ""}">${esc(head)}</div>${
+    lines.length ? `<pre class="dmlog">${esc(lines.join("\n"))}</pre>` : ""}</div>`;
+}
+
 function adoptParts(n, {take = true} = {}){
   const had = n.reported?.adopted;
   if (had && (had.mounts || []).length){
@@ -425,6 +449,7 @@ function adoptParts(n, {take = true} = {}){
         <label class="ndcap"><input type="radio" name="adoptMode" value="rw"${adoptWritable ? " checked" : ""}${deg ? " disabled" : ""}> Writable: going back to the old system then takes a parity sync${deg ? " (not while the array is degraded)" : ""}</label>
       </div>
       <div class="hint">Each disk is mounted as it is, at the path it had, and never formatted.</div>
+      ${adoptCheckedHTML()}
       <div class="actbar"><button type="button" data-adopt="dry">Check</button><button type="button" class="primary" data-adopt="adopt">Adopt</button></div></div>`, opts: {open: true}};
 }
 
@@ -439,6 +464,9 @@ let adoptPlan = null, adoptNets = {}, adoptPlanFor = "";
 // The VMs the person unticked, kept across redraws: "v:NAME"
 // (pick which to bring back, not all of them).
 const adoptSkip = new Set();
+// The old system's VMs' Starts with the machine ticks as staged and not yet
+// saved, {VM name: true|false}: one Save under the list writes them.
+const adoptVmAuto = {};
 // Where the old system's Docker and VMs kept what ran: the stick's plan's
 // words when it was made with one, else their usual places on the adopted
 // disks (a stick made with no plan had no way to bring
@@ -491,7 +519,13 @@ function adoptAppsSection(n){
       ? btn(`data-adoptvm="shutdown" data-vmname="${esc(v.name)}"`, "Shut down") : btn(`data-adoptvm="start" data-vmname="${esc(v.name)}"`, "Start")}${
       // Made AerieOS's own: its disks copied, the original kept.
       btn(`data-vmclone="${esc(n.id)}" data-vmfrom="${esc(v.name)}"${off ? "" : " disabled"}`, "Clone into a space…")}</span></div>
-      <label class="ndcap"><input type="checkbox" data-adoptvmauto="${esc(v.name)}"${s.autostart ? " checked" : ""}> Starts with the machine</label></div>`; }).join("");
+      <label class="ndcap"><input type="checkbox" data-adoptvmauto="${esc(v.name)}"${(v.name in adoptVmAuto ? adoptVmAuto[v.name] : s.autostart) ? " checked" : ""}> Starts with the machine</label></div>`; }).join("");
+  // A setting each: the ticks stage, and one Save and Revert under the
+  // list, asleep until a tick differs from what is saved, write or undo them.
+  for (const k of Object.keys(adoptVmAuto)) if (!other[k] || !!other[k].autostart === adoptVmAuto[k]) delete adoptVmAuto[k];
+  const vmStaged = Object.keys(adoptVmAuto).length;
+  const vmAutoBar = vmRows ? saveBar({save: "data-adoptvmautosave", revert: "data-adoptvmautorevert", cls: "adoptvmautobar",
+                                  state: vmStaged ? "unsaved" : "", dead: !vmStaged}) : "";
   return docSection("docker", "oldapps", "Containers and VMs from the old system",
     `${(adoptPlan || []).length} containers, ${(apps.vms || []).length} VMs`,
     `<div class="field"><div class="actbar"><span class="grow">${(apps.said || []).map(x => `<div class="sub">${esc(x)}</div>`).join("")}</span>${btn('data-adoptapp="read"', "Read again")}</div>
@@ -501,7 +535,7 @@ function adoptAppsSection(n){
         ${btn(`data-adoptapp="zip"${nOk ? "" : " disabled"}`, "Download compose files", "primary")}</div>
       ${(apps.vms || []).length ? `<div class="sub">The VMs</div>${toDefine.length ? `<div class="adpick">${ticks}</div>
         <div class="actbar"><span class="grow hint">Each keeps its disks where they are, and one that started with the machine there does here.</span>${
-          btn(`data-adoptapp="define"${nV ? "" : " disabled"}`, nV === toDefine.length ? "Define the VMs" : nV ? `Define the ${nV} ticked` : "Define the ticked", "primary")}</div>` : ""}${vmRows}` : ""}
+          btn(`data-adoptapp="define"${nV ? "" : " disabled"}`, nV === toDefine.length ? "Define the VMs" : nV ? `Define the ${nV} ticked` : "Define the ticked", "primary")}</div>` : ""}${vmRows}${vmAutoBar}` : ""}
     </div>`);
 }
 
@@ -564,13 +598,39 @@ function wireAdoptApps(root){
     await sayPost(b, "Making", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "docker-network", name: b.dataset.adoptnet, subnet: b.dataset.subnet, gateway: b.dataset.gateway},
       machineSaid(() => `making the ${b.dataset.adoptnet} network`), () => loadNodes());
   }));
-  root.querySelectorAll("[data-adoptvmauto]").forEach(c => c.onchange = async () => {
-    const name = c.dataset.adoptvmauto, on = c.checked;
-    c.disabled = true;
-    const j = await postJSON("/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "vm", name, op: on ? "autostart-on" : "autostart-off"});
-    notify(j.error || `${name}: ${on ? "starts" : "does not start"} with the machine`, !!j.error);
-    if (j.error) c.checked = !on;
-    c.disabled = false;
+  const savedAuto = name => !!(n.reported?.vms_other || []).find(v => v.name === name)?.autostart;
+  const autoBar = () => {
+    const on = Object.keys(adoptVmAuto).length > 0;
+    root.querySelectorAll("[data-adoptvmautosave], [data-adoptvmautorevert]").forEach(b => { b.disabled = !on; });
+    root.querySelectorAll(".adoptvmautobar .state").forEach(st => { st.textContent = on ? "unsaved" : ""; });
+  };
+  root.querySelectorAll("[data-adoptvmauto]").forEach(c => c.onchange = () => {
+    const name = c.dataset.adoptvmauto;
+    if (c.checked === savedAuto(name)) delete adoptVmAuto[name]; else adoptVmAuto[name] = c.checked;
+    autoBar();
+  });
+  root.querySelectorAll("[data-adoptvmautorevert]").forEach(b => b.onclick = () => {
+    for (const k of Object.keys(adoptVmAuto)) delete adoptVmAuto[k];
+    root.querySelectorAll("[data-adoptvmauto]").forEach(c => { c.checked = savedAuto(c.dataset.adoptvmauto); });
+    autoBar();
+  });
+  // Each staged tick written in turn; one refused says why and stays staged.
+  root.querySelectorAll("[data-adoptvmautosave]").forEach(b => b.onclick = async () => {
+    if (!Object.keys(adoptVmAuto).length || b.getAttribute("aria-busy")) return;
+    busy(b, "Saving");
+    const said = [];
+    for (const [name, on] of Object.entries({...adoptVmAuto})){
+      const j = await postJSON("/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "vm", name, op: on ? "autostart-on" : "autostart-off"});
+      if (j.error){ notify(`${name}: ${j.error}`, true); continue; }
+      delete adoptVmAuto[name];
+      // Read so until the node's next report says it.
+      const was = (n.reported?.vms_other || []).find(v => v.name === name);
+      if (was) was.autostart = on;
+      said.push(`${name} ${on ? "starts" : "does not start"} with the machine`);
+    }
+    unbusy(b);
+    autoBar();
+    if (said.length) notify(`Saved: ${said.join("; ")}`);
     await loadNodes();
   });
   root.querySelectorAll("[data-adoptvm]").forEach(b => b.onclick = () => pressing(b, async () => {
@@ -697,8 +757,26 @@ function wireAdopt(root){
     if (gone.length && act === "adopt" && !await askYes(`Adopt without ${gone.map(x => x.slot).join(", ")}?\n\n${gone.length === 1 ? "It is" : "They are"} not on this machine. The other disks are adopted read only, and the files on the missing ${gone.length === 1 ? "disk" : "disks"} are not in the merged shares until ${gone.length === 1 ? "it is" : "they are"} found; nothing is written to any disk.`,
         {title: "Adopt the rest?", verb: "Adopt the rest"})) return;
     const want = act === "release" ? undefined : {...plan, data: (plan.data || []).filter(x => !gone.includes(x)), writable: adoptWritable};
-    await sayPost(b, act === "dry" ? "Checking" : act === "adopt" ? "Adopting" : "Releasing", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: act, ...(want ? {want} : {})},
-      machineSaid(act === "dry" ? "checking: its job says each mount, on the node's Jobs" : act === "adopt" ? "adopting: the Nodes page shows each mount as it lands" : "releasing"), () => loadNodes());
+    // Each is a job on the machine: its toast follows it to its end, and
+    // the section is drawn again then. Check's lines land in the section,
+    // above the presses, where it was asked.
+    busy(b, act === "dry" ? "Checking" : act === "adopt" ? "Adopting" : "Releasing");
+    const j = await postJSON("/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: act, ...(want ? {want} : {})});
+    if (j.error){ notify(j.error, true); return; }
+    adoptChecked = act === "dry" ? {running: true} : null;
+    notifyJob(j.job, act === "dry" ? "Checking the old system's disks" : act === "adopt" ? "Adopting the old system's disks" : "Releasing the old system's disks",
+      async d => {
+        if (act === "dry"){
+          const full = await getJSON(`/api/v1/jobs?id=${encodeURIComponent(j.job)}`);
+          adoptChecked = {state: d.state, log: full.log || ""};
+        }
+        await loadNodes();
+        // Drawn again whether or not the read moved anything: what Check
+        // said is the page's own, on Nodes and on Storage alike.
+        readMoved("nodes"); readMoved("storage"); drawPanes();
+      });
+    await loadNodes();
+    readMoved("nodes"); readMoved("storage"); drawPanes();
   }));
 }
 

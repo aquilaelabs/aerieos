@@ -123,14 +123,16 @@ Then open the dashboard. The first page makes the owner account. It is open
 for 15 minutes after AerieOS starts, so somebody else on the network cannot
 claim the controller before you do; past that, restart AerieOS to open it
 again. The setup
-page after it is four steps, each a card with its own button: your first
+page after it asks for one thing, in a card with its own button: your first
 node (**Enroll node** for a machine you already have, **New VM**
-for a new VM), your name and email, Claude Code on that node, and a first
-space. The node cannot be skipped: nothing runs without one, so **Finish**
+for a new VM). It cannot be skipped: nothing runs without one, so **Finish**
 opens only once one is enrolled and answering, and it has to be one that
-runs sessions, not a hosting-only one. The other three can wait: Home keeps
-them in its Getting started card. Storage and the idle timeout are not
-asked; their defaults are under Controller settings. After Finish, each page
+runs sessions, not a hosting-only one. Everything else is done from the
+dashboard afterwards: your name and email on your Profile, a coding agent
+from the Library (none comes with AerieOS: you add the ones you use, and
+each installs on a node), and a first space from the Spaces page. Storage
+and the idle timeout are not asked; their defaults are under Controller
+settings. After Finish, each page
 gives a short tour the first time an account opens it; **Skip tour** with its
 box skips them all, and About or your Profile brings them back.
 
@@ -144,8 +146,10 @@ only CUDA), each stored **runner token** is still accepted by its host, and
 (each one installed, and which account each is signed in as) are checked
 on a node, where sessions run.
 
-Each person signs in to the agent they use (Claude, ChatGPT or Copilot) on
-each node they work on, from that agent's row of the Installed page
+No coding agent comes with AerieOS: an administrator installs the ones
+wanted from the Library's coding agents, on the nodes where sessions run.
+Each person signs in to the agent they use on each node they work on,
+from that agent's row of the Installed page
 (under Machines): **Sign in**, which a space's **Start agent** offers the
 first time. The flow runs on that node, the machine the agent is installed
 on: Claude's code is pasted back in the section, and ChatGPT's and
@@ -443,7 +447,7 @@ cosign verify "$(cat aerieos-image-${TAG#v}.digest)" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The controller bundle, the OS image, the stick and the Windows companion also
+The controller bundle, the OS image, the stick and the USB Maker also
 carry a build attestation, which says which workflow built them from which
 commit; with the GitHub CLI:
 
@@ -452,7 +456,7 @@ gh attestation verify aerieos-controller-0.9.0-dev.6665.tar.gz --repo aquilaelab
   --signer-workflow aquilaelabs/aerieos/.github/workflows/build-image.yml --source-ref "refs/tags/$TAG"
 ```
 
-The companion's are `.github/workflows/companion-app.yml`'s. Each was built on
+The USB Maker's is `.github/workflows/companion-app.yml`'s. Each was built on
 GitHub's hosted runners; an attestation from any other workflow or ref is
 not a release's.
 

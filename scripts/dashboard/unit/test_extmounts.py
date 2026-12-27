@@ -68,7 +68,8 @@ class TheAgent(unittest.TestCase):
             os.makedirs(p)
         open(os.path.join(self.byid, "usb-Seagate_NA1-0:0"), "w").write("")
         open(os.path.join(self.byid, "usb-Seagate_NA1-0:0-part1"), "w").write("")
-        self.env = {"AERIE_OTHER_ROOT": self.root, "AERIE_CREDS": self.creds, "AERIE_BY_ID": self.byid}
+        self.env = {"AERIE_OTHER_ROOT": self.root, "AERIE_CREDS": self.creds, "AERIE_BY_ID": self.byid,
+                    "AERIE_MOUNT_CIFS": "/sbin/mount.cifs"}
         em = self.em
 
         class A(em.ExtMountsMixin):
@@ -100,6 +101,7 @@ class TheAgent(unittest.TestCase):
             self.assertEqual(self.runs[0], ["mount", "-o", "nosuid,nodev", os.path.join(self.byid, "usb-Seagate_NA1-0:0-part1"), f"{self.root}/backup"])
             self.assertEqual(self.runs[1][:4], ["mount", "-t", "cifs", "//nas/media"])
             self.assertIn("credentials=" + os.path.join(self.creds, "media"), self.runs[1][-1])
+            self.assertRegex(self.runs[1][-1], r",uid=0,gid=\d+,", "its group the controller's account's where there is one")
             self.assertIn(",ro", self.runs[1][-1])
             self.assertEqual(len(self.runs), 2, "the one off is left alone, the one not plugged in waits")
             self.assertEqual(open(os.path.join(self.creds, "media")).read(), "username=ada\npassword=hunter22\n")
@@ -116,6 +118,41 @@ class TheAgent(unittest.TestCase):
             self.assertIn(["umount", f"{self.root}/media"], self.runs)
             self.assertFalse(os.path.exists(os.path.join(self.creds, "media")), "its credentials go with it")
             self.assertFalse(os.path.isdir(f"{self.root}/media"))
+
+    def test_an_smb_share_on_a_machine_with_no_helper_says_so_and_runs_nothing(self):
+        a = self.A()
+        rows = [{"id": "x_2", "kind": "smb", "name": "media", "host": "nas", "path": "media", "user": "ada", "password": "p", "on": True}]
+        env = {k: v for k, v in self.env.items() if k != "AERIE_MOUNT_CIFS"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(self.em.os, "geteuid", return_value=0), mock.patch.object(self.em, "save_state"), \
+             mock.patch.object(self.em.subprocess, "run", side_effect=self.run), mock.patch.object(self.em.shutil, "which", side_effect=lambda t: ""), \
+             mock.patch.object(self.em.os.path, "exists", side_effect=lambda p: False), \
+             mock.patch.object(self.em.os.path, "ismount", side_effect=lambda p: p in self.mounted):
+            os.environ.pop("AERIE_MOUNT_CIFS", None)
+            a.ext_mounts_want(rows)
+        self.assertEqual(self.runs, [])
+        self.assertIn("cannot mount an SMB share yet", a.state["ext_errors"]["x_2"])
+
+
+class TheMachineIsTold(unittest.TestCase):
+    """A change to the mounts or the backups asks the own machine for a
+    hello at once: its agent takes either record with one, and unasked
+    the next came up to ten minutes later, where the page says a minute."""
+
+    def test_both_routes_ask_for_the_hello_on_a_change(self):
+        import re
+        with open(os.path.join(os.path.dirname(__file__), "..", "server.py"), encoding="utf-8") as f:
+            src = f.read()
+        for route in ("_extmounts", "_storebackups"):
+            body = re.search(rf"    def {route}\(self, req\):.*?\n    def ", src, re.S).group(0)
+            ok, tell = body.index('if not r.get("error"):'), body.index("_own_machine_hello()")
+            self.assertLess(ok, tell, route)
+        mounts = re.search(r"    def _extmounts\(self, req\):.*?\n    def ", src, re.S).group(0)
+        self.assertIn('nodes.node_feature(by, n["id"], "shares", "install")', mounts,
+                      "an SMB share saved brings what mounts one to a machine that has Shares")
+        self.assertIn('.get("kind") == "smb"', mounts)
+        told = re.search(r"def _own_machine_hello\(\):.*?\n\n\n", src, re.S).group(0)
+        self.assertIn("nodes.own_machine(n)", told)
+        self.assertIn("nodes.ask_hello(n[\"id\"])", told)
 
 
 if __name__ == "__main__":

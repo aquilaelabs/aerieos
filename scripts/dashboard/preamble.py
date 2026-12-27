@@ -250,30 +250,59 @@ def identity_line(project):
 version_policy = None
 
 
+def dial_pairs(project):
+    """Each of this project's Agents may dials as it stands, (label, value),
+    in the table's order; nothing where the records cannot be read."""
+    if prefs_mod is None:
+        return []
+    try:
+        rec = prefs_mod.get(project) or {}
+    except Exception:                                            # noqa: BLE001
+        return []
+    # The table is the settings module's own, read from it directly: what
+    # this is handed (prefs_mod) is whoever holds the records.
+    import prefs as dial_table                                   # noqa: PLC0415
+    return [(label, value) for label, value, _key in dial_table.dials_of(rec, is_work(project))]
+
+
+def dials_differ(project, other):
+    """A repository's own Agents may dials beside the session's: each
+    repository of a space has its own, so its section says them where they
+    differ (a session told only its own repository's once took a deny there
+    for the space's, where the other's dial was auto)."""
+    mine, theirs = dict(dial_pairs(project)), dial_pairs(other)
+    if not theirs:
+        return ""
+    diff = [f"{label} {value}" for label, value in theirs if mine.get(label) != value]
+    if not diff:
+        return "Its own Agents may dials are set as this session's repository's, above."
+    return ("Its own Agents may dials, where they differ from this session's repository's above "
+            "(in its tree these hold, not those): " + "; ".join(diff) + ".")
+
+
 def dials_line(project):
     """What this project's sessions may do without asking, each dial as it
     stands: auto runs at once, ask waits for its person's answer on the bell,
     deny is refused."""
-    if prefs_mod is None:
-        return ""
-    try:
-        rec = prefs_mod.get(project) or {}
-    except Exception:                                            # noqa: BLE001
-        return ""
     # A project with no repository has only the dials that need no
-    # code: the notebook's, the signing, release and version ones are
-    # nothing's there.
+    # code (dials_of): the notebook's, the signing, release and version
+    # ones are nothing's there.
+    pairs = dial_pairs(project)
+    if not pairs:
+        return ""
     work = is_work(project)
-    # The table is the settings module's own, read from it directly: what
-    # this is handed (prefs_mod) is whoever holds the records.
-    import prefs as dial_table                                   # noqa: PLC0415
-    said = [f"{label} {value}" for label, value, _key in dial_table.dials_of(rec, work)]
+    said = [f"{label} {value}" for label, value in pairs]
     if version_policy and not work:
         try:
             said.append(f"Move the version {version_policy(project)}")
         except Exception:                                        # noqa: BLE001
             said.append("Move the version unknown (aerie version policy says)")
-    return ("This space's Agents may, as set now (auto runs at once, ask waits for its person's answer "
+    # In a space of several repositories each has its own dials: these are
+    # this repository's, said so, and repos_part says the others'.
+    got = repos_fn(project) if repos_fn else None
+    whose = (f"This repository's ({(label_of(project) if label_of else project)})"
+             if got and len(got[2]) > 1 else "This space's")
+    return (f"{whose} Agents may, as set now (auto runs at once, ask waits for its person's answer "
             "on the bell, deny is refused; say which applies rather than the default): " + "; ".join(said) + ".")
 
 
@@ -652,7 +681,7 @@ def memory_part(project, uid="", agent=""):
     ws = os.environ.get("WORKSPACE", "/workspace")
     share = SHARES["memory"] // max(1, len(members))
     import agents
-    claude = agent in ("", agents.default().id)
+    claude = agent in ("", agents.default_id())
     many = len(members) > 1
     out, left = [], []
     for d, label in members:
@@ -712,7 +741,7 @@ def parts(project, reply="", asks="", uid="", agent=""):
         return (core if half == "core" else rest), ""
 
     for name, fn in (("core", lambda: brief("core")),
-                     ("rules", lambda: rules_mod.fitted(project, SHARES["rules"])),
+                     ("rules", lambda: own_rules(project)),
                      ("replies", lambda: (person_part(reply, asks), "")),
                      ("briefing", lambda: brief("rest")),
                      # What is running, as a fact rather than a guess:
@@ -737,6 +766,26 @@ def parts(project, reply="", asks="", uid="", agent=""):
         if text:
             out.append((name, text, left))
     return out
+
+
+_RULES_LEAD = "House rules in effect here."
+
+
+def own_rules(project):
+    """The session's own repository's rules, as rules.fitted gives them. In
+    a space of several repositories the lead names whose they are: the
+    others' come under their own headings further down, and a rule here
+    read as the whole space's was applied in a tree it was never written
+    for."""
+    text, left = rules_mod.fitted(project, SHARES["rules"])
+    got = repos_fn(project) if (text and repos_fn) else None
+    if got and len(got[2]) > 1 and text.startswith(_RULES_LEAD):
+        label = next((lb for d, lb in got[2] if d == project), project)
+        ws = os.environ.get("WORKSPACE", "/workspace")
+        text = (f"House rules in effect in {label}, this session's own repository ({ws}/{project}), and only "
+                f"there: each other repository of the space has its own under its heading in The space's "
+                f"repositories, below." + text[len(_RULES_LEAD):])
+    return text, left
 
 
 def repos_part(project):
@@ -765,7 +814,7 @@ def repos_part(project):
     share = max(2048, SHARES["rules"] // max(1, len(others)))
     for d, label in others:
         lines += ["", f"### Repository {label}"]
-        for text in (rules_mod.fitted(d, share)[0], roadmap_mod.brief(d), bugs_mod.brief(d)):
+        for text in (dials_differ(project, d), rules_mod.fitted(d, share)[0], roadmap_mod.brief(d), bugs_mod.brief(d)):
             if text and text.strip():
                 lines += ["", text.strip("\n")]
     return "\n".join(lines)
@@ -857,7 +906,7 @@ def for_agent(agent_id, text):
     as for any agent's session here."""
     import agents
     a = agents.get(agent_id)
-    if not a or a.id == agents.default().id or not text:
+    if not a or a.id == agents.default_id() or not text:
         return text
     return (f"This session runs {a.product}, AerieOS's {a.name} agent. Everything below holds for it "
             "as for a Claude session: where this briefing says Claude, read the session you are; "

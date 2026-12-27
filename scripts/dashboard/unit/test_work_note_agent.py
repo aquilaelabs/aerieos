@@ -33,6 +33,13 @@ class WorkNoteAgent(unittest.TestCase):
         self.assertEqual(overlap.others_touching("alpha", codex, "app/main.py"), [claude])
         self.assertEqual(overlap.others_touching("alpha", claude, "app/main.py"), [])
 
+    def test_a_worktree_set_aside_is_nobodys_tree(self):
+        ws = os.path.join(self.tmp.name)
+        for d in ("alpha", ".worktrees/alpha/u_1", ".worktrees/alpha/.removed-u_2-20261222-151838", ".worktrees/alpha/.git"):
+            os.makedirs(os.path.join(ws, d))
+        got = overlap.trees("alpha", os.path.join(ws, ".worktrees"))
+        self.assertEqual(sorted(got), ["", "u_1"], "the space's own folder and one account's tree, and no folder set aside")
+
     def test_the_reader_names_the_person_and_the_agent(self):
         names = {"u_1": "sam"}
         self.assertEqual(overlap.said("u_1", names), "sam (Claude Code)")

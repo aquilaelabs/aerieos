@@ -48,6 +48,10 @@ class Install(unittest.TestCase):
                 return test.nodes_.get(nid)
 
             @staticmethod
+            def bundle_bare(n):
+                return ""
+
+            @staticmethod
             def node_list(all=False):
                 return list(test.nodes_.values())
 

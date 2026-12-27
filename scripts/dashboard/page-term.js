@@ -161,6 +161,8 @@ function termHotWire(rec){
 // row, whether the terminal wrapped it or the program broke it there itself
 // (a sign-in link drawn at the pane's width), so it is read whole; a row is
 // more of it while it starts with a link's own characters and fills the row.
+// One a program broke short of the row's end is read whole too, where the
+// rest stands alone on the next row under the link's own start.
 const TERM_URL_CHARS = "[A-Za-z0-9%._~:/?#\\[\\]@!$&'()*+,;=-]";
 function termLinks(rec, back = 400){
   const term = rec.term, buf = term?.buffer?.active;
@@ -178,6 +180,22 @@ function termLinks(rec, back = 400){
         if (!part) break;
         url += part; j++;
         full = part.length >= cols;
+      }
+      // ...and one a program broke itself where a link may break (after a
+      // slash or a dash), with the rest on the next row under where the link
+      // began: an address in an indented block, its id on a row of its own.
+      // Only a row that holds nothing else, starts in that same column and
+      // is no plain word (it has a digit or a link's own marks), so the
+      // sentence after a link is never read into it.
+      if (j === i){
+        let tail = rows[i].slice(m.index + m[0].length), at = m.index;
+        while (!tail.trim() && /[/\-_=&?%.]$/.test(url) && j + 1 < rows.length){
+          const next = rows[j + 1], lead = next.length - next.trimStart().length, part = next.trim();
+          if (lead !== at || !part || !new RegExp("^" + TERM_URL_CHARS + "+$").test(part)
+              || /^https?:/.test(part) || !/[0-9/\-_=&?%]/.test(part)) break;
+          url += part; j++;
+          tail = "";
+        }
       }
       // What ends a sentence is not the link's: its last full stop or bracket.
       url = url.replace(/[.,;:!?)\]'"]+$/, "");

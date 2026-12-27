@@ -15,7 +15,6 @@ import time
 import urllib.request
 from . import legacy, names
 from .base import (
-    BREW_BIN,
     OS_RELEASE,
     SANDBOX_BIN,
     REFUSED,
@@ -23,10 +22,10 @@ from .base import (
     SCREEN_PORT,
     SESSION,
     SHARE,
-    TAILSCALE_BIN,
     _mem,
     _run,
     fs_said,
+    log,
     read_json,
 )
 from .stores import _stores, console_said, noexec, store_dirs, tc_root
@@ -35,7 +34,6 @@ from .base import CHANNEL
 from .backends import _have, net_backend, pkg_backend
 from .toolchains import _toolchains, pack_steps, sdk_images, sdk_receipts, sdk_verified, sdk_versions, sysdeps_now
 from .gpu import (
-    _gpu_amd,
     _gpu_card,
     _gpu_container,
     _gpu_display,
@@ -51,7 +49,7 @@ from . import storage
 from . import vmhw
 from .disks import disks_now
 from .osimage import install_medium, kept_boot, kept_list, os_release, stick_status
-from .shares import shares_now
+from .shares import _nobody_ids, shares_now
 from .pools import importable_now, pools_now, snapshots_now
 from .array import array_now
 from .adopt import adopted_now, apps_now
@@ -124,21 +122,11 @@ def door_now(state):
     node with none."""
     d = state.get("door") if isinstance(state.get("door"), dict) else {}
     kind = str(d.get("kind") or "")
-    if kind not in ("cloudflared", "tailscale"):
+    if kind != "cloudflared":
         return {}
-    out = {"kind": kind, "host": str(d.get("host") or "")[:253], "installed": False, "active": False}
-    if kind == "cloudflared":
-        out["installed"] = bool(shutil.which("cloudflared") or os.access("/usr/local/bin/cloudflared", os.X_OK))
-        out["active"] = _run(["systemctl", "is-active", "cloudflared"], timeout=10) == "active"
-    else:
-        out["installed"] = bool(shutil.which(TAILSCALE_BIN) or os.access(TAILSCALE_BIN, os.X_OK))
-        try:
-            st = json.loads(_run([TAILSCALE_BIN, "status", "--json"], timeout=15) or "{}")
-            out["active"] = str(st.get("BackendState") or "") == "Running"
-            out["host"] = str((st.get("Self") or {}).get("DNSName") or "").rstrip(".")[:253] or out["host"]
-        except (ValueError, AttributeError):
-            pass
-    return out
+    return {"kind": kind, "host": str(d.get("host") or "")[:253],
+            "installed": bool(shutil.which("cloudflared") or os.access("/usr/local/bin/cloudflared", os.X_OK)),
+            "active": _run(["systemctl", "is-active", "cloudflared"], timeout=10) == "active"}
 
 
 def machine_now():
@@ -253,6 +241,11 @@ def _gpuvm_now():
             "bound": bool(drivers) and all(d == "vfio-pci" for d in drivers)}
 
 
+# What a stick's boot holds libvirtd on, and the mark its pool leaves once ready.
+STICK_HOLD = os.environ.get("AERIE_STICK_HOLD") or "/usr/lib/systemd/system/libvirtd.service.d/60-aerieos-stick.conf"
+POOL_READY = os.environ.get("AERIE_POOL_READY") or "/run/aerieos-os/system-pool-ready"
+
+
 def features_now():
     """What this machine has of each feature: installed by AerieOS
     or not (its marker, or the firewall's own file), and for a VM host what
@@ -269,9 +262,13 @@ def features_now():
                            for m in ("kvm.ko", "kvm.ko.xz", "kvm.ko.zst", "kvm.ko.gz")) \
             and not os.path.isdir("/sys/module/kvm"):
         nokvm = "kernel"
+    # A stick's boot before its system pool is there: libvirtd is held
+    # until the pool is (its VMs are kept on it), so an install now would
+    # fail at starting it. Said, so the row names the way on instead.
+    waits = "pool" if os.path.exists(STICK_HOLD) and not os.path.exists(POOL_READY) else ""
     return {
         "vmhost": {"installed": os.path.exists(os.path.join(FEATURES_DIR, "vmhost")),
-                   "kvm": kvm, **({"nokvm": nokvm} if nokvm else {}),
+                   "kvm": kvm, **({"nokvm": nokvm} if nokvm else {}), **({"waits": waits} if waits else {}),
                    "virtiofs": bool(vmhw.virtiofsd()),
                    "libvirt": _run([virsh, "--version"], timeout=10) if virsh else ""},
         "firewall": {"installed": os.path.exists(ETC + "/hosting-fw.nft")},
@@ -381,7 +378,6 @@ def census(state):
         "store_noexec": bool(tc_root(state)) and noexec(tc_root(state)),
         "gpu": gpu.splitlines()[0][:80] if gpu else "",
         "gpu_card": _gpu_card(),
-        "gpu_amd": _gpu_amd(),
         "gpu_driver": _gpu_driver(),
         "gpu_container": _gpu_container(),
         "gpu_display": _gpu_display(),
@@ -461,6 +457,9 @@ def census(state):
         "disks": disks_now(),
         # ...and its shares, as AerieOS's own files say them.
         "shares": shares_now(),
+        # ...and the account its shares' folders are, which an app run on
+        # this machine is offered to run as, so it reads what is put there.
+        "share_ids": list(_nobody_ids()),
         # ...and its ZFS pools, as zpool says them.
         "pools": pools_now(),
         # ...and the pools on its disks another machine made, not imported here.
@@ -550,9 +549,6 @@ def session_now(state):
 def uptime_s():
     """Seconds since this machine booted, or -1 when it cannot be read."""
     try:
-        if platform.system() == "Darwin":
-            m = re.search(r"sec\s*=\s*(\d+)", _run(["sysctl", "-n", "kern.boottime"]))
-            return int(time.time() - int(m.group(1))) if m else -1
         with open("/proc/uptime") as f:
             return int(float(f.read().split()[0]))
     except (OSError, ValueError, IndexError):
@@ -585,29 +581,6 @@ def services_now():
     out = {}
     # Every runner on this node, one per git host.
     out["runners"] = [_runner_state(d, rec) for d, rec in runner_dirs()]
-    # Tailscale: whether it is here, this node's MagicDNS name (the funnel
-    # URL is https://<that>), and which https ports are funnelled to which
-    # local ports, read from tailscale's own status, so a funnel set by
-    # hand reports the same as one set from the tab.
-    ts = {"installed": bool(shutil.which(TAILSCALE_BIN) or os.access(TAILSCALE_BIN, os.X_OK)),
-          "dns": "", "funnel": {}}
-    if ts["installed"]:
-        try:
-            st = json.loads(_run([TAILSCALE_BIN, "status", "--json"], timeout=15) or "{}")
-            ts["dns"] = str((st.get("Self") or {}).get("DNSName") or "").rstrip(".")
-            sv = json.loads(_run([TAILSCALE_BIN, "serve", "status", "--json"], timeout=15) or "{}")
-            allow = sv.get("AllowFunnel") or {}
-            for hostport, web in (sv.get("Web") or {}).items():
-                if not allow.get(hostport):
-                    continue
-                https = hostport.rsplit(":", 1)[-1]
-                for h in (web.get("Handlers") or {}).values():
-                    m = re.search(r":(\d+)/?$", str(h.get("Proxy") or ""))
-                    if m:
-                        ts["funnel"][https] = int(m.group(1))
-        except (ValueError, AttributeError):
-            pass
-    out["tailscale"] = ts
     return out
 
 
@@ -649,12 +622,50 @@ def mounts_now():
                 os.statvfs(m["path"])
             except OSError as e:
                 if e.errno == errno.ESTALE:
+                    if remount_stale(m["path"]):
+                        continue
                     m["stale"] = True
-                    m["error"] = ("mounted, but the handle is stale: the export was re-created "
-                                  "under it on the host; re-export it there (on a NAS host: the share's "
-                                  "NFS setting off and on, or a pool the mover leaves alone), "
-                                  "then Apply storage here")
+                    m["error"] = ("mounted, but the handle is stale, and mounting it again here did not "
+                                  "cure it: the export was re-created under it on the host; re-export it "
+                                  "there (on a NAS host: the share's NFS setting off and on, or a pool "
+                                  "the mover leaves alone), then Apply storage here")
     return got
+
+
+# When each stale mount was last mounted again, so a host that keeps
+# answering stale is not asked on every census.
+_remounted = {}
+REMOUNT_EVERY = 600
+
+
+def remount_stale(path, now=None):
+    """A mount whose handle went stale, mounted again from fstab: the
+    server forgot the folder's handle (a NAS host's pooled share does, under
+    memory pressure or when the folder moves between its disks) while the
+    export itself still answers, and a new mount asks for it afresh. Taken
+    off lazily, so nothing holding it is killed; what held it was failing
+    on every read already. Whether it reads now. Root only, and at most
+    every REMOUNT_EVERY seconds a path. A container that bound the old
+    mount keeps the stale one until it is restarted."""
+    now = time.monotonic() if now is None else now
+    if os.geteuid() != 0 or now - _remounted.get(path, -1e9) < REMOUNT_EVERY:
+        return False
+    _remounted[path] = now
+    try:
+        subprocess.run(["umount", "-l", path], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    err = mount_try(path)
+    if not err:
+        try:
+            os.statvfs(path)
+            log(f"storage: {path} answered with a stale handle and was mounted again; "
+                "a container that uses it needs a restart to see it")
+            return True
+        except OSError as e:
+            err = str(e)
+    log(f"storage: {path} answered with a stale handle, and mounting it again did not cure it: {err}")
+    return False
 
 
 def mount_try(path):
@@ -787,8 +798,6 @@ def controller_ip(url):
 
 def init_now():
     """Which init runs this machine: what a service of ours is, there."""
-    if platform.system() == "Darwin":
-        return "launchd"
     if os.path.isdir("/run/systemd/system"):
         return "systemd"
     if _have("rc-service"):
@@ -805,15 +814,6 @@ def distro_now():
     the row can say which tools a change would go through."""
     d = {"id": "", "family": "", "pretty": "", "pkg": "", "network": "", "init": ""}
     like = ""
-    if platform.system() == "Darwin":
-        # No os-release on a Mac; sw_vers is the same fact. Its own family:
-        # brew for packages, no network backend (a Mac's address is its
-        # owner's), launchd for a service.
-        brew = _have(BREW_BIN) or os.path.exists("/opt/homebrew/bin/brew")
-        d.update({"id": "macos", "family": "macos",
-                  "pretty": ("macOS " + _run(["sw_vers", "-productVersion"])).strip(),
-                  "pkg": "brew" if brew else "", "network": "", "init": "launchd"})
-        return d
     try:
         with open(OS_RELEASE, errors="replace") as f:
             for line in f:

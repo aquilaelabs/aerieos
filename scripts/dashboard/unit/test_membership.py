@@ -24,7 +24,7 @@ class Membership(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         write_json(self.tmp / "users.json", {"users": {
-            "sean": {"role": "owner", "uid": "u_00000001", "projects": ["*"]},
+            "robin": {"role": "owner", "uid": "u_00000001", "projects": ["*"]},
             "ada": {"role": "admin", "uid": "u_00000002", "projects": ["app"]},
             "bob": {"role": "admin", "uid": "u_00000003", "projects": []},
             "cy": {"role": "user", "uid": "u_00000004", "projects": []}}})
@@ -56,7 +56,7 @@ class Membership(unittest.TestCase):
         self.assertEqual(st, 200, r)
         self.assertIn("invite only", membership.member_refusal(self.me("bob"), "app"))
         self.assertEqual(membership.member_refusal(self.me("ada"), "app"), "")
-        self.assertEqual(membership.member_refusal(self.me("sean"), "app"), "")
+        self.assertEqual(membership.member_refusal(self.me("robin"), "app"), "")
         # ...and through the Users tab's own verb, an administrator adding
         # themselves is refused there.
         bob = self.me("bob")
@@ -70,7 +70,7 @@ class Membership(unittest.TestCase):
         self.assertEqual(membership.set_owner(self.me("bob"), "app", owner="bob")[1], 403)
 
     def test_aerieoss_owner_hands_it_on_at_once(self):
-        r, st = membership.set_owner(self.me("sean"), "app", owner="bob")
+        r, st = membership.set_owner(self.me("robin"), "app", owner="bob")
         self.assertEqual(st, 200, r)
         self.assertEqual(r["owner"], "bob")
         self.assertIsNone(r["offer"])
@@ -95,7 +95,7 @@ class Membership(unittest.TestCase):
     def test_an_offer_from_somebody_who_no_longer_owns_it_cannot_be_taken(self):
         membership.set_owner(self.me("ada"), "app", owner="cy")
         iid = membership.mine(self.me("cy"))[0]["id"]
-        membership.set_owner(self.me("sean"), "app", owner="bob")
+        membership.set_owner(self.me("robin"), "app", owner="bob")
         self.assertEqual(membership.answer(self.me("cy"), iid, True)[1], 409)
         self.assertEqual(membership.owner_of("app"), "u_00000003")
 

@@ -60,15 +60,20 @@ out. The card's **Settings** opens the space's settings as a dialog: its
 name's hint, its people, where it runs, what its sessions reach, its
 toolchains, what is yours there, its running sessions and the Agents may
 dials that need no code (Run its container, Make VMs, Install a tool pack,
-Report AerieOS bugs, Use a lent PC). On a space with repositories the same
+Report AerieOS bugs). On a space with repositories the same
 dialog holds what is the space's as a whole, and says that git, build and
 test, file access and snapshots are each repository's, in its notebook's
-Settings view. The dialog's Agents may dials are the space's defaults:
-every repository in it inherits each one until its own notebook's
-Permissions view sets it apart, where each dial's first choice reads "as
-the space (deny)" with the inherited word, which is what a new repository
-starts on; picking a value there is that repository's override alone, and
-picking "as the space" gives it back. Add repository on the card makes a
+Settings view. The dialog's Agents may dials are the space's. A session runs in its
+space and works in every repository of it, so a dial for something of the
+space's (the notebook's, Make VMs, Set schedules, Install a
+tool pack, Report AerieOS bugs) is one switch: a
+repository's Permissions view shows it as the space has it, and a change
+made there is the space's. Only what acts on one repository (Fill in build
+and test, Run its container, Deploy to Kubernetes, signing, releases,
+pushing and its git host) may be set apart there: its first choice reads
+"as the space (deny)" with the inherited word, which is what a new
+repository starts on; picking a value is that repository's override alone,
+and picking "as the space" gives it back. Add repository on the card makes a
 space with no repository a coding space; Delete space removes its
 folder with it.
 
@@ -201,8 +206,7 @@ Start agent waits for one.
 front: the space's name with a pencil to rename it and **Settings**, a gear,
 at the top right where Edit stood; each repository with icons for a
 **shell** in it, its **git host** (linking it, or the host's settings once
-linked), lending it **your phone** when your phone is connected on its node,
-**rename**, **move** to another space and **delete**; and along the foot one
+linked), **rename**, **move** to another space and **delete**; and along the foot one
 line of icons, each named when hovered: **Color**, **Group**, **Lock** (its
 owner's or an administrator's), **Report bug** (which repository it is
 about, the first unless you pick another) and, last, **Back**, which turns
@@ -367,8 +371,8 @@ ssh push through a deploy key exactly as it catches an https one, and refuses
 with a sentence rather than an auth error. Like the sibling-project rule it is
 a guardrail, not a sandbox: a shell in the container can delete it.
 
-A grant names the **host as well as the path**, because `sean/app` on GitHub
-and `sean/app` on a Gitea in the cupboard are two repositories: mirroring one
+A grant names the **host as well as the path**, because `robin/app` on GitHub
+and `robin/app` on a Gitea in the cupboard are two repositories: mirroring one
 to the other is a reason to link a second space, not a collision to refuse.
 Grants written before there was more than one host are stamped as GitHub's
 once, at startup, since nothing else could be linked when they were made.

@@ -209,7 +209,7 @@ function nbAnalysisView({$, nb, project}){
 
   // ---- the brief it was started from -----------------------------------------
   // What the project was made with, from New project: waiting in the tree
-  // for the first Claude session, or kept here once that session started,
+  // for the first session, or kept here once that session started,
   // sent or set aside (brief.py). Read on every show of this view, since it
   // changes once, when the first session starts, and nothing after that.
   nb.briefData = null;

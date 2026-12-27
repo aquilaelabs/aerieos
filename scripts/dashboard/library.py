@@ -75,6 +75,20 @@ def apps_note(apps, catalog_index):
     return "" if apps or catalog_index else NO_APPS
 
 
+# No coding agent comes with AerieOS either: one is a card because the
+# catalog's signed index lists it or because it is installed here. An
+# install that has read no index and holds none says so, and that none can
+# be installed until the catalog is read.
+NO_AGENTS = "No coding agent can be installed until the catalog can be read."
+
+
+def agents_note(agent_rows, catalog_index):
+    """What the Library's Coding agents say in the place of cards, or "":
+    NO_AGENTS where no agent is kept here and no index of the catalog has
+    been read."""
+    return "" if catalog_index or any(r.get("pack") for r in agent_rows or ()) else NO_AGENTS
+
+
 def _tier(t):
     return "official" if t in ("official", "aerie", "") else t if t in ("verified", "vetted") else "sideloaded"
 
@@ -85,8 +99,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
     the card), apps, the catalog's offers, the companions. `services` is
     [{manifest, status, ready, all_projects}] and `pack_values` {pack name:
     its answers on this node} for the packs with a config block. `held`
-    names the shipped toolchains nobody has proven (proofs.dev_only, where
-    dev features are off): one is listed only on a node that holds it.
+    names the shipped toolchains nobody has proven (proofs.held_back): one
+    is listed only on a node that holds it.
     `own_skills` is the agent skills this AerieOS ships, [{name, about}]:
     one row for all of them, among the skills packs."""
     out = []
@@ -190,7 +204,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "digest", "disabled", "removed", "runs", "steps", "fetch", "skills")} if pack else None,
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "disabled", "removed", "runs", "steps", "fetch", "skills")} if pack else None,
                     # A coding agent that is told nothing about the aerie verbs, and why, where its manifest says so.
                     **({"asks": agents.allow_says(i["name"])} if kind == "agent" and agents.allow_says(i["name"]) else {}),
                     # What it asks for per node, and what it has been given here.
@@ -300,8 +314,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "platforms": [], "installed": False, "version": c.get("version") or "", "latest": "", "update": False, "running": False,
                     "dev": bool(c.get("dev")), "download": first, "files": c.get("files") or [], "absent": c.get("absent") or "",
                     "verb": "download" if first else ""})
-    # A card not for this node (Xcode on
-    # a Linux node): judged here for every row with a platforms list, the
+    # A card not for this node (one made for
+    # another system): judged here for every row with a platforms list, the
     # toolchains' own verdict kept; the page leaves it out and counts it.
     # What each is about and when the catalog added it, where its
     # index entry says: a shipped toolchain's and a kept pack's as well as
@@ -352,9 +366,7 @@ def _past(e, index):
     why = _too_new(e, index)
     if why:
         return {"too_new": why, "verb": ""}
-    # ...and one listed here only because dev features are on: its pin has
-    # no proof the catalog keeps (packformat.taken), said on the card.
-    return {**({"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}), **({"unproven": True} if e.get("unproven") else {})}
+    return {"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}
 
 
 def _repin(pack, e):
@@ -501,6 +513,14 @@ def browse(rows, q="", kind="", topic="", tier="", here=True, sort="", offset=0,
         # By name, the machine's own first in the order rows() gives them
         # (the driver before the toolkit that needs it).
         matched.sort(key=lambda rs: (not rs[0].get("machine"), "" if rs[0].get("machine") else str(rs[0].get("label") or rs[0].get("name")).lower()))
+    # A list is laid out as the front page is: under its kinds' headings, in
+    # the shelves' order, the sort asked for holding inside each. `groups`
+    # is how many of each kind the whole list has, for the headings.
+    order = {k: i for i, k in enumerate(kinds or KINDS)}
+    matched.sort(key=lambda rs: order.get(rs[0].get("kind"), len(order)))
+    out["groups"] = {}
+    for r, _ in matched:
+        out["groups"][r.get("kind")] = out["groups"].get(r.get("kind"), 0) + 1
     out["rows"] = [r for r, _ in matched[offset:offset + limit]]
     out["offset"] = offset
     return out

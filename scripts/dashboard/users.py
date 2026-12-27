@@ -229,8 +229,8 @@ def seat_of(u):
     """The id of the person a session works for, "" for anything that is not
     a session or was minted for nobody: whose terminal it is. Asked by name
     where a session's route acts for that person (their memories and
-    conversations on the space, their git token, the phone lent to them,
-    what a hook files as theirs) and nowhere else."""
+    conversations on the space, their git token, what a hook files as
+    theirs) and nowhere else."""
     u = u or {}
     return str(u.get("seat") or "") if u.get("session") else ""
 
@@ -865,7 +865,7 @@ def may(u, action, project=None):
             "docker-write": ("starting and stopping containers", "you can see what is running and open it"),
             "docker-any": ("changing a container of no space", "it is nobody's to answer for but the whole controller's"),
             "toolchains-write": ("installing on a node", "these are gigabytes on shared disk"),
-            "debug": ("the debug options", ""),
+            "debug": ("reading a machine's logs and the controller's diagnostics", ""),
             "ftp": ("setting up file access over FTP", "it hands the space's files to a server on the network"),
         }[action]
         return f"{what} {_needs(action, project)}" + (f" ({why})" if why else "")
@@ -1184,8 +1184,10 @@ def claim(name, password):
                             "password": hash_password(password),
                             "created": int(time.time()), "seen": 0,
                             "prefs": {}}
-        _smb_follow(d["users"][name], password)
+        moved = _smb_follow(d["users"][name], password)
         _save(d)
+    if moved:
+        _smb_tell()
     return {"ok": True, "name": name}
 
 
@@ -1209,8 +1211,10 @@ def add(name, password, role="user", projects=None):
                             "password": hash_password(password),
                             "created": int(time.time()), "seen": 0,
                             "prefs": {}}
-        _smb_follow(d["users"][name], password)
+        moved = _smb_follow(d["users"][name], password)
         _save(d)
+    if moved:
+        _smb_tell()
     # Its own key made now, as every account's is at the start.
     import accountkeys
     if accountkeys.STATE is not None:
@@ -1417,8 +1421,10 @@ def smb_take_up(name, password):
     with _lock:
         d = load()
         u = d["users"].get(str(name))
-        if u and _smb_follow(u, password):
-            _save(d)
+        if not (u and _smb_follow(u, password)):
+            return
+        _save(d)
+    _smb_tell()
 
 
 # An account's share password is kept as Samba keeps it, the NT hash, which
@@ -1431,6 +1437,18 @@ def smb_take_up(name, password):
 seal = None
 unseal = None
 sealing = None
+
+
+# () -> None: the machine that serves the shares asked to say hello now, so
+# a share password made, changed or taken away reaches its Samba on the next
+# poll rather than the next ten-minute hello (the server's to hand over).
+smb_moved = None
+
+
+def _smb_tell():
+    """A share password moved: the machine serving the shares told at once."""
+    if smb_moved:
+        smb_moved()
 
 
 def _nt_kept(nt):
@@ -1493,6 +1511,8 @@ def smb_prune():
                    if smb_user_of(u.get("uid") or "") not in named and _smb_drop(u))
         if gone:
             _save(d)
+    if gone:
+        _smb_tell()
     return gone
 
 
@@ -1504,7 +1524,7 @@ def smb_user_of(uid):
 def set_smb_password(name, password):
     """Set (8 characters at least) or, with "", clear the account's SMB
     password: {ok} or {error}. The own machine's agent takes it up at its
-    next hello."""
+    next poll, asked to say hello (_smb_tell)."""
     if password and len(password) < 8:
         return {"error": "an SMB password is at least 8 characters"}
     with _lock:
@@ -1518,6 +1538,7 @@ def set_smb_password(name, password):
         else:
             u.pop("smb_nt", None); u.pop("smb_at", None)
         _save(d)
+    _smb_tell()
     return {"ok": True, "name": name, "set": bool(password)}
 
 
@@ -1581,9 +1602,11 @@ def set_password(name, password):
         # When, for what was signed in under the old one and holds no
         # cookie to stop verifying: a phone's device token (devices.py).
         d["users"][name]["password_at"] = int(time.time())
-        _smb_follow(d["users"][name], password)
+        moved = _smb_follow(d["users"][name], password)
         uid = d["users"][name].get("uid") or ""
         _save(d)
+    if moved:
+        _smb_tell()
     # Every browser's cookie stops verifying with the stamp; the sign-ins
     # they named go too, so the tokens they kept in use are not.
     _signed_out_everywhere(uid)
@@ -1627,22 +1650,6 @@ def set_role(name, role):
         u["role"] = role
         _save(d)
     return {"ok": True, "name": name, "role": role}
-
-
-def set_roles(name, want):
-    """The roles of your own an account carries, beside its built-in role:
-    names the roles store knows; the built-in one stays what
-    set_role made it, so is_admin keeps meaning what it meant."""
-    known = roles.all_roles()
-    want = [str(r) for r in (want if isinstance(want, list) else []) if str(r) in known and str(r) not in roles.BUILTIN]
-    with _lock:
-        d = load()
-        u = d["users"].get(name)
-        if not u:
-            return {"error": f"no account called {name}"}
-        u["roles"] = [str(u.get("role") or "user")] + sorted(set(want))[:50]
-        _save(d)
-    return {"ok": True, "name": name, "roles": u["roles"]}
 
 
 def set_projects(name, projects):
@@ -1891,6 +1898,36 @@ def _verb_refused(act, req, me):
         return "the admin role and an administrator's account are an administrator's to change"
     if field(req, "role") == "owner":
         return "there is one owner, made at the first run"
+    # ...and so is an account that holds, everywhere, more than the asker
+    # does: its password set, its name changed or the account removed is
+    # that account taken, and with it every area its roles hold (Accounts
+    # and roles Write alone set the password of an account with Jobs and
+    # Controller Write and signed in as it).
+    if not is_admin(me) and act in ("edit", "remove", "device-signout") and target:
+        past = sorted({a for r in (target.get("roles") or []) for a in roles.beyond(me, r)})
+        if past:
+            return (f"{target.get('name') or field(req, 'name')} holds {roles.areas_said(past)}, which you do not hold at that level: "
+                    "an administrator changes that account")
+    return ""
+
+
+def role_refused(me, name):
+    """Why `me` may not change the role `name` (write over it, remove it,
+    set its two-factor rule), or "". An administrator may. Anybody else
+    with Accounts and roles Write changes a role that holds nothing past
+    what they hold themselves, and no built-in one: taking the second
+    factor off the administrators' role, emptying a role or removing one
+    off every account that held it asked nothing of who was asking."""
+    if me is None or me is ALL or is_admin(me):
+        return ""
+    r = roles.all_roles().get(str(name or ""))
+    if not r:
+        return ""
+    if str(name) in roles.BUILTIN:
+        return f"{name} is built in, and an administrator's alone to change"
+    past = roles.beyond(me, str(name))
+    if past:
+        return f"{roles.label(name)} holds {roles.areas_said(past)}, which you do not hold at that level: an administrator changes it"
     return ""
 
 
@@ -1904,6 +1941,11 @@ def verb(act, req, seen, may_change=None, me=None):
     pw = req.get("password") or ""
     if (why := _verb_refused(act, req, me)):
         return {"error": why}
+    if act == "edit" and "roles" in req:
+        # This verb took a list of roles and set it with nothing asked of
+        # who gave what: the one door past the rule that nobody gives what
+        # they do not hold. Roles are given by assign, which holds it.
+        return {"error": "an account's roles are given on the Roles page, not with its other details"}
     if act == "add":
         for p in req.get("projects") or []:
             why = may_change(p) if may_change else ""
@@ -1932,8 +1974,6 @@ def verb(act, req, seen, may_change=None, me=None):
             r = profile_set(name, req["profile"])
         if not r.get("error") and field(req, "role"):
             r = set_role(name, field(req, "role")) if (get(name) or {}).get("role") != field(req, "role") else r
-        if not r.get("error") and isinstance(req.get("roles"), list):
-            r = set_roles(name, req["roles"])
         if not r.get("error") and isinstance(req.get("projects"), list):
             mine = {key_of(p) for p in seen()}
             want = [p for p in req["projects"] if key_of(str(p)) in mine]
@@ -2011,6 +2051,32 @@ def assignable(me):
     return {"admin": False, "projects": owned}
 
 
+def not_to_give(me, known, projects):
+    """The roles `me` may not give, each with the areas it holds past
+    theirs: {"roles": {name: areas}, "projects": {space: {name: areas}}},
+    by the test assign holds a newly given role to. For the Roles page,
+    which draws such a role's box dead with that on its row: the box was
+    live, and the refusal came at Save. An administrator holds every area
+    and is refused none."""
+    out = {"roles": {}, "projects": {}}
+    if not me or me.get("session") or is_admin(me):
+        return out
+    for n, r in (known or {}).items():
+        r = r if isinstance(r, dict) else {}
+        # The owner's is nobody's to give, and the plain account's holds nothing.
+        if n in ("owner", "user"):
+            continue
+        if r.get("scope") == "global":
+            if (past := roles.beyond(me, n)):
+                out["roles"][n] = roles.areas_short(past)
+            continue
+        for p in projects or []:
+            # A space's own owner role is given on that space alone.
+            if r.get("project") in (None, "", p) and (past := roles.beyond(me, n, project=p)):
+                out["projects"].setdefault(p, {})[n] = roles.areas_short(past)
+    return out
+
+
 def assign(me, name, global_roles=None, project_roles=None, may_join=None):
     """Set an account's Everywhere roles and the roles it holds on each
     project, as far as `me` may (assignable): what is outside that is kept
@@ -2055,7 +2121,7 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
                 had = {str(x) for x in (u.get("roles") or [])}
                 for r in want:
                     if r not in had and (past := roles.beyond(me, r)):
-                        return {"error": f"{r} holds {', '.join(past)}, which you do not hold at that level: "
+                        return {"error": f"{roles.label(r)} holds {roles.areas_short(past)}, which you do not hold at that level: "
                                          "an administrator gives it"}, 403
             # Everywhere roles only: a role on a project is given on it.
             onp = [r for r in want if r not in roles.BUILTIN and known[r].get("scope") != "global"]
@@ -2083,6 +2149,14 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
                     # one is the account's, above.
                     if role.get("scope") != "projects":
                         return {"error": f"{r} holds everywhere: give it under Everywhere roles"}, 400
+                    # Nobody gives on a space what they do not hold there:
+                    # one newly given is held to its giver's own areas on that
+                    # space. Whoever held Accounts and roles Write gave any
+                    # role on a space to an account already on it, their own
+                    # among them, holding nothing there themselves.
+                    if not is_admin(me) and str(r) not in (pr.get(p) or []) and (past := roles.beyond(me, str(r), project=p)):
+                        return {"error": f"{roles.label(r)} holds {roles.areas_short(past)} on {roles.shown(p)}, which you do not hold there: "
+                                         "the space's owner or an administrator gives it"}, 403
                     got.append(str(r))
                 if got:
                     pr[p] = sorted(set(got))

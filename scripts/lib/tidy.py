@@ -228,7 +228,7 @@ def processes(root=PROC, uid=None, spare=None):
         if not info or info[2] != uid:
             continue
         fds = fds_of(pid, root)
-        # A server left listening (an aquilaeLabs session's
+        # A server left listening (one session's
         # astro preview held files in the project tree until npm ci failed):
         # listening, and its launcher gone. node is otherwise spared, since
         # Claude Code's own helpers run as node; a node that is an orphan
