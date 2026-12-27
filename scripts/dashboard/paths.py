@@ -58,10 +58,7 @@ def _load():
 
 
 def _save(d):
-    tmp = STATE / f".{FILE}.{os.getpid()}"
-    tmp.write_text(json.dumps(d, indent=1, sort_keys=True))
-    os.replace(tmp, STATE / FILE)
-    statefile.forget(STATE / FILE)
+    statefile.write_text(STATE / FILE, json.dumps(d, indent=1, sort_keys=True))
 
 
 def default(name):

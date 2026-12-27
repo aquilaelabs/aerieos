@@ -7618,6 +7618,10 @@ class Handler(BaseHTTPRequestHandler):
                 .replace("<!--NAME-->", html_escape(name, quote=True))
                 .replace("<!--NEXT-->", html_escape(nxt or "/", quote=True))
                 .replace("<!--BANNER-->", featuresoff.banner_html())).encode()
+        self._card_page(body)
+
+    def _card_page(self, body):
+        """A page made from LOGIN_HTML, sent with the headers each of them has."""
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Security-Policy", csp.header(body))
@@ -15458,12 +15462,7 @@ class Handler(BaseHTTPRequestHandler):
                 .replace("<!--NAME-->", "").replace("<!--NEXT-->", "/")
                 .replace("<form ", '<form enctype="multipart/form-data" ', 1)
                 .replace("<!--BANNER-->", featuresoff.banner_html())).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        self._card_page(body)
 
     def _setup_restore_pool(self):
         """POST /setup/restore-pool: one of this machine's own pools from
@@ -15481,7 +15480,7 @@ class Handler(BaseHTTPRequestHandler):
         form = self._read_body(n)
         if form is None:
             return None
-        spool = Path(STATE) / f".move-restore-pool-{os.getpid()}"
+        spool = Path(STATE) / f".move-restore-pool-{os.getpid()}-{threading.get_ident()}"
         try:
             with open(spool, "wb") as f:
                 f.write(form)
@@ -15601,12 +15600,7 @@ class Handler(BaseHTTPRequestHandler):
                 .replace("<!--NAME-->", "").replace("<!--NEXT-->", "/")
                 .replace("<form ", '<form enctype="multipart/form-data" ', 1)
                 .replace("<!--BANNER-->", featuresoff.banner_html())).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        self._card_page(body)
 
     def _setup_move_post(self):
         """POST /setup/move: the bundle and the token, taken before an owner
