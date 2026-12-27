@@ -72,6 +72,7 @@
 - The phone app: a machine whose agent has gone quiet read as online: it reads not answering, as on the dashboard, and one that answers reads online (327d172)
 - The phone app: on a narrow phone, a machine's buttons were cut off its row (8e0d9db)
 - The phone app: the notification that a dashboard no longer accepts your sign-in opened Home: it opens More, where you sign in again (32415dd)
+- The first run's restore and move pages were sent without the rule that holds a page to its own scripts, which the first page and the sign-in carry (0a62dc4)
 
 ### Upgrading
 
