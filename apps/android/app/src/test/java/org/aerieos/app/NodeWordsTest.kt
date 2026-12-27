@@ -3,17 +3,27 @@
 package org.aerieos.app
 
 import org.aerieos.app.ui.nodeSaid
-import org.aerieos.app.ui.nodeWord
+import org.aerieos.app.ui.nodeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class NodeWordsTest {
+    @Test fun aNodeSetToTakeWorkIsOnlineOnlyWhileItAnswers() {
+        assertEquals("online" to "ok", nodeState("online", "agent", true))
+        assertEquals("not answering" to "bad", nodeState("online", "agent", false))
+        // One with no agent has none to answer, and is not late.
+        assertEquals("online" to "ok", nodeState("online", "local", false))
+    }
+
     @Test fun aPausedNodeSaysSoWhetherOrNotItAnswers() {
-        assertEquals("paused", nodeWord("draining", true))
-        assertEquals("paused · not answering", nodeWord("draining", false))
-        assertEquals("live", nodeWord("online", true))
-        assertEquals("pending", nodeWord("pending", false))
+        assertEquals("paused" to "warn", nodeState("draining", "agent", true))
+        assertEquals("paused · not answering" to "warn", nodeState("draining", "agent", false))
+    }
+
+    @Test fun oneNotEnrolledYetIsWaitedFor() {
+        assertEquals("waiting for enrollment" to "note", nodeState("pending", "agent", false))
+        assertEquals("disabled · not answering" to "", nodeState("disabled", "agent", false))
     }
 
     @Test fun aPressIsAnsweredWithoutTheStoredWord() {

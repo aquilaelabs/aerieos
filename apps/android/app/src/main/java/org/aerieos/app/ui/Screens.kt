@@ -43,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -516,14 +517,15 @@ fun NodesScreen(store: Store) {
             val live = n.bool("live")
             // Paused is what the dashboard calls the state it stores as draining.
             val paused = n.str("state") == "draining"
-            val tone = if (live && !paused) Ok else Warn
+            val (word, cls) = nodeState(n.str("state"), n.str("kind"), live)
+            val tone = stateColor(cls)
             Panel(Modifier.fillMaxWidth().padding(16.dp, 4.dp), bar = tone) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(n.str("name"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                              color = Ink, modifier = Modifier.weight(1f))
                         Dot(tone)
-                        Text(nodeWord(n.str("state"), live), color = tone, style = MaterialTheme.typography.labelMedium)
+                        Text(word, color = tone, style = MaterialTheme.typography.labelMedium)
                         if (locked){ Spacer(Modifier.width(6.dp)); Pill("locked", Warn) }
                     }
                     Dim(listOf(rep.str("os"), if (rep.int("cpu") > 0) "${rep.int("cpu")} cpu · ${rep.int("mem_mb") / 1024}GB" else "",
@@ -558,13 +560,20 @@ fun NodesScreen(store: Store) {
     }
 }
 
-/** A node's state in a word, as the dashboard's pill says it: a paused one
- *  is paused whether or not its agent answers, and says when it does not. */
-fun nodeWord(state: String, live: Boolean): String = when {
-    state == "draining" -> if (live) "paused" else "paused · not answering"
-    live -> "live"
-    else -> state
+/** A node's state as the dashboard's pill has it (tab-nodes.js nodeState): its
+ *  words, and the class that colors them. What it is set to and whether its
+ *  agent answers are said together: set to take work and answering is online,
+ *  set to take work and gone quiet is not answering, and a paused one is
+ *  paused either way, saying so when it does not answer too. */
+fun nodeState(state: String, kind: String, live: Boolean): Pair<String, String> {
+    if (state == "pending") return "waiting for enrollment" to "note"
+    val quiet = kind == "agent" && !live
+    if (state == "online") return if (quiet) "not answering" to "bad" else "online" to "ok"
+    return (if (state == "draining") "paused" else state) + (if (quiet) " · not answering" else "") to
+        (if (state == "draining") "warn" else "")
 }
+
+private fun stateColor(cls: String): Color = when (cls) { "ok" -> Ok; "bad" -> Bad; "warn" -> Warn; "note" -> Note; else -> Dim }
 
 /** What a press on a node did, in the words of its button. */
 fun nodeSaid(action: String): String = when (action) {
