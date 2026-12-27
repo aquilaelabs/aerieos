@@ -514,13 +514,16 @@ fun NodesScreen(store: Store) {
             val rep = n.obj("reported")
             val locked = n.obj("config").bool("lock")
             val live = n.bool("live")
-            Panel(Modifier.fillMaxWidth().padding(16.dp, 4.dp), bar = if (live) Ok else Warn) {
+            // Paused is what the dashboard calls the state it stores as draining.
+            val paused = n.str("state") == "draining"
+            val tone = if (live && !paused) Ok else Warn
+            Panel(Modifier.fillMaxWidth().padding(16.dp, 4.dp), bar = tone) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(n.str("name"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                              color = Ink, modifier = Modifier.weight(1f))
-                        Dot(if (live) Ok else Warn)
-                        Text(if (live) "live" else n.str("state"), color = if (live) Ok else Warn, style = MaterialTheme.typography.labelMedium)
+                        Dot(tone)
+                        Text(nodeWord(n.str("state"), live), color = tone, style = MaterialTheme.typography.labelMedium)
                         if (locked){ Spacer(Modifier.width(6.dp)); Pill("locked", Warn) }
                     }
                     Dim(listOf(rep.str("os"), if (rep.int("cpu") > 0) "${rep.int("cpu")} cpu · ${rep.int("mem_mb") / 1024}GB" else "",
@@ -538,13 +541,14 @@ fun NodesScreen(store: Store) {
                             if (smp.int("gpu_mem_mb") > 0) "gpu ${smp.optDouble("gpu_pct", 0.0).toInt()}% · vram ${gb(smp.int("gpu_mem_used_mb"))}/${gb(smp.int("gpu_mem_mb"))} GB" else null,
                         ).joinToString(" · "))
                     }
-                    Row(Modifier.padding(top = 8.dp)) {
+                    // The two side by side are wider than most phones: the
+                    // second goes under the first where it does not fit.
+                    androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { scope.launch { said = act(api, n.str("id"), if (locked) "unlock" else "lock"); reload() } }) {
                             Text(if (locked) "Unlock" else "Lock system changes")
                         }
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { scope.launch { said = act(api, n.str("id"), if (n.str("state") == "draining") "online" else "drain"); reload() } }) {
-                            Text(if (n.str("state") == "draining") "Undrain" else "Drain")
+                        OutlinedButton(onClick = { scope.launch { said = act(api, n.str("id"), if (paused) "online" else "drain"); reload() } }) {
+                            Text(if (paused) "Take work again" else "Pause new work")
                         }
                     }
                 }
@@ -554,8 +558,23 @@ fun NodesScreen(store: Store) {
     }
 }
 
+/** A node's state in a word, as the dashboard's pill says it: a paused one
+ *  is paused whether or not its agent answers, and says when it does not. */
+fun nodeWord(state: String, live: Boolean): String = when {
+    state == "draining" -> if (live) "paused" else "paused · not answering"
+    live -> "live"
+    else -> state
+}
+
+/** What a press on a node did, in the words of its button. */
+fun nodeSaid(action: String): String = when (action) {
+    "drain" -> "paused: no new job and no new session starts there"
+    "online" -> "it takes work again"
+    else -> "$action: done"
+}
+
 suspend fun act(api: Api, id: String, action: String): String = try {
-    api.nodeAct(id, action); "$action: done"
+    api.nodeAct(id, action); nodeSaid(action)
 } catch (e: Exception) { e.message ?: e.toString() }
 
 // ---- users (administrators) ------------------------------------------------------
