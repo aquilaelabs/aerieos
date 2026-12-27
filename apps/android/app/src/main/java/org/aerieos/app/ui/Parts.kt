@@ -13,11 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,11 +23,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -83,15 +81,18 @@ fun Tag(text: String, color: Color = Ink, modifier: Modifier = Modifier) {
  *  tab wears it. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, bar: Color? = null, content: @Composable () -> Unit) {
-    // IntrinsicSize.Min: the bar fills the row's height, and a row's height
-    // is only known to its children once it is measured to its content.
-    Row(modifier
+    // The bar is drawn behind the content, at whatever height that comes to.
+    // As a box beside it, it needs the panel measured to its content's least
+    // height first, and a row that wraps (FlowRow) counts one line there: the
+    // second is cut off, with the button in it.
+    Column(modifier
         .border(1.dp, Line, RoundedCornerShape(8.dp))
         .background(Panel, RoundedCornerShape(8.dp))
-        .height(IntrinsicSize.Min)) {
-        if (bar != null) Box(Modifier.width(3.dp).fillMaxHeight().background(bar, RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)))
-        Column(Modifier.padding(12.dp)) { content() }
-    }
+        .drawBehind {
+            if (bar != null) drawOutline(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
+                .createOutline(Size(3.dp.toPx(), size.height), layoutDirection, this), bar)
+        }
+        .padding(start = if (bar != null) 15.dp else 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp)) { content() }
 }
 
 /** A quiet button: words alone, in the scheme's accent. Material paints
