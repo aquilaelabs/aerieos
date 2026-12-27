@@ -475,13 +475,13 @@ fun TerminalPane(api: Api, arg: String, label: String, onClose: () -> Unit) {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     // A dashboard's own certificate: taken where its key
-                    // is the one the phone kept at sign-in (Pins), which the
-                    // platform lets a page read from Android 10 on; any other
-                    // is refused, as the default client refuses every one.
+                    // is the one the phone kept at sign-in (Pins); any other,
+                    // and one that cannot be read, is refused, as the default
+                    // client refuses every one.
                     webViewClient = object : android.webkit.WebViewClient() {
                         override fun onReceivedSslError(view: android.webkit.WebView, handler: android.webkit.SslErrorHandler,
                                                         error: android.net.http.SslError) {
-                            val cert = if (android.os.Build.VERSION.SDK_INT >= 29) error.certificate.x509Certificate else null
+                            val cert = org.aerieos.app.Pins.met(error.certificate)
                             if (cert != null && api.pin.startsWith("sha256//") && org.aerieos.app.Pins.of(cert) == api.pin) handler.proceed()
                             else handler.cancel()
                         }

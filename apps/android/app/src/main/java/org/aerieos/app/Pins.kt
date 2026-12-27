@@ -9,10 +9,14 @@
 // the same key passes; a machine in the middle with another key is refused.
 package org.aerieos.app
 
+import android.net.http.SslCertificate
+import android.os.Build
 import android.util.Base64
+import java.io.ByteArrayInputStream
 import java.net.URL
 import java.security.MessageDigest
 import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
@@ -30,6 +34,18 @@ object Pins {
     /** A certificate's key, as a pin. */
     fun of(cert: X509Certificate): String =
         KEY + Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.publicKey.encoded), Base64.NO_WRAP)
+
+    /** The certificate a page in a WebView was met with, or null where it
+     *  cannot be read, which holds nothing. The platform hands it over from
+     *  Android 10 on; on 8 and 9 its encoded bytes are in the saved form of
+     *  the same object, under the name those versions keep them by. */
+    fun met(cert: SslCertificate): X509Certificate? {
+        if (Build.VERSION.SDK_INT >= 29) return cert.x509Certificate
+        val der = SslCertificate.saveState(cert)?.getByteArray("x509-certificate") ?: return null
+        return try {
+            CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(der)) as? X509Certificate
+        } catch (e: CertificateException) { null }
+    }
 
     /** A connection held to `pin`: a key's pin is the whole check (the
      *  address may be a bare IP, which no certificate of a LAN box names);
