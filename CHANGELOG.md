@@ -20,6 +20,8 @@
 - The keys over a terminal (Esc, the arrows, PgUp and PgDn) did nothing for a coding agent's session that was scrolled back, and on a phone the first press after holding a word was lost (e12ad1c)
 - A terminal's Links list held only the newest links: it now holds those on the lines you have scrolled back to (e12ad1c)
 - Closing a VM's screen asked to end a session and said that anything running in it is terminated. It only ever closed the picture: a screen, a VM's console and a log now close on the press, and a shell in a container or a pod says that what you started in it ends and the container or the pod goes on (2321cec)
+- Editing a wiki page while somebody else saved it could write over theirs with nothing said, and the choice of Use mine or Keep theirs went away by itself after a few seconds. The choice stays until you make it, and only Use mine writes over a newer page (02413b7)
+- The first session opened within half a minute of signing in to a coding agent on its page was refused, saying that the sign-in was kept sealed (ef87de1)
 - An account given Accounts and roles Write through a role of its own could set the password of a space's owner, or of anybody holding more than it on one space, and sign in as them; and it could sign out an owner's or an administrator's devices (1dae3f8)
 - Schedules Write given through a role of its own let its holder run, change or remove any space's schedule, and remove or write over one that runs as root (e80350c)
 - A session could have a container read files out of AerieOS's own stores on its node, through its compose file's env_file, build, secrets or configs, with nobody asked (ef4ce6e)
