@@ -307,8 +307,9 @@ fun AerieApp(activity: MainActivity) {
             Tab("more", "More", Icons.Filled.Menu),
         ).filter { it.route != "nodes" || isAdmin }
         // A note opens on its screen, over Home, so Back goes to the list.
-        // A project already in front stays as it is, its terminal open; any
-        // other screen is opened afresh, so it reads what waits now.
+        // A project already in front stays as it is, its terminal open: gone
+        // to again, it is drawn anew with the terminal closed. Any other
+        // screen is opened afresh, so it reads what waits now.
         val asked by activity.asked
         LaunchedEffect(asked) {
             if (asked == Asked()) return@LaunchedEffect
@@ -319,7 +320,8 @@ fun AerieApp(activity: MainActivity) {
             val its = asked.front(store.pairing?.id ?: current, store.pairings.map { it.id })
             if (its != null && its != current) { store.current = its; front(); return@LaunchedEffect }
             val to = if (its == null) "" else asked.route
-            if (to.startsWith("project/")) nav.navigate(to) { launchSingleTop = true }
+            val there = nav.currentBackStackEntry?.takeIf { it.destination.route == "project/{name}" }?.arguments?.getString("name")
+            if (to.startsWith("project/")) { if (to != "project/$there") nav.navigate(to) { launchSingleTop = true } }
             else if (to.isNotEmpty()) nav.navigate(to) { popUpTo(to) { inclusive = true } }
             activity.went()
         }
