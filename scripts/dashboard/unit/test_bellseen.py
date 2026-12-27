@@ -97,5 +97,23 @@ class BellSeen(unittest.TestCase):
         self.assertFalse(bellseen.filter_rows("u1", rows())[0][0]["active"], "an update waiting is Earlier")
 
 
+class Place(unittest.TestCase):
+    def test_which_group_a_row_stands_in(self):
+        """The bell's number counts Needs you alone: what stops work, and what
+        a person has to look at; never an update that waits."""
+        def placed(**r):
+            return bellseen.filter_rows("u1", [{"id": "n1", "node": "box", **r}])[0][0]
+        self.addCleanup(setattr, bellseen, "FILE", bellseen.FILE)
+        bellseen.FILE = None
+        for r in ({"kind": "ci", "key": "ci:p@1"}, {"kind": "disk", "bad": True, "key": "disk:failing:n1:s"}, {"kind": "agent", "window": True, "to": "2"},
+                  {"kind": "token-read", "at": 1}, {"kind": "token-reuse", "at": 1}, {"kind": "node-refused", "since": 1},
+                  {"kind": "room", "key": "room:n1:/"}, {"kind": "backup", "what": "failed", "bad": True, "key": "backup:failed:n1:b:1"}):
+            self.assertEqual(placed(**r)["in"], "needs", r)
+        for r in ({"kind": "image", "digest": "x"}, {"kind": "nginx", "digest": "x"}, {"kind": "agent", "to": "2"}, {"kind": "backup", "what": "stale", "key": "b"},
+                  {"kind": "schedule", "bad": True, "key": "sched:s@1"}, {"kind": "disk", "what": "hot", "bad": False, "key": "disk:hot:n1:s:55"}):
+            self.assertEqual(placed(**r)["in"], "todo", r)
+        self.assertTrue(placed(kind="room", key="room:n1:/")["key"], "it can still be put away")
+
+
 if __name__ == "__main__":
     unittest.main()

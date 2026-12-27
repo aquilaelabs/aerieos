@@ -150,8 +150,8 @@ phone, a container, a root command, a release), invitations, a coding agent
 on its own question and a notebook holding a session's changes under them;
 then what stops work or has to be looked at: a red CI run, a session an
 outage held, a disk failing, a node from another compatibility window, a
-coding agent's sign-in read by something else, a backup that failed. What
-stops being true leaves by itself and cannot be dismissed. **To do** is what
+coding agent's sign-in read by something else, a node short of room, a backup
+that failed. What stops being true leaves by itself. **To do** is what
 can wait, such as a node whose agent has an update, each with Dismiss; one
 that is broken keeps its red bar. **Recent** is the latest five of your
 history. The bell stays open after an answer while another still waits.

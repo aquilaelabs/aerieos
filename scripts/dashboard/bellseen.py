@@ -76,9 +76,10 @@ def restore(uid, keys=None):
 
 
 # What needs a person though its row can be put away: a sign-in read, a
-# machine copied or turned away, a backup that failed. Nothing of it stops
-# work this minute, and none of it is an update that waits.
-_NEEDS = ("token-read", "token-reuse", "node-refused")
+# machine copied or turned away, a node short of room (the next build is
+# what fails), a backup that failed. Nothing of it stops work this minute,
+# and none of it is an update that waits.
+_NEEDS = ("token-read", "token-reuse", "node-refused", "room")
 
 
 def place(r):
