@@ -1677,9 +1677,15 @@ function chipsScrolled(e){
 }
 // Which ends of a row of chips have more past them (on
 // a desk a row that ran off the edge had no way along but a trackpad): .chl
-// and .chr, which draw the arrow at that end and fade it.
+// and .chr, which draw the arrow at that end and fade it. Told by where its
+// items end, never by scrollWidth alone: the mark sliding to a narrower tab
+// (slideMark) starts at the wider one's size, past the end of the row, and
+// the arrow it brought then took the room that kept it there, over the last
+// tab of a row that fits.
 function chipsEdge(c){
-  const max = c.scrollWidth - c.clientWidth;
+  const from = e => e.offsetLeft - (e.offsetParent === c ? 0 : c.offsetLeft + c.clientLeft);
+  const end = Math.max(0, ...[...c.children].filter(e => !e.classList.contains("slmark")).map(e => from(e) + e.offsetWidth));
+  const max = Math.min(c.scrollWidth, end + (parseFloat(getComputedStyle(c).paddingRight) || 0)) - c.clientWidth;
   c.classList.toggle("chl", max > 1 && c.scrollLeft > 1);
   c.classList.toggle("chr", max > 1 && c.scrollLeft < max - 1);
 }

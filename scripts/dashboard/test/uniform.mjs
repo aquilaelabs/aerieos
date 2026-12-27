@@ -1821,6 +1821,24 @@ await section("A sub-nav's line follows its tab when the window is narrowed", as
   const same = r => !r.err && Math.abs(r.line[0] - r.tab[0]) <= 1 && Math.abs(r.line[1] - r.tab[1]) <= 1;
   ok(same(desk) && same(phone) && (!phone.fits || !phone.arrow),
      `the line stands under its tab at a desk and after the window is narrowed to a phone's width, and tabs that fit grow no scroll arrow (${JSON.stringify({ desk, phone })})`);
+  // The line on its way from a wider tab is past the end of a row that fits:
+  // no arrow comes of it, and none stays by the room it takes itself. A row
+  // its tabs do run past has one.
+  await page.evaluate(() => railGo('jobs'));
+  await arrived();
+  const arrows = await page.evaluate(() => {
+    const s = [...document.querySelectorAll('.pane .bar .subnav')].find(e => e.checkVisibility()), m = s?.querySelector(':scope > .slmark');
+    if (!m) return { err: 'no sub-nav or line' };
+    const arrow = () => { chipsEdges(); return /\bch[lr]\b/.test(s.className); }, was = m.style.width, out = { fits: arrow() };
+    m.style.width = '600px'; out.sliding = arrow();
+    m.style.width = was; out.landed = arrow();
+    s.classList.add('chr'); out.held = arrow();
+    s.style.cssText = 'flex:0 0 60px;width:60px;min-width:0;max-width:60px;overflow-x:auto'; for (const b of s.children) b.style.flexShrink = 0; out.past = arrow();
+    s.style.cssText = ''; for (const b of s.children) b.style.flexShrink = ''; out.back = arrow();
+    return out;
+  });
+  ok(JSON.stringify(arrows) === '{"fits":false,"sliding":false,"landed":false,"held":false,"past":true,"back":false}',
+     `a line sliding in from a wider tab brings no scroll arrow over tabs that fit, and tabs that do not fit have one (${JSON.stringify(arrows)})`);
 });
 ok(seenReds.size <= 1,
    `a verb that cannot be undone is the same color everywhere (${JSON.stringify([...seenReds])})`);
