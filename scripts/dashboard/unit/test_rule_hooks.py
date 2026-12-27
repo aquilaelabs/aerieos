@@ -108,7 +108,10 @@ class Store(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = self.tmp.name
         rules.configure(write_json=write_json, state=self.state)
-        self.env = {**os.environ, "DASHBOARD_STATE": self.state, "AERIE_ROLE": "",
+        # The agents' table the hooks read: no agent ships, and a table
+        # another module left in the environment is not this test's.
+        self.env = {**os.environ, "DASHBOARD_STATE": self.state, "AERIE_ROLE": "", "AERIE_AGENTS_JSON": "",
+                    "AERIE_TEST_AGENT_PACKS": os.path.normpath(os.path.join(HERE, "..", "..", "..", "test", "agent-packs")),
                     "XDG_CACHE_HOME": os.path.join(self.state, "cache"), "AERIE_ACCOUNT_UID": "u_t"}
 
     def tearDown(self):
