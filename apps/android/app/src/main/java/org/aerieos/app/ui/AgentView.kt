@@ -78,6 +78,12 @@ fun ownSession(status: JSONObject?, project: String) = ownSessions(status, proje
  *  row carries its state under `claude`, the stored name for any agent's. */
 fun sessionWord(row: JSONObject) = if (row.obj("claude").str("state") == "working") "working" else "waiting on you"
 
+/** The conversation a running session is in, by its id, as the controller
+ *  knows it from the session's own hooks; "" for one in none yet. Never the
+ *  newest one written on the project (last_agents), which is another's where
+ *  this session has just started or another runs beside it. */
+fun convOf(row: JSONObject?) = row?.obj("claude")?.str("conv") ?: ""
+
 /** How this account stands with an agent on a node: {email, plan} or the
  *  like when signed in, null when not (the page's agentOn). A place with
  *  no node (id "") has no sign-in of a node's to ask about. */
@@ -218,7 +224,7 @@ fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -
                             AgentRow(a, run, signed = signedAs(status, a.id, n.str("id")), nodeName = n.str("name"),
                                      last = last, dead = dead.isNotBlank(),
                                      onOpen = { openTerm(Agents.termArg(a.id, project, node = at, boot = boot), "${a.name}: $label") },
-                                     onRestart = { pick = Pick(a, last?.str("id") ?: "", at, restart = run, boot = boot) },
+                                     onRestart = { pick = Pick(a, convOf(run), at, restart = run, boot = boot) },
                                      onEnd = { ending = a to run!! },
                                      onResume = { pick = Pick(a, last?.str("id") ?: "", at, boot = boot) },
                                      onNew = { if (p.bool("brief") && run == null) briefFor = Pick(a, "", at, boot = boot) else pick = Pick(a, "", at, boot = boot) })
@@ -266,9 +272,9 @@ private fun AgentRow(a: Agent, run: JSONObject?, signed: JSONObject?, nodeName: 
                 run != null -> {
                     Button(onClick = onOpen) { Text("Open") }
                     // Restart resumes the same conversation, which is how a
-                    // session sees what changed: offered where the agent has
-                    // one to go on with.
-                    if (last != null && last.str("id").isNotBlank()) OutlinedButton(onClick = onRestart) { Text("Restart") }
+                    // session sees what changed: offered where the session
+                    // is in one to go on with.
+                    if (convOf(run).isNotBlank()) OutlinedButton(onClick = onRestart) { Text("Restart") }
                     OutlinedButton(onClick = onEnd) { Text("End", color = Bad) }
                 }
                 signed == null -> Dim("its sign-in is made on its page under Installed in the dashboard, for that node")
