@@ -3546,6 +3546,35 @@ def declarators(rest):
     return out
 
 
+def is_parameter(code, at):
+    """Whether the name at `at` in a line of script is a parameter given a
+    default, `(title, foot = "") =>` or `function f({open = true} = {})`: the
+    function's own, and no assignment to a page-level name spelled the same."""
+    depth = 0
+    for i in range(at - 1, -1, -1):
+        c = code[i]
+        if c in ")]}":
+            depth += 1
+        elif c in "([{" and depth:
+            depth -= 1
+        elif c in "[{":
+            # A body (`=> {`, `) {`) holds statements; a pattern is looked through.
+            if re.search(r"(?:=>|\))\s*$", code[:i]):
+                return False
+        elif c == ";" and not depth:
+            return False
+        elif c == "(":
+            if re.search(r"\bfunction\b\s*\*?\s*[\w$]*\s*$", code[:i]):
+                return True
+            inner = 0
+            for j in range(i, len(code)):
+                inner += (code[j] in "([{") - (code[j] in ")]}")
+                if not inner:
+                    return bool(re.match(r"\s*=>", code[j + 1:]))
+            return False
+    return False
+
+
 def q_state(idx, root, path=None):
     """The page-level mutable bindings and what feeds each one. A `let` at
     column 0 of a page script is one; every assignment to it across every
@@ -3607,6 +3636,8 @@ def q_state(idx, root, path=None):
                     # `const state = ` inside a function is that function's
                     # own, not a write to the page's; a for-of the same.
                     if re.search(r"\b(?:const|let|var)\s*$", code[:m.start()]):
+                        continue
+                    if m.group(1) and is_parameter(code, m.start()):
                         continue
                     # What is assigned: to the end of the statement, not of
                     # the line, or `x = null; if (state) ...` reads as state.
