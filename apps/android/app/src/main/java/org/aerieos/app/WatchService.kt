@@ -171,7 +171,7 @@ object Watch {
         val agentOf = mutableMapOf<String, String>()
         val own = st.arr("projects").mapNotNull { p ->
             Agents.runningOn(prefix, p.str("name"), names.keys, table ?: Agents.LIVE).firstOrNull()?.let { (a, name) ->
-                agentOf[p.str("name")] = a.name
+                agentOf[p.str("name")] = Agents.slotName(a, Agents.slotOf(name))
                 Triple(p, names.getValue(name).obj("claude"), p.optJSONObject("testing"))
             }
         }

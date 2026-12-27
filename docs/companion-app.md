@@ -39,9 +39,10 @@ the dashboard's **Manage agent** chooser in a phone's shape: for
 the node the space runs on (a picker where it runs on several), a row for
 each agent installed there, Claude, ChatGPT (Codex CLI) and Copilot, with
 how you stand on it. A session of yours that is running says whether it is
-working or waiting on you and offers **Open**, **Restart** (Claude's,
-which resumes the same conversation) and **End**; one that is not offers
-**Resume** for its last conversation and **New**, which turn to the model
+working or waiting on you and offers **Open**, **Restart** (which resumes
+the conversation it is in) and **End**; a second one of the same agent has
+a row of its own, **Claude 2**. An agent whose first session is not running
+offers **Resume** for its last conversation and **New**, which turn to the model
 and effort it starts on; a new space's first session goes through its
 brief first. A node you have not signed in to that agent on says so: a
 sign-in is each node's own, made on the dashboard's Installed page. Open and

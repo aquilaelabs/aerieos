@@ -72,6 +72,33 @@ class AgentsTest {
         assertEquals(emptyList<String>(), Agents.runningOn("", "web", running).map { it.first.id })
     }
 
+    @Test fun aSecondSessionOfAnAgentIsMineTooInItsOwnSlot() {
+        assertEquals("claude-alpha~2", Agents.sessionName("claude", "alpha", 2))
+        assertEquals("codex-example_com~9", Agents.sessionName("codex", "example.com", 9))
+        assertEquals(1, Agents.slotOf("u_1234abcd~claude-web"))
+        assertEquals(3, Agents.slotOf("u_1234abcd~claude-web~3"))
+        // Said with its number past the first, as the page names a tab.
+        val claude = Agents.byId("claude")!!
+        assertEquals("Claude", Agents.slotName(claude, 1))
+        assertEquals("Claude 2", Agents.slotName(claude, 2))
+        // Every slot is found, and no other project's.
+        val p = "u_1234abcd~"
+        val running = setOf("${p}claude-web~2", "${p}claude-web~9", "${p}codex-web", "${p}claude-other~2", "claude-web~3")
+        val got = Agents.runningOn(p, "web", running).map { it.second }
+        // The first slots of all of them first, so the first here is the one
+        // the server types a step into (names.running_session).
+        assertEquals(listOf("${p}codex-web", "${p}claude-web~2", "${p}claude-web~9"), got)
+    }
+
+    @Test fun theTerminalArgumentNamesASlotPastTheFirst() {
+        // After a resume and a pick, before the node and the boot: bb-tty
+        // reads it by suffix once those two are off.
+        assertEquals("claude:alpha:s:2", Agents.termArg("claude", "alpha", slot = 2))
+        assertEquals("codex:alpha:r:abc:m:gpt-5.5:e:high:s:3:n:n_2:b:17.5",
+                     Agents.termArg("codex", "alpha", resume = "abc", model = "gpt-5.5", effort = "high",
+                                    node = "n_2", boot = "17.5", slot = 3))
+    }
+
     @Test fun theTerminalArgumentCarriesAPickOnlyWhereItRides() {
         assertEquals("claude:alpha", Agents.termArg("claude", "alpha"))
         // The first's pick is the space's own, read by its launcher: never on the argument.

@@ -44,15 +44,31 @@ object Agents {
     fun tmuxName(s: String) = s.replace(Regex("[.:]"), "_")
 
     /** The session an agent's conversation on a project runs in, before the
-     *  account prefix (agents.session_name): `codex-PROJECT`. */
-    fun sessionName(agentId: String, project: String) = tmuxName("${(byId(agentId) ?: FIRST)?.id ?: agentId}-$project")
+     *  account prefix (agents.session_name): `codex-PROJECT`, and
+     *  `codex-PROJECT~2` for a second one there, a slot of its own. */
+    fun sessionName(agentId: String, project: String, slot: Int = 1) =
+        tmuxName("${(byId(agentId) ?: FIRST)?.id ?: agentId}-$project") + tail(slot)
+
+    /** The most sessions of one agent a person may have on one project
+     *  (agents.MAX_SLOTS), and how a name carries one past the first. */
+    const val MAX_SLOTS = 9
+    private val SLOT = Regex("~([2-9])$")
+    private fun tail(slot: Int) = if (slot > 1) "~$slot" else ""
+
+    /** Which slot a session name is: 1 for `claude-alpha`, 2 for
+     *  `claude-alpha~2` (agents.slot_of). */
+    fun slotOf(name: String): Int = SLOT.find(name)?.groupValues?.get(1)?.toInt() ?: 1
+
+    /** An agent's session as a person reads it: Claude, and Claude 2 for
+     *  its second (the page's agentSlotName). */
+    fun slotName(a: Agent, slot: Int) = a.name + if (slot > 1) " $slot" else ""
 
     /** (agent, stem) for a session name with its account prefix off, or
      *  null for a shell or anything else (agents.of_session). A second
      *  slot's `~2` is not part of the stem: it is the same project. */
     fun ofSession(base: String): Pair<Agent, String>? = LIVE.firstNotNullOfOrNull { a ->
         if (base.startsWith(a.id + "-") && base.length > a.id.length + 1)
-            base.substring(a.id.length + 1).replace(Regex("~[2-9]$"), "").takeIf { it.isNotEmpty() }?.let { a to it }
+            base.substring(a.id.length + 1).replace(SLOT, "").takeIf { it.isNotEmpty() }?.let { a to it }
         else null
     }
 
@@ -60,15 +76,16 @@ object Agents {
      *  all, as a roadmap's `session` or a status row names it. */
     fun ofName(name: String): Pair<Agent, String>? = ofSession(name.replace(Regex("^u_[0-9a-f]{8}~"), ""))
 
-    /** This account's session names on a project, one per live agent,
-     *  the table's first first: what a look for "mine" has to try. `table`
+    /** This account's session names on a project, every live agent's in
+     *  every slot, the first slots first and in the table's order
+     *  (names.agent_sessions): what a look for "mine" has to try. `table`
      *  is another controller's agents, for a look at one not in front. */
     fun ownNames(prefix: String, project: String, table: List<Agent> = LIVE): List<Pair<Agent, String>> =
-        table.map { it to prefix + tmuxName("${it.id}-$project") }
+        (1..MAX_SLOTS).flatMap { n -> table.map { it to prefix + tmuxName("${it.id}-$project") + tail(n) } }
 
     /** Which of this account's agents has a session running on the project,
-     *  in the table's order (names.running_session): `running` is the set
-     *  of full session names the status lists. */
+     *  in that order (names.running_session, which sends to the first):
+     *  `running` is the set of full session names the status lists. */
     fun runningOn(prefix: String, project: String, running: Set<String>, table: List<Agent> = LIVE): List<Pair<Agent, String>> =
         ownNames(prefix, project, table).filter { it.second in running }
 
@@ -77,18 +94,18 @@ object Agents {
      *  `codex:PROJECT`, then `:r:ID` to resume a conversation, `:m:` and
      *  `:e:` for a model and effort that ride it (bb-tty holds them to the
      *  agent's own lists; an agent whose pick is the space's has it read by
-     *  its launcher instead), `:n:NODE`
+     *  its launcher instead), `:s:N` for a slot past the first, `:n:NODE`
      *  where the project runs on several nodes, and last `:b:BOOT`, the boot
      *  of the machine it is opened for (the page's bootFor): bb-tty starts a
      *  session only for an argument carrying the boot it is running now, so
      *  a tab reconnecting after a restart never starts one by itself. */
     fun termArg(agentId: String, project: String, resume: String = "", model: String = "",
-                effort: String = "", node: String = "", boot: String = ""): String {
+                effort: String = "", node: String = "", boot: String = "", slot: Int = 1): String {
         val a = byId(agentId) ?: FIRST
         val me = if (a?.rides == false) "" else
             (if (model.isNotBlank()) ":m:$model" else "") + (if (effort.isNotBlank()) ":e:$effort" else "")
         return "${a?.id ?: agentId}:$project" + (if (resume.isNotBlank()) ":r:$resume" else "") + me +
-            (if (node.isNotBlank()) ":n:$node" else "") + (if (boot.isNotBlank()) ":b:$boot" else "")
+            (if (slot > 1) ":s:$slot" else "") + (if (node.isNotBlank()) ":n:$node" else "") + (if (boot.isNotBlank()) ":b:$boot" else "")
     }
 
     /** The agents a project's Start offers on one node, its default first:

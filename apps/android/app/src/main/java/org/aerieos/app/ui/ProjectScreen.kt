@@ -220,7 +220,8 @@ private fun Roadmap(api: org.aerieos.app.Api, project: String) {
     // server's: no session, no send.
     val live = td.value?.str("session")?.isNotBlank() == true
     // ...and whose it is: any agent's session takes a step.
-    val to = org.aerieos.app.Agents.ofName(td.value?.str("session") ?: "")?.first?.name ?: "the session"
+    val at = td.value?.str("session") ?: ""
+    val to = org.aerieos.app.Agents.ofName(at)?.first?.let { org.aerieos.app.Agents.slotName(it, org.aerieos.app.Agents.slotOf(at)) } ?: "the session"
     Pull(td.value == null && td.error == null, reload) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {

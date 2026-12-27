@@ -60,9 +60,9 @@ import org.json.JSONObject
 
 // ---- reading the status --------------------------------------------------------
 
-/** This account's own sessions on a project, any live agent's, Claude's
- *  first: (agent, the status's session row). A project on several nodes
- *  may have one per node, each its own row. */
+/** This account's own sessions on a project, any live agent's in any slot:
+ *  (agent, the status's session row), in the order a send picks from. A
+ *  project on several nodes may have one per node, each its own row. */
 fun ownSessions(status: JSONObject?, project: String): List<Pair<Agent, JSONObject>> {
     if (status == null) return emptyList()
     val rows = status.arr("sessions")
@@ -73,6 +73,10 @@ fun ownSessions(status: JSONObject?, project: String): List<Pair<Agent, JSONObje
 
 /** The one a message or a pill is about: the first running (names.running_session). */
 fun ownSession(status: JSONObject?, project: String) = ownSessions(status, project).firstOrNull()
+
+/** A session of one agent as it is said: its name, and its slot's number
+ *  where it is not the first (Claude 2). */
+fun sessionSaid(a: Agent, row: JSONObject) = Agents.slotName(a, Agents.slotOf(row.str("name")))
 
 /** What a session is doing, as the pill and the row say it. Every agent's
  *  row carries its state under `claude`, the stored name for any agent's. */
@@ -145,8 +149,12 @@ internal fun ago(at: Long): String {
 // ---- the view ------------------------------------------------------------------
 
 /** What a press turned to: the model and effort step for one agent, a
- *  conversation to resume (or none), and whether it is a restart. */
-private data class Pick(val agent: Agent, val resume: String, val node: String, val restart: JSONObject? = null, val boot: String = "")
+ *  conversation to resume (or none), and whether it is a restart, which
+ *  starts in the slot of the session it ends. */
+private data class Pick(val agent: Agent, val resume: String, val node: String, val restart: JSONObject? = null, val boot: String = "") {
+    val slot get() = Agents.slotOf(restart?.str("name") ?: "")
+    val said get() = Agents.slotName(agent, slot)
+}
 
 @Composable
 fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -> Unit,
@@ -165,21 +173,22 @@ fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -
 
     pick?.let { pk -> StartStep(api, project, p, pk, onCancel = { pick = null }) { arg ->
         pick = null; reloadStatus()
-        openTerm(arg, "${pk.agent.name}: $label")
+        openTerm(arg, "${pk.said}: $label")
     } }
     briefFor?.let { pk -> BriefStep(api, project, pk.agent, onCancel = { briefFor = null }) {
         briefFor = null; pick = pk
     } }
     ending?.let { (a, row) ->
+        val which = sessionSaid(a, row)
         AlertDialog(onDismissRequest = { ending = null },
-            title = { Text("End your ${a.name} session on $label?") },
+            title = { Text("End your $which session on $label?") },
             text = { Text("The conversation stops now. Its transcript is kept and can be resumed later.") },
             confirmButton = { Button(onClick = {
                 ending = null
                 scope.launch {
                     said = try {
                         val r = api.endSession(row.str("name"), row.str("node_id"))
-                        r.str("error").ifBlank { "ended your ${a.name} session on $label" }
+                        r.str("error").ifBlank { "ended your $which session on $label" }
                     } catch (e: Exception) { e.message ?: "it did not end" }
                     reloadStatus()
                 }
@@ -190,7 +199,7 @@ fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -
     Column(Modifier.fillMaxSize()) {
     // What each session of yours is doing, and the box to say something to
     // it, above the list: these move with every look at the status.
-    for ((a, row) in mine) SayBox(api, row, a.name, onSaid = { reloadStatus(); reload() })
+    for ((a, row) in mine) SayBox(api, row, sessionSaid(a, row), onSaid = { reloadStatus(); reload() })
     Pull(tr.value == null && tr.error == null, { reload(); reloadStatus() }) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -219,15 +228,24 @@ fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -
                         val boot = (if (several) n.str("boot") else "").ifBlank { p.str("session_boot") }.ifBlank { status?.str("boot") ?: "" }
                         if (offered.isEmpty()) Dim("no coding agent this space uses is installed on ${n.str("name").ifBlank { "its node" }}: the dashboard's Library installs one")
                         for (a in offered) {
-                            val run = mine.firstOrNull { (x, s) -> x.id == a.id && (n.str("id").isBlank() || s.str("node_id") == n.str("id")) }?.second
+                            // Each of yours running here, in its slot, and
+                            // the start of one while the first slot is free.
+                            val runs = mine.filter { (x, s) -> x.id == a.id && (n.str("id").isBlank() || s.str("node_id") == n.str("id")) }.map { it.second }
+                            val slots = runs.map { Agents.slotOf(it.str("name")) }
+                            // One going on in a session of yours is not offered
+                            // to a second, which the terminal would refuse.
                             val last = p.obj("last_agents").optJSONObject(a.id)
-                            AgentRow(a, run, signed = signedAs(status, a.id, n.str("id")), nodeName = n.str("name"),
-                                     last = last, dead = dead.isNotBlank(),
-                                     onOpen = { openTerm(Agents.termArg(a.id, project, node = at, boot = boot), "${a.name}: $label") },
-                                     onRestart = { pick = Pick(a, convOf(run), at, restart = run, boot = boot) },
-                                     onEnd = { ending = a to run!! },
-                                     onResume = { pick = Pick(a, last?.str("id") ?: "", at, boot = boot) },
-                                     onNew = { if (p.bool("brief") && run == null) briefFor = Pick(a, "", at, boot = boot) else pick = Pick(a, "", at, boot = boot) })
+                                ?.takeIf { l -> mine.none { (_, s) -> convOf(s).isNotBlank() && convOf(s) == l.str("id") } }
+                            for (run in if (1 in slots) runs else runs + null) {
+                                val slot = Agents.slotOf(run?.str("name") ?: "")
+                                AgentRow(a, run, signed = signedAs(status, a.id, n.str("id")), nodeName = n.str("name"),
+                                         last = last, dead = dead.isNotBlank(),
+                                         onOpen = { openTerm(Agents.termArg(a.id, project, node = at, boot = boot, slot = slot), "${Agents.slotName(a, slot)}: $label") },
+                                         onRestart = { pick = Pick(a, convOf(run), at, restart = run, boot = boot) },
+                                         onEnd = { ending = a to run!! },
+                                         onResume = { pick = Pick(a, last?.str("id") ?: "", at, boot = boot) },
+                                         onNew = { if (p.bool("brief") && run == null) briefFor = Pick(a, "", at, boot = boot) else pick = Pick(a, "", at, boot = boot) })
+                            }
                         }
                     }
                 }
@@ -252,7 +270,7 @@ private fun AgentRow(a: Agent, run: JSONObject?, signed: JSONObject?, nodeName: 
                      onOpen: () -> Unit, onRestart: () -> Unit, onEnd: () -> Unit, onResume: () -> Unit, onNew: () -> Unit) {
     Panel(Modifier.fillMaxWidth().padding(vertical = 4.dp), bar = if (run != null) Ok else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(a.name, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(if (run != null) sessionSaid(a, run) else a.name, fontWeight = FontWeight.SemiBold, color = Ink)
             Spacer(Modifier.width(8.dp))
             Text(when {
                     run != null -> sessionWord(run)
@@ -305,7 +323,7 @@ private fun StartStep(api: Api, project: String, p: JSONObject?, pk: Pick, onCan
     var said by remember(pk) { mutableStateOf("") }
     AlertDialog(onDismissRequest = { if (!busy) onCancel() },
         title = { Text(when {
-            pk.restart != null -> "Restart your ${a.name} session"
+            pk.restart != null -> "Restart your ${pk.said} session"
             pk.resume.isNotBlank() -> "Resume the ${a.name} conversation"
             else -> "A new ${a.name} conversation" }) },
         text = {
@@ -347,7 +365,7 @@ private fun StartStep(api: Api, project: String, p: JSONObject?, pk: Pick, onCan
                         }
                         if (!gone) throw Exception("your session is still going down; press Restart again in a moment")
                     }
-                    onStart(Agents.termArg(a.id, project, pk.resume, model, effort, pk.node, pk.boot))
+                    onStart(Agents.termArg(a.id, project, pk.resume, model, effort, pk.node, pk.boot, pk.slot))
                     ""
                 } catch (e: Exception) { e.message ?: "it did not start" }
                 busy = false
