@@ -121,17 +121,13 @@ await section("VM host's settings are behind the VMs page's gear, written by App
      && !unsaved && kept.open && kept.on && kept.apply && !dropped.open && !dropped.on && !dropped.apply && wrote && !after.open && after.on && !after.apply,
      `its VMs' reach of the LAN is a tick in the gear's card: nothing is written on the tick, a repaint keeps the card, a press elsewhere drops it, and Apply writes it and shuts the card (${JSON.stringify({ head, shut0, lan0, box, staged, unsaved, kept, dropped, wrote, after })})`);
   // A person who may not change that node has no gear: the setting behind it is the node's.
-  const gone = await page.evaluate(async sel => {
-    const real = vmsData, was = real.hosts.map(h => h.may), shown = async want => {
-      for (let i = 0; i < 40 && !!document.querySelector(sel) !== want; i++) await new Promise(r => setTimeout(r, 50));
-      return !!document.querySelector(sel); };
-    vmsData = { ...real, can: {}, hosts: real.hosts.map(h => ({ ...h, may: false })) }; render();
-    const none = !await shown(false);
+  // Drawn directly: the page draws itself again for a read's new answer, and this is none.
+  const gone = await page.evaluate(sel => {
+    const real = vmsData, draw = d => { vmsData = d; renderVmsInto(0); return { gear: !!document.querySelector(sel), add: !!document.querySelector('#bVmNew') }; };
+    const none = draw({ ...real, can: {}, hosts: real.hosts.map(h => ({ ...h, may: false })) });
     // ...and one who may, with VMs Write nowhere, has the gear alone.
-    vmsData = { ...real, can: {} }; render();
-    const alone = await shown(true) && !document.querySelector('#bVmNew');
-    vmsData = real; render();
-    return { was, none, alone, back: await shown(true) && !!document.querySelector('#bVmNew') }; }, G);
+    const alone = draw({ ...real, can: {} });
+    return { was: real.hosts.map(h => h.may), none: !none.gear && !none.add, alone: alone.gear && !alone.add, back: Object.values(draw(real)).every(Boolean) }; }, G);
   ok(gone.was.every(x => x === true) && gone.none && gone.alone && gone.back, `...and it is there for whoever may change that node and nobody else (${JSON.stringify(gone)})`);
   // A node without VM host has no such section.
   const other = await page.$$eval('.pane .bar #ndPick option', (os, id) => os.map(o => o.value).find(v => v && v !== id) || '', minted.id);
