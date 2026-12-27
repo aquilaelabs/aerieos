@@ -96,19 +96,32 @@ class MainActivity : FragmentActivity() {
     // older Android) from reading as the app leaving.
     val locked = mutableStateOf(true)
     private var prompting = false
+    // The screen a note's press asks for ("approvals", "project/NAME"), until
+    // the app has gone to it. The content is set once and reads it here:
+    // content set again is another tree in the first one's place, and where
+    // the person is, an open terminal included, goes with the first.
+    val asked = mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        setContent { AerieApp(intent.getStringExtra("screen") ?: "", this) }
+        asked.value = intent.getStringExtra("screen") ?: ""
+        setContent { AerieApp(this) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        setContent { AerieApp(intent.getStringExtra("screen") ?: "", this) }
+        asked.value = intent.getStringExtra("screen") ?: ""
+    }
+
+    /** The app has gone where the note asked: turning the phone, or putting
+     *  another dashboard in front, does not go there again. */
+    fun went() {
+        intent.removeExtra("screen")
+        asked.value = ""
     }
 
     override fun onStart() {
@@ -205,7 +218,7 @@ fun AerieTheme(content: @Composable () -> Unit) {
 data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 @Composable
-fun AerieApp(openOn: String, activity: MainActivity) {
+fun AerieApp(activity: MainActivity) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember { Store(context).also { org.aerieos.app.ui.Schemes.pick(it.scheme); it.scheme = org.aerieos.app.ui.Schemes.current.name
         org.aerieos.app.ui.Schemes.pickMode(it.mode) } }
@@ -281,9 +294,15 @@ fun AerieApp(openOn: String, activity: MainActivity) {
             Tab("nodes", "Machines", Icons.Filled.Build),
             Tab("more", "More", Icons.Filled.Menu),
         ).filter { it.route != "nodes" || isAdmin }
-        // A note about one project opens on that project, over Home, so
-        // Back goes to the list.
-        LaunchedEffect(openOn) { if (openOn.startsWith("project/")) nav.navigate(openOn) { launchSingleTop = true } }
+        // A note opens on its screen, over Home, so Back goes to the list.
+        // A project already in front stays as it is, its terminal open; any
+        // other screen is opened afresh, so it reads what waits now.
+        val asked by activity.asked
+        LaunchedEffect(asked) {
+            if (asked.startsWith("project/")) nav.navigate(asked) { launchSingleTop = true }
+            else if (asked in setOf("approvals", "nodes", "phone")) nav.navigate(asked) { popUpTo(asked) { inclusive = true } }
+            if (asked.isNotEmpty()) activity.went()
+        }
         val entry by nav.currentBackStackEntryAsState()
         val here = entry?.destination?.route ?: "home"
         Scaffold(containerColor = Bg, bottomBar = {
@@ -306,8 +325,7 @@ fun AerieApp(openOn: String, activity: MainActivity) {
                         unselectedIconColor = Dim, unselectedTextColor = Dim))
             }
         }) { pad ->
-            NavHost(nav, startDestination = if (openOn in setOf("approvals", "nodes", "phone")) openOn else "home",
-                    modifier = Modifier.padding(pad)) {
+            NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
                 composable("home") { HomeScreen(store, onAdmin = { isAdmin = it }, onWaiting = { waiting = it }, openProject = { nav.navigate("project/$it") },
                                                  onSwitch = { store.current = it; current = it }, onTools = { mayTools = it }) }
                 composable("project/{name}") { e -> ProjectScreen(store, e.arguments?.getString("name") ?: "") }
