@@ -1890,24 +1890,36 @@ def _verb_refused(act, req, me):
     if me is None or me is ALL:
         return ""
     target = get(field(req, "name")) or {}
-    if target.get("role") == "owner" and me.get("role") != "owner" and act in ("edit", "remove"):
+    # Signing its devices out is a change to an account as much as a new
+    # password is.
+    changes = act in ("edit", "remove", "device-signout")
+    if target.get("role") == "owner" and me.get("role") != "owner" and changes:
         return "the owner's account is the owner's alone to change"
     raising = field(req, "role") in ("admin", "owner") or "admin" in [str(r) for r in (req.get("roles") or [])
                                                                      if isinstance(req.get("roles"), list)]
-    if not is_admin(me) and (raising or (target.get("role") == "admin" and act in ("edit", "remove"))):
+    if not is_admin(me) and (raising or (target.get("role") == "admin" and changes)):
         return "the admin role and an administrator's account are an administrator's to change"
     if field(req, "role") == "owner":
         return "there is one owner, made at the first run"
-    # ...and so is an account that holds, everywhere, more than the asker
-    # does: its password set, its name changed or the account removed is
-    # that account taken, and with it every area its roles hold (Accounts
-    # and roles Write alone set the password of an account with Jobs and
-    # Controller Write and signed in as it).
-    if not is_admin(me) and act in ("edit", "remove", "device-signout") and target:
-        past = sorted({a for r in (target.get("roles") or []) for a in roles.beyond(me, r)})
+    # ...and so is an account that holds more than the asker does, everywhere
+    # or on one space: its password set, its name changed or the account
+    # removed is that account taken, and with it every area its roles hold
+    # (Accounts and roles Write alone set the password of an account with
+    # Jobs and Controller Write and signed in as it, and of a space's owner
+    # and had the space).
+    if not is_admin(me) and changes and target:
+        import membership
+        who = target.get("name") or field(req, "name")
+        past = sorted({a for r in roles.roles_of(target) for a in roles.beyond(me, r)})
         if past:
-            return (f"{target.get('name') or field(req, 'name')} holds {roles.areas_said(past)}, which you do not hold at that level: "
-                    "an administrator changes that account")
+            return f"{who} holds {roles.areas_said(past)}, which you do not hold at that level: an administrator changes that account"
+        for p, names in sorted((target.get("project_roles") or {}).items()):
+            there = sorted({a for r in names for a in roles.beyond(me, r, project=p)})
+            if there:
+                return (f"{who} holds {roles.areas_said(there)} on {roles.shown(p)}, which you do not hold there at that level: "
+                        "an administrator changes that account")
+        if (had := membership.spaces_past(me, target)):
+            return f"{who} is on {', '.join(had)}, which is not yours to give: an administrator changes that account"
     return ""
 
 

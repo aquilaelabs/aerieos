@@ -160,6 +160,20 @@ def member_refusal(me, project, joining=False):
     return f"only {who} or an administrator changes who is on {said}"
 
 
+def spaces_past(me, account):
+    """The spaces, as a person reads them, that `account` has and `me` would
+    have by taking that account and has no other way: one it owns, and an
+    invite-only one it is on and `me` is not. Any other space's people are
+    an account manager's to change already."""
+    mine, theirs = users.uid_of(me), str((account or {}).get("uid") or "")
+    if not theirs or theirs == mine:
+        return []
+    own = {p for p, r in _owners()["projects"].items() if r.get("owner") == theirs}
+    on = {users.key_of(p) for p in (*(account.get("projects") or []), *(account.get("project_roles") or {})) if p != "*"}
+    have = {users.key_of(p) for p in (me.get("projects") or [])}
+    return sorted(roles.shown(p) for p in own | {p for p in on - have if invite_only(p)})
+
+
 def on_create(project, account):
     """Whoever made a project owns it."""
     project = users.key_of(project)

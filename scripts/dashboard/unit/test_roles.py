@@ -3,6 +3,7 @@ the user's projects) and, per area, Read or Write; owner and admin are
 built in with everything; the old user role is an ordinary role seeded with
 what it allowed; roles given on one project hold there alone; a role from
 an older build is read as one of these."""
+import contextlib
 import json
 import os
 import shutil
@@ -350,6 +351,15 @@ class R155(unittest.TestCase):
         self.assertEqual(st, 200, r)
 
 
+@contextlib.contextmanager
+def users_of(users):
+    """The accounts as they are kept, to change and write back."""
+    with users._lock:
+        d = users.load()
+        yield d["users"]
+        users._save(d)
+
+
 class WhatAnAccountManagerMayNot(unittest.TestCase):
     """Accounts and roles Write through a role of one's own is not every
     other area with it: its holder gives, takes and changes only what it
@@ -455,6 +465,42 @@ class WhatAnAccountManagerMayNot(unittest.TestCase):
         self.assertEqual(self.users._verb_refused("edit", {"name": "ann"}, self.hal), "")
         self.assertEqual(self.users._verb_refused("remove", {"name": "ann"}, self.hal), "")
         self.assertEqual(self.users._verb_refused("edit", {"name": "opp"}, self.boss), "")
+
+    def test_a_spaces_owner_and_whoever_holds_more_on_one_space_is_not_changed(self):
+        import membership
+        membership.configure(state=self.tmp, write_json=write_json)
+        no = lambda name, act="edit": self.users._verb_refused(act, {"name": name, "password": "a new password of mine 1"}, self.hal)   # noqa: E731
+        for act in ("edit", "remove", "device-signout"):
+            with self.subTest(act=act):
+                self.assertRegex(no("own", act), r"^own holds .* on alpha, which you do not hold there at that level: an administrator")
+        self.assertEqual(no("ann"), "", "ann holds on alpha what hal holds there")
+        # A role on a space hal is not on at all.
+        with users_of(self.users) as d:
+            d["ann"]["project_roles"] = {"beta": ["reader"]}
+        self.assertIn("ann holds Spaces on beta", no("ann"))
+        # One that owns a space, or is on an invite-only one hal is not on, whatever its roles say.
+        with users_of(self.users) as d:
+            d["ann"]["project_roles"] = {}
+        write_json(os.path.join(self.tmp, "project-owners.json"), {"projects": {"gamma": {"owner": "u_2"}}})
+        self.assertIn("ann is on gamma, which is not yours to give", no("ann"))
+        write_json(os.path.join(self.tmp, "project-owners.json"), {"projects": {"delta": {"owner": "u_1", "invite_only": True}}})
+        self.assertEqual(no("ann"), "")
+        with users_of(self.users) as d:
+            d["ann"]["projects"] = ["alpha", "delta"]
+        self.assertIn("ann is on delta", no("ann"))
+        # Their own account is theirs, and an administrator changes any of them.
+        self.assertEqual(self.users._verb_refused("edit", {"name": "own"}, self.own), "")
+        self.assertEqual(self.users._verb_refused("edit", {"name": "ann"}, self.boss), "")
+
+    def test_the_owner_and_an_administrator_are_not_signed_out_by_an_account_manager(self):
+        with users_of(self.users) as d:
+            d["adm"] = {"uid": "u_7", "role": "admin", "projects": ["*"]}
+        adm = self.users.get("adm")
+        self.assertIn("the owner's alone", self.users._verb_refused("device-signout", {"name": "boss"}, self.hal))
+        self.assertIn("the owner's alone", self.users._verb_refused("device-signout", {"name": "boss"}, adm))
+        self.assertIn("an administrator's to change", self.users._verb_refused("device-signout", {"name": "adm"}, self.hal))
+        self.assertEqual(self.users._verb_refused("device-signout", {"name": "adm"}, self.boss), "")
+        self.assertEqual(self.users._verb_refused("device-signout", {"name": "ann"}, self.hal), "")
 
     def test_the_other_door_to_an_accounts_roles_is_shut(self):
         # The account dialog's Save took a list of roles and set it, nothing asked.
