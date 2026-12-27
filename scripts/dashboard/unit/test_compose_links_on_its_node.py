@@ -272,7 +272,7 @@ class Kept(unittest.TestCase):
         (self.ws / "web").mkdir(parents=True)
         for name, value in (("FILE", self.tmp / "devapps.json"), ("write_json", statefile.write_json), ("WORKSPACE", self.ws),
                             ("siblings", lambda p: ["site"]), ("instances", lambda p: ["main", "next"]),
-                            ("STATE", self.tmp)):
+                            ("STATE", self.tmp), ("ENVDIR", self.tmp / "env")):
             p = mock.patch.object(devapp, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -453,6 +453,20 @@ class ItsNodesStores(Kept):
     def test_the_instances_own_data_folder_is_its_own(self):
         self.assertEqual(self.said("/mnt/appdata/web", "/mnt/appdata/web/db"), [], "web's own instance is called web")
         self.assertEqual(len(self.said("/mnt/appdata/web-next", "/mnt/appdata")), 2, "another instance's, and every container's")
+
+    def test_what_compose_reads_out_of_a_store_is_named_too(self):
+        own = "/mnt/SDK/aerie/compose/web/instance.env"
+        with mock.patch.object(devapp, "_node_stores", lambda p, i: ({"data": "/mnt/SDK/aerie", "toolchains": "/mnt/SDK/n_1"}, ())):
+            said = lambda sv, **top: " | ".join(devapp.risks("web", {"services": {"app": sv}, **top}, "main"))   # noqa: E731
+            self.assertIn("app reads /mnt/SDK/aerie/node.json of the host into itself: AerieOS's own store on its node (the node agent's own files)",
+                          said({"env_file": ["/mnt/SDK/aerie/node.json"]}))
+            self.assertIn("app reads /mnt/SDK/aerie/compose/api/instance.env", said({"env_file": "/mnt/SDK/aerie/compose/api/instance.env"}))
+            self.assertIn("app reads /mnt/SDK/n_1 of the host", said({"build": {"context": "/mnt/SDK/n_1"}}))
+            self.assertIn("k (secret) is read from /mnt/SDK/aerie/node.json of the host: AerieOS's own store",
+                          said({}, secrets={"k": {"file": "/mnt/SDK/aerie/node.json"}}))
+            self.assertIn("c (config) is read from /mnt/SDK/n_1/x of the host: AerieOS's own store",
+                          said({}, configs={"c": {"file": "/mnt/SDK/n_1/x"}}))
+            self.assertEqual(said({"env_file": [own]}), "", "this instance's own settings are its own")
 
     def test_a_volume_that_is_a_store_by_another_name(self):
         got = self.said(volumes={"v": {"driver_opts": {"type": "none", "o": "bind", "device": "/mnt/SDK"}}})

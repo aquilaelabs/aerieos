@@ -16,9 +16,11 @@ import devapp  # noqa: E402
 class More(unittest.TestCase):
     def setUp(self):
         self.ws = os.path.realpath(tempfile.mkdtemp())
-        p = mock.patch.object(devapp, "WORKSPACE", devapp.Path(self.ws))
-        p.start()
-        self.addCleanup(p.stop)
+        for name, value in (("WORKSPACE", devapp.Path(self.ws)), ("ENVDIR", devapp.Path("/config/dev-env")),
+                            ("_pname", lambda project, instance="main": project)):
+            p = mock.patch.object(devapp, name, value)
+            p.start()
+            self.addCleanup(p.stop)
 
     def said(self, sv, **top):
         return " | ".join(devapp.risks("web", {"services": {"app": sv}, **top}))

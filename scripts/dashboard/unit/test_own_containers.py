@@ -229,9 +229,11 @@ class TheWall(unittest.TestCase):
 
 class WhatItReads(unittest.TestCase):
     def setUp(self):
-        p = mock.patch.object(devapp, "WORKSPACE", devapp.Path("/workspace") if hasattr(devapp, "Path") else None)
-        p.start()
-        self.addCleanup(p.stop)
+        for name, value in (("WORKSPACE", devapp.Path("/workspace")), ("ENVDIR", devapp.Path("/config/dev-env")),
+                            ("_pname", lambda project, instance="main": project)):
+            p = mock.patch.object(devapp, name, value)
+            p.start()
+            self.addCleanup(p.stop)
 
     def said(self, sv, **top):
         return " | ".join(devapp.risks("web", {"services": {"app": sv}, **top}))
@@ -254,6 +256,11 @@ class WhatItReads(unittest.TestCase):
         self.assertEqual(self.said({"env_file": ["/workspace/web/.env", "/var/x/compose/web/instance.env"],
                                     "build": {"context": "/workspace/web"}}), "")
         self.assertEqual(self.said({"volumes": ["/mnt/media:/m"]}), "")
+        self.assertEqual(self.said({"env_file": [str(devapp.env_path("web"))]}), "")
+
+    def test_another_containers_settings_are_named_though_the_file_is_called_the_same(self):
+        for theirs in ("/var/x/compose/api/instance.env", "/var/x/instance.env", "/etc/instance.env"):
+            self.assertIn(f"reads {theirs} of the host into itself", self.said({"env_file": [theirs]}), theirs)
 
 
 class BehindTheWall(unittest.TestCase):

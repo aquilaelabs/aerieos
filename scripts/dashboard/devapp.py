@@ -4358,11 +4358,14 @@ def risks(project, cfg, instance=None):
         # What compose reads off the host as it starts or builds, not a bind
         # and so not above: an env file, a build's folders.
         for host in _read_sources(sv):
-            if (_system_path(host) and not host.startswith(tree) and os.path.basename(host) != "instance.env") \
-                    or _behind_wall(host, tree):
+            if _own_env(host, project, instance):
+                continue
+            if (_system_path(host) and not host.startswith(tree)) or _behind_wall(host, tree):
                 out.append(f"{name} reads {host} of the host into itself: the node's own system, not a share")
             elif _others_tree(host, project):
                 out.append(f"{name} reads {host} into itself: files of another space, not this one's")
+            elif (role := _in_store(host, stores, mine)):
+                out.append(f"{name} reads {host} of the host into itself: AerieOS's own store on its node ({STORE_SAID.get(role, role)}), not a share")
             elif (to := _link_led(host, project, tree, told)):
                 out.append(f"{name} reads {host}, a link to {to[0]}{tail[to[1]].replace(':', ', into itself:', 1)}")
     # A named volume whose driver options bind a host path is a bind by
@@ -4388,6 +4391,9 @@ def risks(project, cfg, instance=None):
                 out.append(f"{key} ({kind[:-1]}) is read from {host} of the host: the node's own system, not a share")
             elif host and _others_tree(host, project):
                 out.append(f"{key} ({kind[:-1]}) is read from {host}: files of another space, not this one's")
+            elif host and (role := _in_store(host, stores, mine)):
+                out.append(f"{key} ({kind[:-1]}) is read from {host} of the host: AerieOS's own store on its node "
+                           f"({STORE_SAID.get(role, role)}), not a share")
             elif host and (to := _link_led(host, project, tree, told)):
                 out.append(f"{key} ({kind[:-1]}) is read from {host}, a link to {to[0]}{tail[to[1]]}")
     return out
@@ -4397,6 +4403,15 @@ def risks(project, cfg, instance=None):
 STORE_SAID = {"toolchains": "the tools every session there runs", "cache": "every space's caches",
               "artifacts": "what its jobs delivered", "data": "the node agent's own files",
               "appdata": "its containers' data"}
+
+
+def _own_env(host, project, instance):
+    """Whether a file compose reads is this very instance's own settings:
+    the one kept here (env_path), or the copy beside its compose on the node
+    that runs it (work.compose's folder). By its whole place, never by its
+    name: every other container's settings are a file of the same name."""
+    path, inst = os.path.normpath(str(host)), instance or MAIN
+    return path == str(env_path(project, inst)) or path.endswith(f"/compose/{_pname(project, inst)}/instance.env")
 
 
 def _node_stores(project, instance):
