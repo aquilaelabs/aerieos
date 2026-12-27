@@ -120,6 +120,19 @@ await section("VM host's settings are behind the VMs page's gear, written by App
   ok(/VM host on kvmbox/.test(head) && !shut0.open && lan0.open && !lan0.on && !lan0.apply && box.in && box.w > 150 && staged.on && staged.apply
      && !unsaved && kept.open && kept.on && kept.apply && !dropped.open && !dropped.on && !dropped.apply && wrote && !after.open && after.on && !after.apply,
      `its VMs' reach of the LAN is a tick in the gear's card: nothing is written on the tick, a repaint keeps the card, a press elsewhere drops it, and Apply writes it and shuts the card (${JSON.stringify({ head, shut0, lan0, box, staged, unsaved, kept, dropped, wrote, after })})`);
+  // A person who may not change that node has no gear: the setting behind it is the node's.
+  const gone = await page.evaluate(async sel => {
+    const real = vmsData, was = real.hosts.map(h => h.may), shown = async want => {
+      for (let i = 0; i < 40 && !!document.querySelector(sel) !== want; i++) await new Promise(r => setTimeout(r, 50));
+      return !!document.querySelector(sel); };
+    vmsData = { ...real, can: {}, hosts: real.hosts.map(h => ({ ...h, may: false })) }; render();
+    const none = !await shown(false);
+    // ...and one who may, with VMs Write nowhere, has the gear alone.
+    vmsData = { ...real, can: {} }; render();
+    const alone = await shown(true) && !document.querySelector('#bVmNew');
+    vmsData = real; render();
+    return { was, none, alone, back: await shown(true) && !!document.querySelector('#bVmNew') }; }, G);
+  ok(gone.was.every(x => x === true) && gone.none && gone.alone && gone.back, `...and it is there for whoever may change that node and nobody else (${JSON.stringify(gone)})`);
   // A node without VM host has no such section.
   const other = await page.$$eval('.pane .bar #ndPick option', (os, id) => os.map(o => o.value).find(v => v && v !== id) || '', minted.id);
   if (other){

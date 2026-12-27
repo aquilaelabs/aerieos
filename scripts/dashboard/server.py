@@ -6632,7 +6632,7 @@ ROUTES = (
           instead="a session reads AerieOS's docs with aerie help"),
     Route("GET", "prefix", "/api/skills", "_get_skills", ("handler", "node:read", "admin", "node", "space")),
     Route("GET", "prefix", "/api/docker", "_get_docker", ("handler", "space", "read", "node:read", "admin", "node", "containers-read"), session=True),
-    Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin"), session=True),
+    Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin", "instance:nodes-write"), session=True),
     Route("GET", "exact", "/api/node-files", "_get_node_files", ("handler", "admin")),
     Route("GET", "exact", "/api/node-files/read", "_get_node_files_read", ("handler", "admin")),
     Route("GET", "prefix", "/api/project-job", "_get_project_job", ("handler", "create")),
@@ -10331,7 +10331,12 @@ class Handler(BaseHTTPRequestHandler):
         uid = users.uid_of(me) or ""
         take = {p: not sess and can[p] == "write" and (users.is_admin(me) or (uid and membership.owner_of(p) == uid))
                 for p in seen}
-        return self._json(vms.payload(seen) | {"can": can, "take": take, "me": uid, "unowned": sorted(gone),
+        out = vms.payload(seen)
+        # ...and whether it may change each host, for the page's gear: the
+        # setting behind it is the node's, and refused as any other of its is.
+        for h in out["hosts"]:
+            h["may"] = not sess and not users.may_instance(me, "nodes-write", h["id"], h["name"])
+        return self._json(out | {"can": can, "take": take, "me": uid, "unowned": sorted(gone),
                                                # The domains libvirt has that AerieOS did not make:
                                                # an administrator's to read, nobody's to act on.
                                                "others": vms.others() if not sess and users.is_admin(me) else []})

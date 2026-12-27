@@ -226,11 +226,14 @@ function vmViewWire(el, redraw){
 function vmBar(ghost){
   const dead = ghost ? " disabled" : "";
   const any = !ghost && Object.values(vmsData?.can || {}).includes("write");
+  // The gear is the node's and New VM a space's: either may be there alone.
+  const gear = featureOff("vms") ? "" : vmHostGear(ghost);
+  const add = (any || ghost) && !featureOff("vms");
   return `<div class="field docbarrow dmpick"><input${ghost ? "" : ` id="vmSearch"`} type="search"
       placeholder="name, OS or space" data-ph-short="search" autocomplete="off" aria-label="narrow the VMs: name, OS or space" value="${esc(vmsSearch)}"${dead}><span class="sp"></span>
       ${vmViewSeg(dead)}${
-      (any || ghost) && !featureOff("vms") ? `<span class="actbar">${vmHostGear(ghost)}<button type="button"${ghost ? "" : ` id="bVmNew"`} class="primary"${
-        dead || !(vmsData?.hosts || []).length ? " disabled" : ""}>${barSaid("New VM", "New")}</button></span>` : ""}</div>`;
+      add || gear ? `<span class="actbar">${gear}${add ? `<button type="button"${ghost ? "" : ` id="bVmNew"`} class="primary"${
+        dead || !(vmsData?.hosts || []).length ? " disabled" : ""}>${barSaid("New VM", "New")}</button>` : ""}</span>` : ""}</div>`;
 }
 
 // The status line in the page's head, as Containers has it: how many run of
@@ -319,13 +322,13 @@ function renderVmsInto(i){
 // What VM host on the node picked lets its VMs do, on the VMs page and
 // not on the node's Features row, which installs and removes it: a feature's
 // settings are on its own page, and a node without VM host has none to show.
-// An administrator's. Behind the page's gear (pageGear), beside Cards and
+// For whoever may change that node, as the controller holds it. Behind the page's gear (pageGear), beside Cards and
 // List: the tick stages, Apply writes it, and the card shut without Apply
 // drops it (vmHostLan keeps a tick not yet applied through a repaint).
 const vmHostLan = {};
 function vmHostGear(ghost){
-  const h = ghost || !state?.can?.admin ? null : (vmsData?.hosts || []).find(x => x.id === vmsNode);
-  if (!h) return "";
+  const h = ghost ? null : (vmsData?.hosts || []).find(x => x.id === vmsNode);
+  if (!h?.may) return "";
   const staged = h.id in vmHostLan;
   const on = staged ? vmHostLan[h.id] : !!h.lan;
   return pageGear("vmhost", {title: `VM host on ${h.name}`, staged,

@@ -134,7 +134,7 @@ function tcNeedsLine(p){
 // What installing a toolchain is under, on its own row (the operator, 7
 // Oct): an agreement Install accepts said as one, then the licenses.
 function tcTermsLine(p){
-  const link = t => `<a href="${esc(t.url)}" target="_blank" rel="noreferrer">${esc(t.label)}</a>`;
+  const link = t => t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noreferrer">${esc(t.label)}</a>` : esc(t.label);
   const acc = (p.terms || []).filter(t => t.accept), rest = (p.terms || []).filter(t => !t.accept);
   const lic = rest.filter(t => !tcTermSaid(t)), said = rest.filter(tcTermSaid);
   if (!acc.length && !rest.length) return "";

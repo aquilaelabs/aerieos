@@ -67,7 +67,7 @@ function updateBody(p, r){
     : `<p class="asksaid">No notes are kept for this version.</p>`;
   const accept = (p.accept || []).length
     ? `<div class="field"><label>It is under</label><p class="asksaid">Updating accepts ${p.accept.map(t =>
-        `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>`).join(" and ")}.</p></div>` : "";
+        t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label)).join(" and ")}.</p></div>` : "";
   const seen = p.repin && p.seen
     ? `<div class="field"><details class="chev"${sectAttr("upd:seen")}><summary>What its manifest fetches and runs now</summary>${tpSeen(p.seen, r.pack, false)}</details></div>` : "";
   return `${span ? `<div class="field"><p class="asksaid updspan">${span}</p></div>` : ""}

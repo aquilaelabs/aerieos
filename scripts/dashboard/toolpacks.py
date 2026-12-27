@@ -1042,7 +1042,9 @@ def validate(m, shipped=(), official=False):
     if not isinstance(terms, list) or not all(isinstance(t, dict) and t.get("label") for t in terms):
         errors.append("terms lists what it is under, each {label, url}")
         terms = []
-    out["terms"] = [{"label": str(t["label"])[:TERM_MAX], "url": str(t.get("url") or "")[:300]} for t in terms]
+    # Drawn as a link on the pack's card, so an address of any other kind is none.
+    web = lambda u: u if re.match(r"https?://", u, re.I) else ""  # noqa: E731
+    out["terms"] = [{"label": str(t["label"])[:TERM_MAX], "url": web(str(t.get("url") or "")[:300])} for t in terms]
     # Who the tool is by, and each of them where it carries several makers'
     # (packformat.maker_of): said wrong is said, not dropped in silence.
     if m.get("maker") is not None and not packformat.maker_of(m):

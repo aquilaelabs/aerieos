@@ -47,6 +47,15 @@ class Manifest(unittest.TestCase):
         self.assertEqual(sorted(clean["verbs"]), ["dump", "report"])
         self.assertEqual(clean["layout"]["tool"], "bin/hexkit")
 
+    def test_a_terms_address_is_a_web_address_or_none(self):
+        m = json.loads(json.dumps(GOOD))
+        m["terms"] = [{"label": "MIT", "url": "https://opensource.org/license/mit"}, {"label": "Its own", "url": "javascript:alert(1)"},
+                      {"label": "A file", "url": "file:///etc/passwd"}, {"label": "Nowhere"}]
+        clean, errors = toolpacks.validate(m)
+        self.assertEqual(errors, [])
+        self.assertEqual([(t["label"], t["url"]) for t in clean["terms"]],
+                         [("MIT", "https://opensource.org/license/mit"), ("Its own", ""), ("A file", ""), ("Nowhere", "")])
+
     def test_what_is_refused_and_why(self):
         bad = json.loads(json.dumps(GOOD))
         bad["name"] = "Hex Kit"
