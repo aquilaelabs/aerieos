@@ -215,7 +215,7 @@ function nbSigningView({$, nb, project}){
             <b>${esc(k.key)}</b> <span class="dim">${esc(signFp(k.sha256))}${k.rotated_from ? `, rotated from ${esc(k.rotated_from)}` : ""}</span></div>`).join("")}
           ${r.why ? `<div class="notice warn">${esc(r.why)}</div>` : ""}
           ${(r.failed || []).map(f => `<div class="notice bad">${esc(f.tag)}: ${esc(f.why)}${f.at ? ` <span class="dim">${esc(ago(f.at))}</span>` : ""}</div>`).join("")}
-          ${(r.signed || []).slice(0, 3).map(x => `<div class="sub">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.tag)}</a>` : esc(x.tag)}:
+          ${(r.signed || []).slice(0, 3).map(x => `<div class="sub">${/^https?:\/\//i.test(x.url || "") ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.tag)}</a>` : esc(x.tag)}:
             ${esc((x.files || []).join(", "))} signed with ${esc(x.key)} <span class="dim">${esc(signFp(x.cert))}, ${esc(ago(x.at))}</span></div>`).join("")}
           <div class="sub dim">The release's APK is built unsigned by its workflow and signed on ${r.node ? `the space's node, ${esc(r.node)}` : "the space's node"}, never in CI: no keystore or password is a GitHub secret.</div>
           ${why ? "" : `<div class="rnsignbar actbar"><button type="button" class="link" id="sgRelGo"${runAttr(r.looking, "Looking for unsigned APKs")}>Look for unsigned APKs now</button></div>`}

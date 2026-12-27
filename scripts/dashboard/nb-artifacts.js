@@ -880,7 +880,7 @@ function nbArtLoadDrafts(av, force){
       // notes are put right in the box, so the press stays and is checked.
       const holds = d.holds || [], stop = miss.length || holds.some(h => h.what !== "notes");
       return `<div class="field verdraft" data-draft="${esc(d.tag)}" data-key="${esc(d.tag)}">
-          <div class="verln"><span>${d.prerelease ? "dev build" : "release"}</span><a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.tag)}</a></div>
+          <div class="verln"><span>${d.prerelease ? "dev build" : "release"}</span>${/^https?:\/\//i.test(d.url || "") ? `<a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.tag)}</a>` : esc(d.tag)}</div>
           ${miss.length ? `<div class="hint warn">Not whole yet: ${esc(miss.join(", "))} still missing; CI may still be building it.</div>` : ""}
           ${holds.map(h => `<div class="hint warn" data-drafthold="${esc(h.what)}">Not published yet: ${esc(h.why)}.</div>`).join("")}
           ${(d.undescribed || []).length ? `<div class="hint" data-draftundesc>Publish puts a table of its files over the notes; ${
