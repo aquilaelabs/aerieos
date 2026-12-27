@@ -238,12 +238,16 @@ await section("The array's parity check", async () => {
                   text: sect?.textContent.replace(/\s+/g, ' ') || '', btn: !!sect?.querySelector('[data-starray="verify"]'),
                   bar: sect?.querySelector('progress.pbar')?.value,
                   sched: [...(sect?.querySelectorAll('#stArraySched option') || [])].map(o => o.value) };
-    // Pressing it asks first: Check, or Check and correct.
+    // Pressing it asks first: Check, or Check and correct. The one asked
+    // now is the last on the page: the Delete of the part before this one is
+    // still leaving it on a loaded machine, and was read in its place.
+    const asked = () => [...document.querySelectorAll('.modal.askdlg:not([hidden])')];
+    for (let i = 0; i < 100 && asked().length; i++) await new Promise(r => setTimeout(r, 50));
     sect.querySelector('[data-starray="verify"]').click();
     // The question is on the page as the press returns: read there, before
     // the harness's own answer to it (lib.mjs, the first choice) is pressed.
-    let dlg = document.querySelector('.modal.askdlg:not([hidden])');
-    for (let i = 0; i < 20 && !dlg; i++){ await new Promise(r => setTimeout(r, 100)); dlg = document.querySelector('.modal.askdlg:not([hidden])'); }
+    let dlg = asked().pop();
+    for (let i = 0; i < 20 && !dlg; i++){ await new Promise(r => setTimeout(r, 100)); dlg = asked().pop(); }
     out.asks = [...(dlg?.querySelectorAll('button') || [])].map(b => b.textContent.trim());
     dlg?.querySelector('button:last-child')?.click();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
