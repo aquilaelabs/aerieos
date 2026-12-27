@@ -120,6 +120,11 @@ class Background(unittest.TestCase):
                 kind, said = self.judged(hooks, at(v))
                 self.assertEqual(kind, "deny", (how, v))
                 self.assertIn(words, said)
+        # A program that hands its arguments over as text means the same.
+        import agentids
+        for how, v, runs in (({"arg": "WaitMs", "most": 1000}, "500", True), ({"arg": "WaitMs", "most": 1000}, "10000", False), ({"arg": "WaitMs", "most": 1000}, "soon", False),
+                             ({"arg": "bg"}, "true", True), ({"arg": "bg"}, "false", False), ({"arg": "bg"}, "1", False), ({"arg": "mode", "is": "5"}, "5", True)):
+            self.assertEqual(agentids.background({"background": how}, {how["arg"]: v})[0], runs, (how, v))
         self.assertEqual(self.judged({"payload": pay, "background": "always", "tools": {"shell": ["run_command"]}},
                                      {"id": "1", "t": "run_command", "a": {"CommandLine": "aerie test"}})[0], "")
 

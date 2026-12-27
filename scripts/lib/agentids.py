@@ -193,6 +193,11 @@ def background(hooks, spec):
         return None, ""
     arg = str(how.get("arg") or "")
     v = spec.get(arg) if isinstance(spec, dict) else None
+    # Some programs hand every argument over as text ("500", "true"), and it
+    # means what the number or the word does.
+    if isinstance(v, str) and "is" not in how:
+        said = v.strip().lower()
+        v = True if said == "true" else float(said) if re.fullmatch(r"[0-9]{1,12}(\.[0-9]{1,6})?", said) else v
     if "most" in how:
         num = isinstance(v, (int, float)) and not isinstance(v, bool)
         return num and v <= how["most"], f"{arg} at {how['most']} or less"
