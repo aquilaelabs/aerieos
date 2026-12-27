@@ -3457,14 +3457,13 @@ def instrument(dash):
     """Rewrite the dashboard's page files in DIR (the copy a run is made
     from, never the tree) so every function body the map knows the position
     of counts itself: `__bbcov("file:line:name");` after its opening brace,
-    and the counter itself at the head of index.html's first script. Class
-    bodies are not statements and are left alone."""
+    and the counter itself at the head of each page's first script: the
+    dashboard's, and the terminal's on a page of its own, which loads one of
+    the same scripts. Class bodies are not statements and are left alone."""
     dash = Path(dash)
     root_rel = "scripts/dashboard"
     n_files = n_fns = 0
-    for p in sorted(dash.glob("*.js")) + [dash / "index.html"]:
-        if not p.is_file():
-            continue
+    for p in sorted(dash.glob("*.js")) + sorted(dash.glob("*.html")):
         text = p.read_text(errors="replace")
         rel = f"{root_rel}/{p.name}"
         sink = Sink(rel)

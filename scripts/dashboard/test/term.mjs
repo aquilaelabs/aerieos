@@ -6,7 +6,7 @@
 // session; a tab popped out opens the same terminal on a page of its own
 // (terminal.html); a closed tab's socket goes with it. Driven through the
 // page, as a person at the dock would.
-import { launch, newPage, ok, done, ready, finger, until, quiet, URL, DIR, member, projectKey, OWNER, section, ENGINE, skip, found } from './lib.mjs';
+import { launch, newPage, ok, done, ready, finger, until, quiet, URL, DIR, member, projectKey, OWNER, section, ENGINE, skip, found, flushCoverage } from './lib.mjs';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -343,6 +343,7 @@ await section("Popped out (R8)", async () => {
   ok(/\/terminal\?arg=sh%3A7%3Aalpha/.test(win.url()) && seen
      && await page.evaluate(() => !!document.querySelector('#pane1 .slot.on.popped')),
      `a tab popped out opens AerieOS's terminal on a page of its own, typed into like the tab (${win.url().replace(/^https?:\/\/[^/]+/, '')})`);
+  await flushCoverage(win);   // its own page's counts, gone with the window
   await page.evaluate(id => reattachTab(id), id);
   await page.waitForSelector('#pane1 .slot.on.ownterm .xterm', { timeout: 20000 });
   ok(win.isClosed() || await win.evaluate(() => true).catch(() => true), '...and Reattach brings it back into the dock');

@@ -251,13 +251,14 @@ await section("The page's mutable state", async () => {
 await section("Coverage (R76 steps 2 to 4)", async () => {
   const dir = `${REPO}/.bb-map/probe-dash`;
   execFileSync('rm', ['-rf', dir]); execFileSync('mkdir', ['-p', dir]);
-  for (const f of ['tab-docker.js', 'index.html', 'nb-roadmap.js'])
+  for (const f of ['tab-docker.js', 'index.html', 'terminal.html', 'nb-roadmap.js'])
     execFileSync('cp', [`${REPO}/scripts/dashboard/${f}`, `${dir}/${f}`]);
   const said = execFileSync('python3', [`${REPO}/scripts/lib/codemap.py`, 'instrument', dir], { encoding: 'utf8' });
   const inst = readFileSync(`${dir}/tab-docker.js`, 'utf8');
-  ok(/instrumented \d+ functions in 3 files/.test(said) && /function loadDocker\(\)\{__bbcov\("scripts\/dashboard\/tab-docker\.js:loadDocker#1"\);/.test(inst),
+  ok(/instrumented \d+ functions in 4 files/.test(said) && /function loadDocker\(\)\{__bbcov\("scripts\/dashboard\/tab-docker\.js:loadDocker#1"\);/.test(inst),
      `the instrumenter counts a function body at its opening brace, keyed by name and ordinal so a line shift keeps the count (${said.trim()})`);
-  ok(/<script>var __bbcovc/.test(readFileSync(`${dir}/index.html`, 'utf8')), '...and defines the counter at the head of the page');
+  ok(['index.html', 'terminal.html'].every(f => /<script>var __bbcovc/.test(readFileSync(`${dir}/${f}`, 'utf8'))),
+     '...and defines the counter at the head of each page that loads a counted script, the terminal on a page of its own among them');
   execFileSync('node', ['--check', `${dir}/tab-docker.js`]); execFileSync('node', ['--check', `${dir}/nb-roadmap.js`]);
   ok(true, '...and the instrumented scripts still parse');
   const counts = `${dir}/probe-suite.json`;
