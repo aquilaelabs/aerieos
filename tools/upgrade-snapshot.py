@@ -110,6 +110,8 @@ NOT_IN_SNAPSHOT = {
                      "artifact-pins.json", "tests.json", "transcripts-shared.json", "conversations.json",
                      "sessions-asked.json", "phone.json", "idle.json", "count.json", "router.json", "packconfig.json",
                      "packconfig-people.json", "storebackups.json", "paths.json"), "not yet made by the snapshot"),
+    "notices-open.json": "what is broken at this minute and which jobs are followed, written by the controller's own pass "
+                         "from five minutes after a start; a missing file reads as nothing watched in any",
     "agent-conv.json": "written when an agent session starts on a conversation or reports a turn, and the "
                        "snapshot's install runs no session; a missing file reads as no session in any",
 }

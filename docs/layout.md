@@ -343,7 +343,8 @@ scripts/
     vmtemplate.py                what a new sandbox VM is made from, with this one's identity in it
     idle.py                      ending sessions nobody has used for a while
     home.py                      Home's numbers across the install: nodes online, containers running, jobs running, failed today and the last ten
-    notices.py                   what the page said to each account, kept per account (<state>/notices/UID.json, the newest 300): the Notifications page's history
+    notices.py                   each account's history, kept per account (<state>/notices/UID.json, the newest 500): the Notifications page's, and the bell's Recent
+    troubles.py                  what writes it: what broke and when it was over, asks and their answers, followed jobs, what was put away
     helpdocs.py                  AerieOS's own docs for the Help page: the docs README lists, one read by name, and a search across them
     projsessions.py              every account's sessions on a project, and an administrator ending one
     reports.py                   problems with AerieOS reported by any project's session (aerie report)

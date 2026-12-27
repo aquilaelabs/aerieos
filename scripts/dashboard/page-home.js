@@ -218,7 +218,7 @@ function homeCards(jobs){
   return `${homeStartHtml()}<div class="field"><div class="homegrid">
         <section class="hcard hattn"><h3>Attention</h3>${!state ? skRows(2) : needs.length ? needs.join("")
           : `<div class="empty">nothing needs attention</div>`}${hidden
-          ? `<div class="bfootbar"><span>${hidden} update${hidden === 1 ? "" : "s"} dismissed</span>
+          ? `<div class="bfootbar"><span>${hidden} put away</span>
               <button type="button" data-brestore>Show again</button></div>` : ""}</section>
         <section class="hcard"><h3>Last jobs</h3>${jobs}</section>
       </div></div>

@@ -140,11 +140,11 @@ header>button:not(#bAbout){padding-inline:6px}
 }
 #bBell svg{width:17px;height:17px;display:block;margin:auto;fill:none;
   stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
-#bBell .dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;
-  background:var(--note);border:2px solid var(--panel)}
-#bBell .dot.warn{background:var(--warn)}
-#bBell .dot.bad{background:var(--bad)}
-#bBell .dot.ask{background:var(--warn)}
+/* How many things need this account, at the button's corner: red where
+   something is broken, and dark on the gold fill where an answer waits. */
+#bBell .num{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:99px;
+  background:var(--bad);color:var(--bg);font:var(--f-pill);line-height:16px;text-align:center}
+#bBell.waiting .num{background:var(--bg);color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
 /* Someone is blocked on an answer. Color alone is not enough for a state
    that wants acting on rather than reading, so the bell moves, and stops
    moving for anyone who asked the platform for less of that.
@@ -156,8 +156,6 @@ header>button:not(#bAbout){padding-inline:6px}
 #bBell.waiting{color:var(--bg);border-radius:var(--r-control);padding:0 7px;
   animation:bellwait 1.5s ease-in-out infinite}
 #bBell.waiting svg{stroke-width:1.8}
-/* The fill IS the badge: a dot on top of it is amber on amber. */
-#bBell.waiting .dot{display:none}
 /* Something new gone wrong: the button fills red
    twice and lets go, leaving the red dot. Twice and done, unlike the amber
    above, which keeps on because somebody is waiting; this one is news that
@@ -598,6 +596,21 @@ body.firstrun #panes{display:none}
 .ntrow .grow{min-width:0}
 .ntrow .nttext{display:block;overflow-wrap:anywhere}
 .ntrow .sub{display:block}
+.ntrow .sub:not(.dim){overflow-wrap:anywhere;color:var(--dim)}
+/* Its one press beside it at a desk and under its words on a phone, where a
+   button took half the line from them; the × at the row's end in both. */
+.ntrow>[data-ntdel]{order:3}
+.ntrow>:is([data-ntgo],[data-ntback]){order:2}
+@media(max-width:600px){
+  .ntrow{display:grid;grid-template-columns:auto 1fr auto;column-gap:10px}
+  .ntrow>:is([data-ntgo],[data-ntback]){grid-column:2;grid-row:2;justify-self:start;margin-top:var(--label-gap)}
+}
+/* A trouble that is over is told in ink: red is for what still is. */
+.ntrow.over .tic{color:var(--dim)}
+.ntrow.over .nttext{color:var(--ink)}
+/* The history by day: each day's name over its first entry. */
+.ntday{font:var(--f-tag);letter-spacing:.6px;text-transform:uppercase;color:var(--dim);padding:var(--field-gap) var(--row-x) var(--label-gap)}
+.ntneeds.later .bnote.att:not(.bad){border-left-color:var(--line)}
 .runnersall{display:flex;flex-direction:column;border:var(--hair) solid var(--line);
   border-radius:var(--r-surface);margin:0 0 10px;overflow:hidden}
 .runnersall .row{width:100%;text-align:left;--sheen:none;border-radius:0;justify-content:flex-start;min-height:var(--tap);

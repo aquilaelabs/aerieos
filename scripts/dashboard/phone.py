@@ -876,6 +876,27 @@ def requests_ended(uid, admin=False):
         return [_req_public(r) for r in sorted(ended, key=lambda r: -int(r.get("ended") or r["at"]))]
 
 
+def untold(people):
+    """The asks that ended, or whose command did, since this was last asked,
+    for the history (troubles.asks): [(the ask as the page reads it, (who
+    answered: uid, name), the accounts it waited on, and the one whose
+    session asked)]. `people` is [(uid, whether an administrator)]. `told`
+    on the ask says it was handed over before, so what is new is how it
+    went. One a standing trust let through was put to nobody and is left out."""
+    requests_open()                      # an ask past its wait is expired before it is read
+    out = []
+    with _lock:
+        for r in _reqs:
+            now = [r["state"], int(r.get("code") or 0)]
+            if r["state"] == "pending" or r.get("auto") or r.get("told") == now:
+                continue
+            a = {**_req_public(r), "told": "told" in r}
+            r["told"] = now
+            uids = [uid for uid, admin in people if _for(r, uid, admin) or (r.get("asker_uid") and uid == r["asker_uid"])]
+            out.append((a, (r.get("by_uid") or "", r.get("by_name") or ""), uids))
+    return out
+
+
 def ask(why, argv, nid, node_name, project, by=agents.SESSION_WORD, asker="", asker_uid=""):
     """A session asking to reach the phone on its project's node. The
     request goes to whoever connected that phone, the asker when it is
@@ -1488,6 +1509,7 @@ def decide(rid, allow, uid, name="", admin=False, session=False, at=None):
             return {"error": f"that one was already {r['state']}"}
         r["state"] = "running" if allow else "denied"
         r["ended"] = int(time.time())
+        r["by_uid"], r["by_name"] = uid or "", name or ""
     # Allow for this session: this one runs, and the next ones from the same
     # account's sessions in this project to this phone do not ask.
     if allow and session and r.get("kind") == "phone":

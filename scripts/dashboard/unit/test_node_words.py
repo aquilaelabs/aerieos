@@ -40,8 +40,7 @@ class Words(unittest.TestCase):
     def test_the_reused_token_row_is_the_servers_one_sentence(self):
         bell = between(text("page-bell.js"), 'if (a.kind === "token-reuse"){', "\n  }")
         said = re.search(r'<div class="bsum">([^<]*)</div>', bell).group(1)
-        server = text("server.py")
-        words = between(server, 'if k == "token-reuse":', "if k == ")
+        words = between(text("bellwords.py"), 'if k == "token-reuse":', "if k == ")
         self.assertIn(said.split(", so ")[0], words)
         self.assertEqual(said, "it presented a token it had already replaced, so every token of it is revoked: "
                                "Enroll script on its row if you restored it, and treat its disk as copied if you did not")

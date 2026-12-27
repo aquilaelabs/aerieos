@@ -61,7 +61,7 @@ await section('a session asks under the dials, for a named action alone', async 
 });
 
 await section('the bell says when it would run, what a run does and where; Allow makes it', async () => {
-  await page.waitForFunction(() => { const d = document.querySelector('#bBell .dot'); return d && !d.hidden && d.classList.contains('ask'); },
+  await page.waitForFunction(() => document.getElementById('bBell').classList.contains('waiting') && !document.querySelector('#bBell .num').hidden,
                              null, { timeout: 15000 });
   await page.click('#bBell');
   await page.waitForSelector('#bellPanel .bnote.ask', { timeout: 10000 });

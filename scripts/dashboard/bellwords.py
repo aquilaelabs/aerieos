@@ -213,7 +213,7 @@ def go(a):
     if k == "git-unlinked":
         return {"to": "space-settings", "id": str(a.get("project") or "")}
     if k == "deploy":
-        return {"to": "kubernetes", "id": str(a.get("repo") or a.get("space") or "")}
+        return {"to": "deploys", "id": str(a.get("repo") or a.get("space") or "")}
     if k == "schedule":
         return {"to": "job", "id": str(a["job"])} if a.get("job") else {"to": "schedules", "id": ""}
     if k == "scan":

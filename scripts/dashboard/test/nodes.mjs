@@ -2838,13 +2838,13 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   await page.click('#bBell');
   await page.waitForSelector('#bellPanel .bnote.att', { timeout: 10000 });
   const bellText = await page.$eval('#bellPanel', e => e.textContent.replace(/\s+/g, ' '));
-  // An agent behind, inside its window, blocks nothing: it is under Earlier,
+  // An agent behind, inside its window, blocks nothing: it is under To do,
   // with its Dismiss.
-  ok(/Earlier/i.test(bellText) && /agent update on/i.test(bellText) && /runs agent 3 and this controller ships/.test(bellText)
+  ok(/To do/i.test(bellText) && /agent update on/i.test(bellText) && /runs agent 3 and this controller ships/.test(bellText)
      && await page.$('#bellPanel [data-bnode]') !== null,
-     `the bell lists "Agent update on" the node under Earlier, with a way to the Nodes page (${bellText.slice(0, 160)})`);
-  ok(await page.$eval('#bBell .dot', d => d.classList.contains('warn')),
-     '...in amber: an update waiting is not work stopped');
+     `the bell lists "Agent update on" the node under To do, with a way to the Nodes page (${bellText.slice(0, 160)})`);
+  ok(await page.evaluate(id => { const n = needsData('needs'); return !n.att.some(a => a.id === id); }, minted.id),
+     '...and is not in the bell\'s number: an update waiting is not work stopped');
   // A node that takes only a signed release, on a build that is not one, is
   // not promised an update that it refuses each time: the row says
   // why it is held, in the note's own voice, and what it waits for.
@@ -3093,7 +3093,8 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
                                                         && /alpha/.test(e.querySelector('.bdetail')?.textContent || '')
                                                         && !e.querySelector('[data-bdismiss]')),
      'an agent from another window is a red alert counting the spaces it stops, naming them under its fold, and it cannot be dismissed');
-  ok(await page.$eval('#bBell .dot', d => d.classList.contains('bad')), '...and the dot is red');
+  ok(await page.evaluate(id => needsData('needs').att.some(a => a.id === id) && !document.querySelector('#bBell .num').hidden, minted.id),
+     '...and the bell\'s number counts it');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('bellPanel').hidden);
   // Waited for rather than read once: the rows and the alerts are two reads
@@ -4286,14 +4287,14 @@ await section("a coding agent on a node", async () => {
   await page.click(`#bellPanel .bnote:has([data-bag="${en.id}"]) [data-bdismiss]`);
   const onPress = await page.waitForFunction(() => {
     const b = document.querySelector('#bellPanel .bfootbar');
-    return b && /1 update dismissed/.test(b.textContent) && { moving: b.getAnimations().length > 0 };
+    return b && /1 put away/.test(b.textContent) && { moving: b.getAnimations().length > 0 };
   }, null, { timeout: 1000 }).then(h => h.jsonValue()).catch(() => null);
   ok(onPress?.moving === true, `...the line counting it is there on the press, unrolling in, before the server answers (${JSON.stringify(onPress)})`);
   await page.unroute('**/api/bell');
   await page.waitForFunction(id => !(state?.attention || []).some(a => a.kind === 'agents' && a.id === id)
                                    && state.bell_hidden === 1, en.id, { timeout: 15000 });
   await page.waitForSelector('#bellRestore', { timeout: 10000 });
-  ok(!(await page.$eval('#bellPanel', e => e.hidden)) && /1 update dismissed/.test(await page.textContent('#bellPanel')),
+  ok(!(await page.$eval('#bellPanel', e => e.hidden)) && /1 put away/.test(await page.textContent('#bellPanel')),
      'Dismiss puts the update away, leaves the drawer open, and says how many are put away');
   await page.click('#bellRestore');
   await page.waitForFunction(id => state.bell_hidden === 0 && (state?.attention || []).some(a => a.kind === 'agents' && a.id === id),

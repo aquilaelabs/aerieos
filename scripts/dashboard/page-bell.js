@@ -1,6 +1,6 @@
-// What the page has said: a toast for the moment, and the bell, which
-// keeps the last fifty and what waits on this account (a session's ask, a
-// held change).
+// What the page says: a toast for the moment; and the bell, which holds
+// what needs this account (a session's ask, a held change, something
+// broken), what can wait, and the latest of its history.
 //
 // One classic script beside index.html (docs/design-language.md, Files):
 // pure declarations, nothing runs at load. What runs at load is
@@ -13,9 +13,10 @@
 // rule): the bottom left above the dock's line, and there while a dialog is
 // open too, the newest at the foot, at most TOAST_MAX on screen, each with its
 // kind's icon and its own ×, gone after a while but held while the pointer
-// is over the stack, so a sentence being read does not leave mid-read. And
-// every one is on the record: the bell's latest for this page, and the
-// account's notices (notices.py), read on the Notifications page.
+// is over the stack, so a sentence being read does not leave mid-read. A
+// toast is a toast: a failure stays under the bell's Recent while the page
+// is open, and the account's history is the controller's own to write
+// (troubles.py).
 
 // How bad is it: "info", "warn" or "bad". The second argument was a boolean
 // and sixty-odd callers pass `true` for a failure, so `true` still means what
@@ -57,15 +58,12 @@ function sayUnheard(e){
   logNote(words, true);
 }
 
-// `opts.kind` is what the record files it under ("said", the default, or
-// "ask" or "job"); `opts.job` names the job it is about.
 // `opts.undo`, a press's own way back: the toast carries an Undo that runs
 // it, for the few seconds it stands (History keeps the change undoable after).
 function notify(msg, bad, opts = {}){
   const lv = level(bad);
   toastAdd(String(msg), lv, opts.undo);
-  logNote(msg, bad);
-  keepNotice({text: String(msg), level: lv, kind: opts.kind || "said", job: opts.job || ""});
+  if (lv !== "info") logNote(msg, lv);
 }
 
 // Where the stack sits while a dialog is open on a phone: there every
@@ -164,9 +162,9 @@ async function copyText(text, said){
 // A job's toast: it stays while the job runs, its line the
 // job's state and step as the queue reports them, read again each time the
 // jobs token moves; when the job ends it takes the outcome's tone, starts
-// its clock like any other, and the outcome is kept on the record as a
-// job's (kind "job", with the job's id, which the Notifications page opens).
-// Dismissed before then, it is still followed, so the end is still kept.
+// its clock like any other. The controller follows it too, from the press
+// (/api/job-follow), so its end is on the account's history with this page
+// open, shut or gone.
 const jobToasts = new Map();     // job id -> {el, label}
 // onEnd(job), when given, is called once the job is over: what pressed it
 // frees itself then, rather than waiting out a window of its own.
@@ -186,7 +184,7 @@ function notifyJob(id, label, onEnd){
   const el = toastAdd(`${label}: queued`, "info");
   if (el){ el.classList.add("job"); el.left = Infinity; clearTimeout(el.timer); }
   jobToasts.set(id, {el, label, onEnd});
-  logNote(`${label}: queued`, false);
+  postJSON("/api/job-follow", {job: id, label});
   jobToastsCheck();
 }
 // The jobs being followed, each asked about: one check at a time (reading),
@@ -235,41 +233,32 @@ function jobToastSaid(id, t, j){
     t.el.left = lv === "info" ? 4000 : 7000;
     toastTick(t.el);
   }
-  logNote(line, lv === "info" ? false : lv);
-  keepNotice({text: line, level: lv, kind: "job", job: id});
+  // Seen to end here first: the history has it now, and not at the
+  // controller's next look a minute on.
+  postJSON("/api/job-follow", {job: id}).then(() => { historyMoved(); });
   return true;
 }
 
-// Onto the account's record, a few at a time: a burst of toasts is one
-// write. Never a toast of its own when it fails, which would be a loop.
-let noticeQueue = [], noticeTimer = null;
-function keepNotice(n){
-  if (!state?.uid) return;
-  noticeQueue.push(n);
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(async () => {
-    const items = noticeQueue.splice(0);
-    // A refusal is not said: the toast was, and a toast for it would be kept in turn.
-    await postJSON("/api/notices", {action: "add", items});
-    if (shown("notices")) loadNotices();
-  }, 400);
+// The account's history moved: the bell's Recent rides on the status, and
+// the page reads its own.
+function historyMoved(){
+  refresh();
+  if (shown("notices")) loadNotices();
 }
 
-// ---- what the page has said, and what is waiting on you ----------------
-
-// A toast says a thing once, for four seconds, to whoever happened to be
-// looking. That is the right deal for "saved" and the wrong one for every
-// message that matters: a failure you were not at the screen for did not
-// happen, as far as you can tell afterwards. So every notify() lands here as
-// well and stays until it is cleared.
+// ---- the bell ------------------------------------------------------------
+// Three groups. Needs you: what waits on an answer, and what is broken or
+// has to be looked at. To do: what can wait, each put away with Dismiss.
+// Recent: the latest of the account's history. The number on the button is
+// Needs you's alone: an update that waits lights nothing, so a lit bell is
+// always worth opening.
 //
-// It is a page-lifetime log, deliberately: these are things this tab said,
-// and a reload is a fair line to draw under them. What is NOT from here is
-// the asks: a session blocked on the phone is the server's fact, read live,
-// so it leaves the list the moment it is answered or times out rather than
-// sitting there as a record of a decision already made.
-const NOTE_CAP = 50;
-let notes = [], notesSeen = 0, bellOpen = false;
+// `notes` is what this page itself failed at or warned of, for as long as it
+// is open: a toast is gone in seven seconds, and the words were the only
+// place that said why. An ask is never there: a session blocked on one is
+// the server's fact, read live, so it leaves the moment it is answered.
+const NOTE_CAP = 20;
+let notes = [], bellOpen = false;
 // The red things the bell has already flashed for, by identity, so a new
 // one flashes it twice and a redraw of the same one does not.
 // null until the first draw, which flashes nothing: a reload is
@@ -277,10 +266,7 @@ let notes = [], notesSeen = 0, bellOpen = false;
 let bellRedSeen = null;
 
 function logNote(msg, bad){
-  // `bad` is kept beside `lv` because the row's own styling and every test
-  // that reads it predate the third level; lv is what the dot is chosen from.
-  notes.unshift({msg: String(msg), bad: level(bad) === "bad",
-                 lv: level(bad), at: Date.now()});
+  notes.unshift({text: String(msg), level: level(bad), at: Date.now() / 1000});
   if (notes.length > NOTE_CAP) notes.length = NOTE_CAP;
   drawBell();
 }
@@ -291,9 +277,9 @@ function logNote(msg, bad){
 // way there and Dismiss on the row. Out of window is red and cannot be put
 // away: work there is stopped until it is updated.
 function attRow(a){
-  // What blocks work now stands in Active with no Dismiss:
-  // drawn without its key, it leaves when it stops being
-  // true.
+  // What blocks work now has no Dismiss: drawn without its key, it leaves
+  // when it stops being true. A sign-in that was read, or a backup that
+  // failed, needs a person too and keeps its own.
   if (a.active && a.key) a = {...a, key: ""};
   // An environment whose workloads are stuck or short,
   // Active until it recovers or is rolled back.
@@ -705,8 +691,8 @@ function attRow(a){
 // not a moment after the row it counts had gone (the operator, 23 Nov:
 // Dismiss skipped). Counted only while the server still lists the row: its
 // next read leaves the row out and counts it itself.
-let bellGoingKeys = 0;
-function bellLeft(rows){
+const bellGoing = {needs: 0, todo: 0};
+function bellLeft(rows, which){
   let n = 0;
   const kept = rows.filter(h => {
     const m = /data-bdismiss="([^"]*)"/.exec(h);
@@ -715,23 +701,32 @@ function bellLeft(rows){
     n += keys.length;
     return false;
   });
-  bellGoingKeys = n;
+  bellGoing[which] = n;
   return kept;
 }
 // How many updates are put away: the server's count and the ones on their
 // way to it. needsRows() is read first, which counts the second.
 function bellHidden(){
-  return (state?.bell_hidden || 0) + bellGoingKeys;
+  return (state?.bell_hidden || 0) + bellGoing.needs + bellGoing.todo;
 }
-// `which`: "active" for what blocks work now (bellseen.active: the bell's
-// Active section, no Dismiss), "earlier" for the rest (each with its
-// Dismiss), every row otherwise (Home's Attention).
+// `which`: "needs" for what is broken or has to be looked at (bellseen.place:
+// the bell's Needs you, which its number counts), "todo" for what can wait,
+// and both, in that order, otherwise (Home's Attention).
+function needsData(which){
+  const pick = on => (which === "needs") === !!on;
+  return {att: (state?.attention || []).filter(a => pick(a.in === "needs")),
+          ciRed: (state?.ci_red || []).filter(c => pick(c.in === "needs")),
+          syncC: pick(true) ? state?.sync_conflicts || [] : [],
+          tf: state?.two_factor_due && pick(state.two_factor_due.required) ? [state.two_factor_due] : []};
+}
+// How many rows that is, without drawing them; one on its way out is gone.
+function needsCount(){
+  const {att, ciRed, syncC, tf} = needsData("needs");
+  return att.filter(a => a.active || !a.key || !going("bell:" + esc(a.key))).length + ciRed.length + syncC.length + tf.length;
+}
 function needsRows(which = ""){
-  const pick = on => which === "" || (which === "active") === !!on;
-  const att = (state?.attention || []).filter(a => pick(a.active)),
-        ciRed = (state?.ci_red || []).filter(c => pick(c.active)),
-        syncC = pick(true) ? state?.sync_conflicts || [] : [];
-  const tf = state?.two_factor_due && pick(state.two_factor_due.required) ? [state.two_factor_due] : [];
+  if (!which) return [...needsRows("needs"), ...needsRows("todo")];
+  const {att, ciRed, syncC, tf} = needsData(which);
   // What needs doing but is not a question: a node behind, a red CI run, a
   // file changed in two places. One quiet shape (attRow): a title, one line
   // of what, the action on the row, the long part folded (the operator,
@@ -757,24 +752,12 @@ function needsRows(which = ""){
         <div class="bt">Changed in two places: ${esc(projLabel(c.project))}</div>
         <div class="bsum">${esc(c.path)} was changed on ${esc(c.node)} after another copy had changed it; that version is kept as ${esc(c.kept_as)}</div>
         <div class="bfoot"><span>until that copy is deleted · ${esc(ago(c.at))}</span></div></div>`),
-  ]);
+  ], which);
 }
 
 // What an ask is, in one line: the machine and that it is root there, the
 // project and the verb, a container and its node. The bell's row and the
 // Notifications page's both lead with it.
-// An ask that ended: under Earlier, plain where a waiting one is
-// gold, saying how it went and when, with nothing left to press.
-function askEnded(a){
-  const how = a.state === "denied" ? "denied"
-    : a.state === "expired" ? "expired: nobody answered in time"
-    : a.state === "running" ? "approved, running"
-    : a.code ? `approved; it failed (exit ${a.code})` : "approved";
-  return `<div class="bnote asked">
-      <div class="btag">${askTag(a).replace(/: needs your answer$/, "")}</div>
-      <div class="bwhy">${esc(a.why)}</div>
-      <div class="bfoot"><span>${esc(how)}${a.ended ? ` · ${esc(ago(a.ended))}` : ""}</span></div></div>`;
-}
 function askTag(a){
   return (
           a.kind === "root" ? `root on ${esc(a.node_name)}: needs your answer`
@@ -850,65 +833,42 @@ function askLong(a){
     : a.kind === "release-edit" ? ["the new notes", a.detail, "the new notes"] : ["", "", ""];
 }
 
-// An answer to an ask, from the bell or the Notifications page, and onto
-// the account's record (kind "ask"): which ask, and what was said to it;
-// approved, with what it okayed, to read again in History.
-// A denied ask's lines are not kept: they went nowhere.
+// An answer to an ask, from the bell or the Notifications page. The
+// controller writes it onto the history of everybody it waited on.
 function askAnswer(id, allow, session = false){
-  const a = (ph?.asks || []).find(x => x.id === id);
   if (allow){ phBusy = "running it"; readMoved("phone"); drawPanes(); }
-  phFetch(allow ? {action: "allow", id, session} : {action: "deny", id});
-  if (a){
-    const plain = document.createElement("i");
-    drawHTML(plain, askTag(a).replace(/: needs your answer$/, ""));
-    const [, body, okayed] = askLong(a);
-    keepNotice({text: `${allow ? (session ? "Approved for the session" : "Approved") : "Denied"}: ${plain.textContent}${
-      (a.cmd || []).length ? ` (${a.cmd.join(" ")})` : ""}`, level: allow ? "info" : "warn", kind: "ask",
-      ...(allow && body ? {what: okayed, detail: body} : {})});
-  }
+  return phFetch(allow ? {action: "allow", id, session} : {action: "deny", id}).then(historyMoved);
+}
+
+// What waits on this account's answer: asks, invitations, a session's changes
+// held for approval, and a coding agent on its own question, which only its
+// terminal can take. This account's own sessions alone: the owner's
+// bare-named session on a shared space is in a member's list too, and is not
+// asking that member.
+function bellAnswers(){
+  return {asks: ph?.asks || [], invites: state?.invites || [], waiting: (state?.projects || []).filter(p => p.pending > 0),
+          asking: (state?.sessions || []).filter(s => s.claude?.state === "asking" && (!state?.tmux_prefix || s.name.startsWith(state.tmux_prefix)))};
+}
+// The latest of the account's history, and what this page itself failed at,
+// one list by when.
+const BELL_RECENT = 5;
+function bellRecent(){
+  return [...(state?.recent || []), ...notes].sort((a, b) => noticeAt(b) - noticeAt(a)).slice(0, BELL_RECENT);
 }
 
 function drawBell(){
   const bell = $("bBell"), panel = $("bellPanel");
   if (!bell) return;
-  const asks = ph?.asks || [];
-  // Invitations to a project waiting on this account (membership.py): its
-  // own answer, Accept or Decline, from the poll like the rest.
-  const invites = state?.invites || [];
-  // What sessions have waiting for approval, per project (roadmap #27):
-  // the server's fact like an ask, so it leaves the moment it is answered.
-  const waiting = (state?.projects || []).filter(p => p.pending > 0);
-  // Claude sessions sitting on Claude Code's own permission prompt,
-  // which only their terminal can answer: the row opens it.
-  // This account's own: the owner's bare-named session on a shared project
-  // is in a member's list too, and is not asking that member.
-  const asking = (state?.sessions || []).filter(s => s.claude?.state === "asking"
-    && (!state?.tmux_prefix || s.name.startsWith(state.tmux_prefix)));
-  // What the nodes need: an agent behind, or from another window. From the
-  // poll, never stored here, so a row leaves the moment it stops being true.
-  const att = state?.attention || [];
-  // A project whose main branch's newest CI run failed: from the
-  // poll, so it leaves when a run passes.
-  const ciRed = state?.ci_red || [];
-  // A file changed on two synced copies at once: listed until the
-  // copy kept beside it is deleted.
-  const syncC = state?.sync_conflicts || [];
-  const unread = Math.max(0, notes.length - notesSeen);
-  // The WORST of what is unread, not the newest. notes are unshifted, so the
-  // first `unread` of them are the new ones. A failure followed by three
-  // "saved"s is still a failure nobody has looked at.
-  const fresh = notes.slice(0, unread);
-  const worst = fresh.some(n => n.lv === "bad") ? "bad"
-              : fresh.some(n => n.lv === "warn") ? "warn"
-              : fresh.length ? "info" : "";
-  const dot = bell.querySelector(".dot");
-  const pendingOn = asks.length + waiting.length + invites.length + asking.length;
-  const attOn = att.some(a => a.window || a.kind === "relocate" || a.bad) || ciRed.length ? "bad" : att.length + syncC.length ? "warn" : "";
-  // Something new gone wrong: the bell flashes red twice and settles to the
-  // red dot, unlike an ask's amber, which keeps on until it is answered.
+  const {asks, invites, waiting, asking} = bellAnswers();
+  const answers = asks.length + invites.length + waiting.length + asking.length, broken = needsCount();
+  const n = answers + broken;
+  // Something new gone wrong flashes the bell red twice, a failure this page
+  // said among them; an answer waited on keeps on until it is given.
+  const att = state?.attention || [], ciRed = state?.ci_red || [];
+  const redAtt = a => a.window || a.kind === "relocate" || a.bad;
   const red = new Set([
-    ...fresh.filter(n => n.lv === "bad").map(n => "note:" + n.at + ":" + n.msg),
-    ...att.filter(a => a.window || a.kind === "relocate" || a.bad).map(a => "att:" + (a.key || a.id + "@" + (a.at || a.to || ""))),
+    ...notes.filter(x => x.level === "bad").map(x => "note:" + x.at + ":" + x.text),
+    ...att.filter(redAtt).map(a => "att:" + (a.key || a.id + "@" + (a.at || a.to || ""))),
     ...ciRed.map(c => "ci:" + JSON.stringify(c))]);
   if (bellRedSeen !== null && [...red].some(k => !bellRedSeen.has(k)) && !noMotion()){
     bell.classList.remove("flash");
@@ -918,31 +878,21 @@ function drawBell(){
     bell.addEventListener("animationend", e => { if (e.animationName === "bellbad") bell.classList.remove("flash"); }, {once: true});
   }
   bellRedSeen = red;
-  setHidden(dot, !(pendingOn || att.length || ciRed.length || syncC.length || unread));
-  // ...and its name says as much as the dot shows, for a screen reader:
-  // a dot is a picture of a number.
-  const waitingN = pendingOn + att.length + ciRed.length + syncC.length + unread;
-  const bellName = waitingN ? `notifications, ${waitingN} waiting` : "notifications";
-  if (bell.getAttribute("aria-label") !== bellName) bell.setAttribute("aria-label", bellName);
-  // An ask outranks every level of record: one is a thing that happened, the
-  // other is a thing that has not happened yet because it is waiting on you.
-  // A node alert sits between: red when work is stopped, amber when an
-  // update merely waits.
-  setClass(dot, "dot" + (pendingOn ? " ask" : attOn ? " " + attOn : worst ? " " + worst : ""));
-  bell.classList.toggle("has", !!(pendingOn || att.length || ciRed.length || syncC.length || unread));
-  bell.classList.toggle("waiting", pendingOn > 0);
-  // Its description directly, and only when it changed: a title written on
-  // every draw was taken off again by untitle each time.
-  setAttr(bell, "aria-description", pendingOn
-    ? `${pendingOn} waiting on an answer`
-    : att.length + ciRed.length + syncC.length
-      ? `${att.length + ciRed.length + syncC.length} need${att.length + ciRed.length + syncC.length === 1 ? "s" : ""} attention`
-    : unread ? `${unread} new` : "notifications");
+  // The number: how many things need this account, and nothing else. What can
+  // wait and what merely happened light nothing.
+  const num = bell.querySelector(".num");
+  setHidden(num, !n);
+  const said = n > 9 ? "9+" : String(n);
+  if (num.textContent !== said) num.textContent = said;
+  const name = n ? `notifications, ${n} need${n === 1 ? "s" : ""} you` : "notifications";
+  if (bell.getAttribute("aria-label") !== name) bell.setAttribute("aria-label", name);
+  setAttr(bell, "aria-description", answers ? `${answers} waiting on an answer` : broken ? `${broken} to look at` : "nothing needs you");
+  bell.classList.toggle("has", n > 0);
+  bell.classList.toggle("waiting", answers > 0);
   // Drawn whenever it is ON SCREEN, which is the question that matters, and
   // not when a flag says it is open; those two disagreed and the panel a
   // reader was looking at stopped updating.
   if (panel.hidden) return;
-  const when = t => fmtTime(t, {hour: "2-digit", minute: "2-digit"});
   const answer = [
     // Above everything the page merely said: somebody is blocked on these.
     // A root ask is the same row with the stakes said: which
@@ -1001,56 +951,45 @@ function drawBell(){
         <div class="bfoot"><span>on the notebook</span>
           <span class="acts"><a href="#" data-bpend="${esc(p.name)}">Review</a></span></div></div>`),
   ];
-  // Two sections: Active, what waits on an
-  // answer pinned at its top in gold and then what blocks work now, none of
-  // it put away; Earlier, the asks that ended (plain, saying how), what can
-  // be dismissed, and the latest of what the page said.
-  const needsNow = needsRows("active"), needsLater = needsRows("earlier");
-  const ended = (ph?.ended || []).map(askEnded);
-  const said = notes.map(n => `<div class="bnote${n.lv === "info" ? "" : " " + n.lv}">
-        <div class="bwhy">${esc(n.msg)}</div>
-        <div class="bfoot"><span>${when(n.at)}</span></div></div>`);
-  // Three groups, each headed with its count, so what waits on an answer is
-  // never under what the page merely said; Clear heads the one it clears.
+  const needs = [...answer, ...needsRows("needs")], todo = needsRows("todo"), recent = bellRecent();
   const hidden = bellHidden();
-  // Earlier's head wears .later, which takes the gold off the rows under
-  // it: gold says something waits on you, and nothing there does.
-  const group = (title, list, extra = "", total = list.length, cls = "") => list.length
-    ? `<div class="bgroup${cls}"><span>${title} · ${total}</span>${extra}</div>` + list.join("") : "";
-  const putAway = hidden ? `<div class="bfootbar"><span>${hidden} update${hidden === 1 ? "" : "s"} dismissed</span>
+  // Each group headed with its count. To do's head wears .later, which takes
+  // the gold off the rows under it: gold says something waits on you, and
+  // nothing there does. A row that is broken keeps its red wherever it is.
+  const group = (title, list, foot = "", count = ` · ${list.length}`, cls = "") => list.length || foot
+    ? `<div class="bgroup${cls}"><span>${title}${list.length ? count : ""}</span></div>` + list.join("") + foot : "";
+  const putAway = hidden ? `<div class="bfootbar"><span>${hidden} put away</span>
       <button type="button" id="bellRestore">Show again</button></div>` : "";
-  // A short list: what waits on an answer, what needs doing,
-  // then the latest five of what the page said, and See all for the rest
-  // and the account's whole record on the Notifications page.
-  // ...headed as the doctor's and the gear's are,
-  // See all at the head's right where the eye starts.
+  // Headed as the doctor's and the gear's are, See all at the head's right
+  // where the eye starts: the rest, and the whole history, on their page.
   const head = `<div class="popbar"><b>Notifications</b><button type="button" id="bellAll">See all</button></div>`;
   // Patched, and left alone when nothing in it moved: it was
   // written whole on every poll, open or not, and every press bound again.
   // What is bound below is set as a property, so a row kept keeps its own.
-  const active = [...answer, ...needsNow], earlier = [...ended, ...needsLater, ...said.slice(0, 5)];
-  if (!patch(panel, head + (active.length + earlier.length
-    ? group("Active", active)
-      + group("Earlier", earlier, said.length ? `<button type="button" id="bellClear" title="what this page said">Clear</button>` : "",
-              ended.length + needsLater.length + said.length, " later")
+  if (!patch(panel, head + (needs.length + todo.length + recent.length || putAway
+    ? (needs.length ? group("Needs you", needs) : `<div class="bempty bfine">Nothing needs you.</div>`)
+      + group("To do", todo, putAway, undefined, " later")
+      + group("Recent", recent.map(noticeBellRow), "", "", " past")
     // Before the first status read nothing is known yet, which is not
     // nothing to report.
-    : !state ? `<div class="bempty">${skRows(2)}</div>` : `<div class="bempty">nothing to report</div>`) + putAway, true)) return;
-  // Any press in the drawer closes it, after the press's own handler has
-  // run: Approve, Deny, an invitation's answer, Clear,
-  // a link to where a row is about. One listener on the drawer, so a row
-  // added later is covered without remembering to.
+    : !state ? `<div class="bempty">${skRows(2)}</div>` : `<div class="bempty">nothing to report</div>`), true)) return;
+  // A press that leaves the drawer closes it, after the press's own handler
+  // has run. What changes the drawer itself does not: Dismiss, Show again,
+  // and an answer while another still waits, so three asks are not three
+  // times opening the bell. One listener on the drawer, so a row added later
+  // is covered without remembering to.
   panel.onclick = e => {
-    // ...except Dismiss and Show again, which change the drawer itself and
-    // are pressed several in a row.
-    if (e.target.closest?.("button, a") && !e.target.closest("[data-bdismiss], #bellRestore"))
-      queueMicrotask(() => toggleBell(false));
+    const hit = e.target.closest?.("button, a");
+    if (!hit || hit.closest("[data-bdismiss], #bellRestore")) return;
+    if (hit.closest("[data-ballow], [data-bdeny], [data-binvite]")){
+      const {asks, invites} = bellAnswers(), id = hit.dataset.binvite;
+      if (asks.length + invites.filter(i => String(i.id) !== id).length) return;
+    }
+    queueMicrotask(() => toggleBell(false));
   };
   const all = $("bellAll");
   if (all) all.onclick = () => { toggleBell(false); openNotices(); };
-  const clear = $("bellClear");
-  // Only the page's own log clears: an ask is not this button's to dismiss.
-  if (clear) clear.onclick = () => { notes = []; notesSeen = 0; drawBell(); };
+  wireNoticeGo(panel, () => toggleBell(false));
   panel.querySelectorAll("[data-ballow]").forEach(a => a.onclick = e => {
     e.preventDefault();
     askAnswer(Number(a.dataset.ballow), true, !!a.dataset.bsession);
@@ -1061,13 +1000,15 @@ function drawBell(){
   });
   panel.querySelectorAll("[data-binvite]").forEach(a => a.onclick = async e => {
     e.preventDefault();
-    const yes = a.dataset.yes === "1";
-    const j = await postJSON("/api/members", {action: yes ? "accept" : "decline",
-                                                     id: Number(a.dataset.binvite)});
+    const yes = a.dataset.yes === "1", id = Number(a.dataset.binvite);
+    // It leaves on the press, as an ask does; a refusal brings it back with
+    // the next read.
+    if (state?.invites){ state.invites = state.invites.filter(i => i.id !== id); drawBell(); }
+    const j = await postJSON("/api/members", {action: yes ? "accept" : "decline", id});
     const nm = j.label || projLabel(j.project);
     notify(j.error || (yes ? (j.owner ? `you own ${nm} now` : `you are on ${nm} now`)
                            : `declined ${nm}`), !!j.error);
-    refresh();
+    historyMoved();
   });
   panel.querySelectorAll("[data-bask]").forEach(a => a.onclick = e => {
     e.preventDefault();
@@ -1089,7 +1030,6 @@ function toggleBell(open){
   bell.setAttribute("aria-expanded", bellOpen ? "true" : "false");
   popoutFocus(bell, panel, bellOpen);
   if (bellOpen){
-    notesSeen = notes.length;          // opening it is reading it
     panel.hidden = false;
     drawBell();
     if (!noMotion())
@@ -1115,6 +1055,11 @@ function toggleBell(open){
     }
   }
   drawBell();
+}
+
+// The view a repository's deploys are on, from a bell row and the history.
+function openDeploys(repo){
+  openNotebook(repo, "kubernetes");
 }
 
 // The presses on those rows, for whichever surface drew them: Dismiss and
@@ -1165,7 +1110,7 @@ function wireNeeds(root, after = () => {}){
   root.querySelectorAll("[data-bkube]").forEach(a => a.onclick = e => {
     e.preventDefault();
     after();
-    openNotebook(a.dataset.bkube, "kubernetes");
+    openDeploys(a.dataset.bkube);
   });
   root.querySelectorAll("[data-bci]").forEach(a => a.onclick = e => {
     e.preventDefault();

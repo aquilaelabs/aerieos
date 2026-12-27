@@ -59,15 +59,35 @@ def dismiss(uid, keys):
     return {"ok": True, "dismissed": len(keys)}, 200
 
 
-def restore(uid):
-    """Everything this account put away comes back."""
+def restore(uid, keys=None):
+    """What this account put away comes back: these keys, or everything."""
     if not uid:
         return {"error": "no account to keep it for"}, 400
     with _lock:
-        d = _load()
-        n = len(d.pop(str(uid), None) or {})
+        d = dict(_load())
+        mine = dict(d.pop(str(uid), None) or {})
+        back = [k for k in mine if keys is None or k in set(map(str, keys))]
+        for k in back:
+            mine.pop(k)
+        if mine:
+            d[str(uid)] = mine
         write_json(FILE, d)
-    return {"ok": True, "restored": n}, 200
+    return {"ok": True, "restored": len(back)}, 200
+
+
+# What needs a person though its row can be put away: a sign-in read, a
+# machine copied or turned away, a backup that failed. Nothing of it stops
+# work this minute, and none of it is an update that waits.
+_NEEDS = ("token-read", "token-reuse", "node-refused")
+
+
+def place(r):
+    """Which of the bell's groups a row stands in: "needs" (what blocks work
+    now, and what a person has to look at) or "todo", the rest. The bell's
+    number counts the first alone."""
+    if blocks_work(r) or r.get("kind") in _NEEDS or (r.get("kind") == "backup" and r.get("what") == "failed"):
+        return "needs"
+    return "todo"
 
 
 def blocks_work(r):
@@ -139,7 +159,7 @@ def filter_rows(uid, rows):
         # drawn with Dismiss and came back on the next read.
         # ...and marked active or not (active above), an active row never
         # hidden, whatever was put away before it was one.
-        r["active"] = blocks_work(r)
+        r["active"], r["in"] = blocks_work(r), place(r)
         if r.get("key") and r["key"] in gone and not r["active"]:
             hidden += 1
             continue

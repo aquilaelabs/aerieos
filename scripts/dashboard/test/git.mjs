@@ -1660,12 +1660,12 @@ await section("the CI watch", async () => {
      && link === 'https://github.com/o/beta/actions/runs/11',
      `the bell carries a row while main is red, with the way to the Git view (${bell.slice(0, 80)})`);
   // Its buttons each one line tall, their words whole. A red main
-  // blocks work, so the row stands in Active with no Dismiss: it leaves
+  // blocks work, so the row stands in Needs you with no Dismiss: it leaves
   // when the branch is green again.
   const tall = await page.$eval('#bellPanel', p => {
     const row = [...p.querySelectorAll('.bnote')].find(n => /CI failing in beta/.test(n.textContent));
-    return [...row.querySelectorAll('.acts a, .acts button')].map(a => { const r = a.getBoundingClientRect(), lh = parseFloat(getComputedStyle(a).lineHeight) || 16;
-      return { text: a.textContent.trim(), lines: Math.round((r.height - 8) / lh) }; });
+    return [...row.querySelectorAll('.acts a, .acts button')].map(a => { const r = document.createRange(); r.selectNodeContents(a);
+      return { text: a.textContent.trim(), lines: new Set([...r.getClientRects()].map(x => Math.round(x.top))).size }; });
   });
   ok(tall.length === 2 && tall.every(b => b.lines <= 1), `the row's buttons keep their words on one line (${JSON.stringify(tall)})`);
   const held = await page.evaluate(() => {
@@ -1674,7 +1674,7 @@ await section("the CI watch", async () => {
     const head = [...p.querySelectorAll('.bgroup')].filter(h => h.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
     return { dismiss: !!row.querySelector('[data-bdismiss]'), under: head?.textContent.replace(/\s+/g, ' ').trim() || '' };
   });
-  ok(!held.dismiss && /^Active/.test(held.under), `a red main stands in Active with no Dismiss (${JSON.stringify(held)})`);
+  ok(!held.dismiss && /^Needs you/.test(held.under), `a red main stands in Needs you with no Dismiss (${JSON.stringify(held)})`);
   await page.evaluate(() => postJSON('/api/bell', { action: 'restore' }));
   await page.evaluate(() => toggleBell(false));
   // The runner row carries Fix, which writes that one line into

@@ -1032,17 +1032,15 @@
        (the glance is the point of having it in the header); on a phone it
        collapses to the word About, and either way the popup carries what the
        tooltip used to. -->
-  <!-- Everything the page has said that was worth saying twice, plus anything
-       a session is blocked on. See logNote: a toast is seen by whoever was
-       looking at the time, which is the wrong deal for the messages that
-       matter most. -->
+  <!-- What needs this account, with how many; what can wait; and the latest
+       of its history (page-bell.js drawBell). -->
   <button id="bBell" aria-haspopup="dialog" aria-expanded="false"
           aria-label="notifications" title="notifications">
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <path d="M8 1.9a3.7 3.7 0 0 0-3.7 3.7c0 3.1-1.3 4-1.3 4h10s-1.3-.9-1.3-4A3.7 3.7 0 0 0 8 1.9Z"/>
       <path d="M6.5 12a1.6 1.6 0 0 0 3 0"/>
     </svg>
-    <span class="dot" hidden></span>
+    <span class="num" hidden></span>
   </button>
   <div id="bellPanel" class="bellpanel" hidden role="dialog"
        aria-label="notifications"></div>

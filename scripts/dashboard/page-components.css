@@ -218,6 +218,9 @@ html:not([data-theme]) .logo.away,.logo.away{color:var(--dim)}
 /* The two answers read as controls, not as links in a sentence. */
 .bnote.ask .acts a{padding:3px 10px;border-radius:var(--r-control);border:var(--hair) solid var(--line);
   text-decoration:none}
+/* Every press on a row is a button's height, and the two answers to a
+   question stand further apart than two ways on. */
+.bnote .acts a{display:inline-flex;align-items:center;min-height:var(--tap);box-sizing:border-box}
 .bnote.ask .acts a[data-ballow]{background:var(--warn);color:var(--bg);
   border-color:var(--warn);font-weight:600}
 .bnote .bdetail summary{font:var(--f-note);color:var(--dim);cursor:pointer;margin-top:4px}
@@ -229,6 +232,7 @@ html:not([data-theme]) .logo.away,.logo.away{color:var(--dim)}
 .bnote .bfoot{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:5px;
   color:var(--dim);font:var(--f-note)}
 .bnote .bfoot .acts{margin-left:auto;display:flex;gap:8px}
+.bnote.ask .bfoot .acts{gap:12px}
 .bnote .bfoot .acts a{white-space:nowrap}
 .bnote .bfoot a{color:var(--dim)}
 /* Approve is a filled control, its text the page's dark on the amber: an
@@ -240,19 +244,19 @@ html:not([data-theme]) .logo.away,.logo.away{color:var(--dim)}
   background:color-mix(in srgb, var(--bad) 13%, var(--ground))}
 .bnote.ask.bad .btag{background:var(--bad);color:var(--bg)}
 .bnote.ask.bad .bwhy{color:var(--bad)}
-/* An ask that ended: plain under Earlier, its tag in the tag voice
-   and the dim, where a waiting one is the gold. */
-.bnote.asked .btag{margin-bottom:3px;font:var(--f-tag);letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
-/* The drawer in two sections, Active and Earlier,
+/* The drawer in three groups, Needs you, To do and Recent,
    each headed by what it is and how many
    (one amber wall). A head is a label, not a row. */
 .bgroup,.uimenu h4{display:flex;align-items:center;gap:8px;padding:8px 12px 6px;
   font:var(--f-tag);letter-spacing:.6px;text-transform:uppercase;color:var(--dim);
   border-bottom:var(--hair) solid var(--line);background:var(--sunk)}
 .bgroup button{margin-left:auto}
-/* Under Earlier a row that needs doing keeps its bar and loses the gold:
-   gold says something waits on you, and nothing under Earlier does. */
-.bgroup.later ~ .bnote.att{border-left-color:var(--line)}
+/* Under To do a row keeps its bar and loses the gold: gold says something
+   waits on you, and nothing there does. One that is broken stays red. */
+.bgroup.later ~ .bnote.att:not(.bad){border-left-color:var(--line)}
+/* Recent says what happened: in ink, and red only for what failed. */
+.bnote.past:not(.bad) .bwhy,.bnote.past.over .bwhy{color:var(--ink)}
+.bempty.bfine{padding:12px}
 /* What needs doing but is not a question: the bar down its side says how
    much it matters, the words stay in ink, and the long part is folded. */
 .bnote.att{border-left:3px solid var(--warn)}
@@ -261,7 +265,7 @@ html:not([data-theme]) .logo.away,.logo.away{color:var(--dim)}
 .bnote .bsum{color:var(--dim);margin-top:2px;overflow-wrap:anywhere;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .bnote .bwarn{color:var(--warn);font:var(--f-note);margin-top:3px}
-.bnote.att .acts a{padding:3px 10px;border-radius:var(--r-control);border:var(--hair) solid var(--line);
+:is(.bnote.att,.bnote.past) .acts a{padding:3px 10px;border-radius:var(--r-control);border:var(--hair) solid var(--line);
   text-decoration:none}
 .bfootbar > span{margin-right:auto;color:var(--dim);font:var(--f-note);align-self:center}
 .bempty{padding:14px 10px;color:var(--dim);font:var(--f-note);text-align:center}

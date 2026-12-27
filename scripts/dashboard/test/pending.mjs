@@ -151,8 +151,8 @@ ok(await page.$eval('.pane .nb .nbtabs [data-v="roadmap"] .pcount', e => e.textC
    '...and each tab wears its own count, none where nothing waits');
 
 // ---- the bell --------------------------------------------------------------
-await page.waitForFunction(() => !document.querySelector('#bBell .dot').hidden, null, { timeout: 30000 });
-ok(await page.$eval('#bBell .dot', d => d.classList.contains('ask')),
+await page.waitForFunction(() => !document.querySelector('#bBell .num').hidden, null, { timeout: 30000 });
+ok(await page.$eval('#bBell', b => b.classList.contains('waiting')),
    'the bell lights at the ask level: this is waiting on you, not a record of something');
 await page.click('#bBell');
 await page.waitForSelector('#bellPanel:not([hidden])');
@@ -211,8 +211,7 @@ await gone('#pendModal');
 await gone('.pane .nb #nbPending');
 ok(await page.$('.pane .nb .nbtabs .pcount') === null,
    'with nothing waiting the band goes and the counts go with it');
-await page.waitForFunction(() => document.querySelector('#bBell .dot').hidden
-                                 || !document.querySelector('#bBell .dot').classList.contains('ask'),
+await page.waitForFunction(() => !document.getElementById('bBell').classList.contains('waiting'),
                            null, { timeout: 30000 });
 ok(true, '...and the bell stops asking');
 

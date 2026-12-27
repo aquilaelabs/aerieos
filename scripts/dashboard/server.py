@@ -627,6 +627,7 @@ import bellwords                                                 # noqa: E402
 
 # ...and what the page has said to each account, kept: notices.py.
 import notices                                                   # noqa: E402
+import troubles                                                  # noqa: E402
 # Scheduled scripts: an administrator's cron, kept in the state and
 # never on the share.
 import schedules                                                # noqa: E402
@@ -1856,6 +1857,39 @@ def _bell_rows_for(who):
     return out
 
 
+def _whole_bell(who):
+    """This account's rows as the history reads them: the nodes' and the
+    spaces', a red CI run and a file changed in two places, with what it has
+    put away still among them (a row put away has not ended); None while the
+    nodes cannot be read, when every trouble would look over."""
+    if NODES_DOWN or not who:
+        return None
+    rows = _attention_rows(who) + ciwatch.red(project_names(who)) + [
+        {**c, "kind": "sync", "key": f"sync:{c.get('project')}:{c.get('kept_as')}"} for c in wssync.conflicts(lambda p: users.may_see(who, p))]
+    return bellseen.filter_rows("", rows)[0]
+
+
+def _troubles_past():
+    """What broke, and what is over, onto each account's history
+    (troubles.tick)."""
+    by_uid = {u["uid"]: u for u in users.all_users() if u.get("uid")}
+    troubles.tick(lambda uid: _whole_bell(by_uid.get(uid)), list(by_uid), registry.label)
+
+
+def _asks_past():
+    """Every ask that ended, or whose command did, onto the history of the
+    accounts it concerned (troubles.asks)."""
+    people = [(u["uid"], users.is_admin(u)) for u in users.all_users() if u.get("uid")]
+    troubles.asks(phone.untold(people), registry.label)
+
+
+def _jobs_past(uid=""):
+    """The jobs followed from a page that ended (troubles.jobs), one
+    account's or everybody's."""
+    if not NODES_DOWN:
+        troubles.jobs(lambda jid: nodes.job(jid, with_log=False), only=uid)
+
+
 def _page_url():
     """Where the page is reached, for a link in a message: the hostname
     the Connection or the tunnel names, else nothing."""
@@ -1871,28 +1905,36 @@ def _own_node_id():
 
 def _reach_loop():
     """The minute loop: each person's bell to the destinations they
-    keep, what is new, outside their quiet window."""
+    keep, what is new, outside their quiet window; and what happened since
+    the last pass onto each account's history (troubles.py)."""
     while True:
         time.sleep(60)
         try:
-            people = {u.get("uid") for u in users.all_users() if u.get("uid")}
             by_uid = {u.get("uid"): u for u in users.all_users() if u.get("uid")}
+            people = set(by_uid)
             reach.tick(lambda uid, m=by_uid: _bell_rows_for(m.get(uid)), people, _page_url(),
                        zone_of=lambda uid, m=by_uid: users.prefs(m.get(uid)).get("tz", ""))
         except Exception as e:                                  # noqa: BLE001 (the loop outlives one bad pass)
             print(f"[dashboard] reach: {type(e).__name__}: {e}", flush=True)
+        # ...and each account's history, one part failing never the others'.
+        for part in (_troubles_past, _asks_past, _jobs_past):
+            try:
+                part()
+            except Exception as e:                              # noqa: BLE001
+                print(f"[dashboard] history: {type(e).__name__}: {e}", flush=True)
 
 
-def _two_factor_due(who):
+def _two_factor_due(who, every=False):
     """The bell's standing notice, or None: an account with no
     second factor is told to add one, put away for a day at most (its key
-    holds the day), gone the moment it has one."""
+    holds the day), gone the moment it has one. `every` says it though it is
+    put away."""
     uid = users.uid_of(who)
     if not uid or (who or {}).get("session") or mfa.enabled(uid):
         return None
     required = roles.two_factor_required(users.get(who["name"]) or {})
     key = f"2fa:{uid}@{time.strftime('%Y-%m-%d')}"
-    if not required and key in bellseen.dismissed(uid):
+    if not required and not every and key in bellseen.dismissed(uid):
         return None
     return {"kind": "two-factor", "key": "" if required else key, "required": required}
 
@@ -2204,6 +2246,14 @@ def _token_said(project, me):
 
 
 def _attention(who):
+    """The bell's rows about nodes and spaces for this account
+    (_attention_rows), less what it has put away (bellseen.py): an update to
+    a version it dismissed, until a newer one is out. (rows, how many are
+    put away)."""
+    return bellseen.filter_rows(users.uid_of(who), _attention_rows(who))
+
+
+def _attention_rows(who):
     """The bell's rows about nodes: an agent behind or from another window
     (nodes.attention) for whoever manages nodes, and a node with a
     toolchain behind what is out, Claude Code among them
@@ -2227,7 +2277,7 @@ def _attention(who):
               for key, d in repos.leftovers()
               if users.may_see(who, key) and (users.is_admin(who) or membership.may_manage(who, key))]
     if NODES_DOWN:
-        return bellseen.filter_rows(users.uid_of(who), signs)
+        return signs
     where = {p: (pr.get("node") or "") for p, pr in prefs.all_projects().items()}
     # The sessions an outage of this controller held come first, for
     # their own account or an administrator: stopped work waiting on a
@@ -2287,9 +2337,7 @@ def _attention(who):
             # for whoever reads its space's Deploy section.
             + kubeview.attention(lambda space: not users.may(who, "deploy-read", space))
             + signs)
-    # ...less what this account has put away (bellseen.py): an update
-    # to a version it dismissed, until a newer one is out.
-    return bellseen.filter_rows(users.uid_of(who), rows)
+    return rows
 
 
 def gpu_container_why(project, node_id):
@@ -5427,8 +5475,7 @@ def _release_complete(project, tag, files, draft):
     the Notifications page."""
     uid = membership.owner_of(project)
     if uid:
-        notices.act(uid, {"action": "add", "kind": "said", "level": "info",
-                          "text": releasefiles.complete_words(registry.label(project), tag, files, draft)})
+        notices.add(uid, releasefiles.complete_words(registry.label(project), tag, files, draft), go={"to": "signing", "id": project})
 
 
 def _release_made(project, tag):
@@ -6146,6 +6193,8 @@ def _snapshot(who):
         # How many of them this account has put away, for the drawer's
         # "show them again".
         "bell_hidden": bell_hidden,
+        # The latest of this account's history, under Recent in the drawer.
+        "recent": _tpart("status:recent", lambda: notices.recent(users.uid_of(who))),
         # Claude Code per node against the latest known, for the Nodes
         # tab's section.
 
@@ -6657,6 +6706,7 @@ ROUTES = (
     Route("POST", "prefix", "/api/layout", "_layout", ("handler", "own")),
     Route("POST", "exact", "/api/bell", "_bell", ("handler", "own")),
     Route("POST", "exact", "/api/notices", "_notices", ("handler", "own")),
+    Route("POST", "exact", "/api/job-follow", "_job_follow", ("handler", "admin", "space", "debug")),
     Route("POST", "exact", "/api/nginx", "_nginx", ("person", "a node's proxy is a person's"), asks=("node:configure",)),
     Route("POST", "exact", "/api/scanners", "_scanners", ("person", "a node's scanners are a person's"), asks=("node:configure",)),
     Route("POST", "exact", "/api/router", "_router", ("person", "a node's router is a person's"), asks=("node:configure",)),
@@ -10372,8 +10422,7 @@ class Handler(BaseHTTPRequestHandler):
         by = me.get("name") or self._principal()
         for huid, _ in vms.holders(key, "console", but=uid):
             if huid:
-                notices.act(huid, {"action": "add", "level": "warn",
-                                   "text": f"{by} took {name}'s Console in {project} from you"})
+                notices.add(huid, f"{by} took {name}'s Console in {project} from you", level="warn")
         return self._json({"ok": True})
 
     def _get_project_job(self):
@@ -12211,7 +12260,11 @@ class Handler(BaseHTTPRequestHandler):
         # An invitee answers about a project it may not see yet.
         if field(req, "action") not in ("accept", "decline", "withdraw") and self._not_project(name):
             return None
-        return self._json(*membership.verb(me, req))
+        body, code = membership.verb(me, req)
+        if field(req, "action") in ("accept", "decline") and code == 200:
+            notices.add(users.uid_of(me), f"You {'accepted' if body.get('joined') else 'declined'} an invitation: {body.get('label') or ''}",
+                        kind="ask", go={"to": "space", "id": body["project"]} if body.get("joined") else None)
+        return self._json(body, code)
 
     # The settings' secrets as the Keys page names them.
     KEPT_SETTINGS = {"tunnel_token": ("Cloudflare tunnel token", "the tunnel that serves this controller"),
@@ -12600,8 +12653,11 @@ class Handler(BaseHTTPRequestHandler):
                 and not users.is_admin(self._who()):
             return self._json({"error": "an outcome is read by the session that asked, or an administrator"}, 403)
         act, nid = field(req, "action"), field(req, "node")
-        return self._json(*phone.verb(act, req, self._who() or {}, fresh=lambda: self._phone_payload(
-            node=nid, probe=act in ("connect", "disconnect", "pair"))))
+        body, code = phone.verb(act, req, self._who() or {}, fresh=lambda: self._phone_payload(
+            node=nid, probe=act in ("connect", "disconnect", "pair")))
+        if act in ("allow", "deny") and code == 200:
+            _asks_past()                 # onto the history as it is answered
+        return self._json(body, code)
 
     def _findings_log(self, req):
         """The Analysis view's log. Read-only by nature: the scan runs on the
@@ -14663,10 +14719,30 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(*notices.listing(users.uid_of(who)))
 
     def _notices(self, req):
-        """Keep, delete or clear what the page said to this account:
-        notices.act. The account's own, so no grant; a session has none."""
-        who = self._who() or {}
-        return self._json(*notices.act(users.uid_of(who), req))
+        """Delete or clear an account's own history: notices.act. No grant;
+        a session has none."""
+        return self._json(*notices.act(users.uid_of(self._who() or {}), req))
+
+    def _job_follow(self, req):
+        """A job this account started from the page, followed to its end for
+        its history (troubles.follow): one it may read. Asked again with no
+        label once the page has seen it end, so it is written then and not
+        at the next minute."""
+        if NODES_DOWN:
+            return self._nodes_down()
+        uid, jid = users.uid_of(self._who() or {}), field(req, "job")
+        mine, system = self._jobs_scope()
+        body, code = nodes.jobs_view(jid, {}, mine, system, self._jobs_hidden()) if jid else ({"error": "no such job"}, 404)
+        if code != 200:
+            # Not this account's to read, or gone: a plain answer, since the
+            # page asks for every job it starts and the pop-up says the rest.
+            return self._json({"followed": False, "why": body.get("error") or ""})
+        if field(req, "label"):
+            # The reason a job of the node's own failed for is its reader's
+            # through a redaction, which the history has not got.
+            troubles.follow(uid, jid, field(req, "label"), plain=mine is None or nodes._job_mine(nodes.job(jid, with_log=False) or {}, mine))
+        _jobs_past(uid)
+        return self._json({"followed": True})
 
     def _bell(self, req):
         """Put a bell note away for this account, bring every one back
@@ -14675,11 +14751,19 @@ class Handler(BaseHTTPRequestHandler):
         who = self._who() or {}
         uid = users.uid_of(who)
         if field(req, "action") == "restore":
-            return self._json(*bellseen.restore(uid))
+            # One entry of the history's, by what it put away, or everything.
+            keys = req.get("keys") if isinstance(req.get("keys"), list) else None
+            return self._json(*bellseen.restore(uid, keys))
         if field(req, "action") == "resume":
             return self._json(*_resume_held(who, field(req, "node"), field(req, "session"), field(req, "project"),
                                             field(req, "agent"), field(req, "slot")))
-        return self._json(*bellseen.dismiss(uid, req.get("keys")))
+        body, code = bellseen.dismiss(uid, req.get("keys"))
+        if code == 200:
+            # ...and onto the history, where it can be brought back. Read
+            # with nothing put away, so the row dismissed is still among them.
+            due = _two_factor_due(who, every=True)
+            troubles.put_away(uid, [*bellseen.filter_rows("", _attention_rows(who))[0], *([due] if due else [])], req.get("keys"), registry.label)
+        return self._json(body, code)
 
     def _layout(self, req):
         """Store this account's open tabs: layout.save_tabs."""
@@ -15967,6 +16051,7 @@ def wire():
     agent_conv_load()
     bellseen.configure(state=STATE, write_json=write_json)
     notices.configure(state=STATE, write_json=write_json)
+    troubles.configure(state=STATE, write_json=write_json)
     schedules.configure(state=STATE, write_json=write_json)
     # What an Update is, for the one dialog every Update press opens: the
     # signed index's entry at the pin this build takes, an entry's history

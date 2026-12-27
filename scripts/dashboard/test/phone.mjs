@@ -218,8 +218,7 @@ ok(/toolstate/.test(order[0] || '') && /phask/.test(order[1] || ''),
 // The bell carries the same ask, because a session blocked on an answer
 // should not depend on which tab you are looking at. Amber rather than red.
 await page.waitForFunction(
-  () => { const d = document.querySelector('#bBell .dot');
-          return d && !d.hidden && d.classList.contains('ask'); },
+  () => document.getElementById('bBell').classList.contains('waiting') && !document.querySelector('#bBell .num').hidden,
   null, { timeout: 15000 });
 ok(true, 'an ask lights the bell, in the color that means somebody is waiting');
 await page.click('#bBell');
@@ -229,10 +228,9 @@ ok(/read the Firefox version/.test(await page.$eval('#bellPanel .bnote.ask', e =
    '...and the panel carries the reason and the exact command, as the tab does');
 await page.evaluate(() => notify('something went wrong', true));
 await page.waitForSelector('#bellPanel .bnote.bad', { timeout: 10000 });
-await page.click('#bellClear');
-await page.waitForFunction(() => !document.querySelector('#bellPanel .bnote.bad'));
-ok(await page.$('#bellPanel .bnote.ask') !== null,
-   'clearing the log leaves the ask, which is not this button\'s to dismiss');
+ok(await page.evaluate(() => { const kids = [...document.querySelectorAll('#bellPanel .bgroup, #bellPanel .bnote')], at = f => kids.findIndex(f);
+     return at(k => k.matches('.bnote.ask')) < at(k => /^Recent/.test(k.textContent.trim())) && at(k => /^Recent/.test(k.textContent.trim())) < at(k => k.matches('.bnote.past.bad')); }),
+   'a failure the page said is under Recent, below the ask, which nothing there takes away');
 await page.keyboard.press('Escape');
 await page.waitForFunction(() => document.getElementById('bellPanel').hidden);
 
@@ -441,47 +439,35 @@ await section("a phone it has met is remembered", async () => {
 });
 
 // ---- what the bell says, and how loudly -----------------------------------
-const dots = await page.evaluate(() => {
-  const seen = {};
-  const dot = () => document.querySelector('#bBell .dot').className;
-  const bell = document.getElementById('bBell');
-  const saved = ph.asks, savedAtt = state.attention;
-  ph.asks = []; state.attention = [];    // an ask, or a node alert, outranks every level by design
-  const reset = () => { notes = []; notesSeen = 0; };
-  reset(); notify('a build finished');                    seen.info = dot();
-  reset(); notify('the emulator is low on disk', 'warn'); seen.warn = dot();
-  reset(); notify('compose up failed', true);             seen.bad = dot();
-  reset(); notify('compose up failed', true); notify('saved');
-  seen.worst = dot();
-  reset(); notesSeen = notes.length; drawBell();
-  seen.none = document.querySelector('#bBell .dot').hidden;
-  seen.quiet = bell.classList.contains('waiting');
-  ph.asks = [{id: 1, why: 'read a property', cmd: ['shell', 'getprop'], left: 300, node_name: 'sandbox'}];
-  drawBell();
-  seen.asking = dot();
-  seen.loud = bell.classList.contains('waiting');
-  ph.asks = saved; state.attention = savedAtt; reset(); drawBell();
+const loud = await page.evaluate(() => {
+  const seen = {}, bell = document.getElementById('bBell');
+  const num = () => { const n = document.querySelector('#bBell .num'); return n.hidden ? '' : n.textContent; };
+  const was = { asks: ph.asks, att: state.attention, ci: state.ci_red, tf: state.two_factor_due };
+  ph.asks = []; state.attention = []; state.ci_red = []; state.two_factor_due = null; notes = [];
+  notify('a build finished'); notify('compose up failed', true); drawBell();
+  seen.said = [num(), bell.classList.contains('waiting')];
+  state.attention = [{kind: 'disk', what: 'failing', in: 'needs', active: true, bad: true, id: 'n_x', node: 'box', said: 'sdb', key: 'disk:failing:n_x:s'}];
+  drawBell(); seen.broken = [num(), bell.classList.contains('waiting'), getComputedStyle(document.querySelector('#bBell .num')).backgroundColor];
+  ph.asks = Array.from({length: 11}, (_, i) => ({id: 900 + i, why: 'read a property', cmd: ['shell', 'getprop'], left: 300, node_name: 'sandbox'}));
+  drawBell(); seen.asking = [num(), bell.classList.contains('waiting'), getComputedStyle(document.querySelector('#bBell .num')).backgroundColor];
+  ph.asks = was.asks; state.attention = was.att; state.ci_red = was.ci; state.two_factor_due = was.tf; notes = []; drawBell();
   return seen;
 });
-ok(dots.info === 'dot info' && dots.warn === 'dot warn' && dots.bad === 'dot bad',
-   'the dot is blue for something worth knowing, amber for a warning, red for a failure');
-ok(dots.worst === 'dot bad',
-   '...the worst of what is unread, so a later "saved" cannot bury a failure');
-ok(dots.none === true && dots.quiet === false,
-   '...and nothing at all when there is nothing unread');
-ok(dots.asking === 'dot ask' && dots.loud === true,
-   'a question waiting on an answer lights the whole button, not just the dot');
+ok(loud.said.join() === ',false', `what a page says puts no number on the bell, a failure either (${JSON.stringify(loud.said)})`);
+ok(loud.broken[0] === '1' && !loud.broken[1], `something broken is a number, on a bell that waits for no answer (${JSON.stringify(loud.broken)})`);
+ok(loud.asking[0] === '9+' && loud.asking[1] && loud.asking[2] !== loud.broken[2],
+   `a question waiting on an answer lights the whole button, its number apart from the fill, past nine as 9+ (${JSON.stringify(loud.asking)})`);
 // Something new gone wrong flashes the button red twice and lets go;
 // the same failure drawn again does not flash it again,
 // and an ask's amber is not held off by a flash left behind.
 await section("Something new gone wrong flashes the button red twice and lets go", async () => {
-  await page.evaluate(() => { notes = []; notesSeen = 0; drawBell(); notify('compose up failed', true); });
+  await page.evaluate(() => { notes = []; drawBell(); notify('compose up failed', true); });
   const flashed = await page.$eval('#bBell', b => b.classList.contains('flash')
     && getComputedStyle(b).animationName === 'bellbad' && getComputedStyle(b).animationIterationCount === '2');
   await page.waitForFunction(() => !document.getElementById('bBell').classList.contains('flash'), null, { timeout: 5000 });
   const again = await page.evaluate(() => { drawBell(); return document.getElementById('bBell').classList.contains('flash'); });
   ok(flashed && !again, `a new failure flashes the bell red twice and lets go, and a redraw does not flash it again (${flashed}, ${again})`);
-  await page.evaluate(() => { notes = []; notesSeen = 0; drawBell(); });
+  await page.evaluate(() => { notes = []; drawBell(); });
 });
 
 ok(page.errors.length === 0, 'zero console errors');

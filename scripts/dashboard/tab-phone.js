@@ -89,7 +89,7 @@ function phFetch(body, probe){
   if (body && (body.action === "allow" || body.action === "deny") && ph?.asks){
     ph.asks = ph.asks.filter(a => a.id !== body.id);
     readMoved("phone");
-    if (["phone", "nodes", "docker"].some(shown)) drawPanes();
+    if (["phone", "nodes", "docker", "notices"].some(shown)) drawPanes();
     drawBell();
   }
   if (body) return phSend(body);

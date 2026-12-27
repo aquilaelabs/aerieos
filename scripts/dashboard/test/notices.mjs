@@ -1,11 +1,12 @@
 // Notifications as a system (the design's the-dashboard/
 // notifications rule): toasts in one stack at a corner, each with its kind's
-// icon and its own ×, held while the pointer is over them and each kept on
-// the account's record; the bell a short list with See all; and the
-// Notifications page, its asks answered on the row with the long part in a
-// scrolling box, its history narrowed by chips, deleted and cleared.
+// icon and its own ×, held while the pointer is over them, and nothing kept of
+// them but a failure under the bell's Recent; the bell in three groups with a
+// number for what needs you alone; and the Notifications page, its asks
+// answered on the row with the long part in a scrolling box, its history (the
+// controller's own) by day, searched, narrowed by chips, deleted and cleared.
 import { URL, DIR, launch, newPage, ok, done, ready, sleep, quiet, api, section } from './lib.mjs';
-import { writeFileSync, rmSync } from 'node:fs';
+import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 
 const until = async (fn, ms = 15000, step = 200) => {
   const end = Date.now() + ms;
@@ -18,6 +19,13 @@ const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
 await page.goto(URL);
 await ready(page);
 await api('/api/notices', { action: 'clear' });
+// The account's history as the controller keeps it, written where it does:
+// a page cannot write one, so the suite puts its entries in the file.
+const me = ((await api('/api/users')).users || []).find(u => u.name === 'test')?.uid;
+const now = Math.floor(Date.now() / 1000), MIN = 60, HOUR = 3600, DAY = 86400;
+const plantHistory = rows => { mkdirSync(`${DIR}/state/notices`, { recursive: true });
+  writeFileSync(`${DIR}/state/notices/${me}.json`, JSON.stringify(rows.map((r, i) => ({ id: `n5e${i}`, at: now, kind: 'said', level: 'info', ...r })))); };
+const history = async () => (await api('/api/notices')).notices || [];
 
 // ---- the stack -------------------------------------------------------------
 await section("the stack", async () => {
@@ -81,21 +89,70 @@ await section("with a dialog open a toast stays where it was, and its × puts it
   await page.evaluate(() => { document.querySelectorAll('#toast .tst').forEach(t => t.remove()); closeAbout(); });
 });
 
-// ---- every toast is on the record ------------------------------------------
-await section("every toast is on the record", async () => {
-  const kept = await until(async () => {
-    const j = await api('/api/notices');
-    return (j.notices || []).some(n => n.text === 'read me slowly') && (j.notices || []).some(n => n.text === 'stack 6' && n.level === 'bad') ? j : null;
-  });
-  ok(kept, 'every toast is kept on the account\'s record, with its level');
+// ---- a pop-up is a pop-up ----------------------------------------------------
+await section("a pop-up is not history, and a failure stays under Recent", async () => {
+  await quiet(1200);
+  const kept = await history();
+  ok(!kept.length, `what a page says about a press is not kept on the account's history (${kept.map(n => n.text).join(' | ') || 'nothing'})`);
+  ok((await api('/api/notices', { action: 'add', text: 'Copied' })).error && !(await history()).length, '...and a page cannot write one');
+  const seen = await page.evaluate(() => { toggleBell(true); const t = document.getElementById('bellPanel').textContent; toggleBell(false); return t; });
+  ok(/stack 6/.test(seen) && !/stack 1|read me slowly/.test(seen), "...while a failure this page said is under the bell's Recent, and what went well is not");
 });
 
-// ---- the bell: a short list, and See all ------------------------------------
-await section("the bell: a short list, and See all", async () => {
+// ---- the bell: three groups, and a number for one of them -------------------
+await section("the bell: Needs you, To do and Recent", async () => {
+  plantHistory([{ text: 'rebuild web on box: succeeded', kind: 'job', at: now - 5 * MIN, job: 'j_1a' },
+    { text: 'CI failing in alpha', kind: 'trouble', level: 'bad', at: now - HOUR, open: true, go: { to: 'git', id: 'alpha' } },
+    { text: 'box is running short of room', kind: 'trouble', level: 'warn', at: now - 3 * HOUR, over: now - HOUR, go: { to: 'storage', id: 'n_box' } }]);
+  // The rows stood in: what needs a person, what can wait, and two asks. The
+  // status is held off while they stand.
+  const bell = await page.evaluate(async () => {
+    await refresh();
+    const realRefresh = refresh, realFetch = phFetch, was = { att: state.attention, ci: state.ci_red, tf: state.two_factor_due, ph };
+    const num = () => { const n = document.querySelector('#bBell .num'); return n.hidden ? '' : n.textContent; };
+    const groups = () => { const out = []; for (const k of document.querySelectorAll('#bellPanel .bgroup, #bellPanel .bnote'))
+      k.matches('.bgroup') ? out.push([k.textContent.trim(), []]) : out.at(-1)?.[1].push(k.textContent.replace(/\s+/g, ' ').trim()); return out; };
+    const bar = re => { const n = [...document.querySelectorAll('#bellPanel .bnote.att')].find(x => re.test(x.textContent)); return n && getComputedStyle(n).borderLeftColor; };
+    const rest = () => new Promise(r => setTimeout(r, 250));
+    const out = {};
+    refresh = async () => {};
+    phFetch = body => { ph.asks = ph.asks.filter(a => a.id !== body.id); drawBell(); return Promise.resolve(); };
+    try{
+      state.two_factor_due = null; state.ci_red = [];
+      const update = { kind: 'image', in: 'todo', id: 'n_box', node: 'box', key: 'image:n_box@x', containers: [{ name: 'web', images: ['nginx'] }] };
+      state.attention = [update]; ph = { ...(ph || {}), asks: [] };
+      drawBell(); out.update = { num: num(), name: bBell.getAttribute('aria-label') };
+      state.attention = [{ kind: 'token-read', in: 'needs', id: 'n_box', node: 'box', key: 'tokenread:n_box@1', path: 'a/b', comm: 'cat', pid: 1, uid: 0, at: Date.now() / 1000 }, update,
+        { kind: 'schedule', in: 'todo', id: 's1', name: 'Nightly', bad: true, why: 'its last run failed', key: 'sched:s1@1' }];
+      drawBell(); out.read = { num: num(), waiting: bBell.classList.contains('waiting') };
+      ph.asks = [1, 2].map(id => ({ id, kind: 'root', node_name: 'box', why: `ask ${id}`, cmd: ['id'], left: 300 }));
+      toggleBell(true); await rest();
+      out.asked = { num: num(), waiting: bBell.classList.contains('waiting'), name: bBell.getAttribute('aria-label'), groups: groups() };
+      out.bars = { read: bar(/was read/), update: bar(/container update/), failed: bar(/Nightly/) };
+      const hit = document.querySelector('#bellPanel [data-ballow="1"]').getBoundingClientRect(), deny = document.querySelector('#bellPanel [data-bdeny="1"]').getBoundingClientRect();
+      out.sizes = { approve: Math.round(hit.height), deny: Math.round(deny.height), apart: Math.round(hit.left - deny.right), tap: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap')) };
+      document.querySelector('#bellPanel [data-ballow="1"]').click(); await rest();
+      out.one = { open: !bellPanel.hidden && bellOpen, num: num() };
+      document.querySelector('#bellPanel [data-bdeny="2"]').click(); await rest();
+      out.both = { open: bellOpen, num: num() };
+    }finally{ refresh = realRefresh; phFetch = realFetch; state.attention = was.att; state.ci_red = was.ci; state.two_factor_due = was.tf; ph = was.ph; drawBell(); }
+    return out;
+  });
+  ok(bell.update.num === '' && bell.update.name === 'notifications', `an update that waits puts no number on the bell (${JSON.stringify(bell.update)})`);
+  ok(bell.read.num === '1' && !bell.read.waiting, `...a coding agent's sign-in that was read is one, with nothing waiting on an answer (${JSON.stringify(bell.read)})`);
+  ok(bell.asked.num === '3' && bell.asked.waiting && bell.asked.name === 'notifications, 3 need you', `...and two asks beside it make three, in gold (${bell.asked.num}, ${bell.asked.name})`);
+  const [needs, todo, recent] = bell.asked.groups;
+  ok(bell.asked.groups.length === 3 && /^Needs you · 3$/.test(needs[0]) && /ask 1/.test(needs[1][0]) && /was read/.test(needs[1][2])
+     && /^To do · 2$/.test(todo[0]) && /^Recent$/.test(recent[0]), `the bell is Needs you, the asks first, then To do, then Recent (${bell.asked.groups.map(g => `${g[0]}: ${g[1].length}`).join('; ')})`);
+  ok(recent[1].length <= 5 && recent[1].some(t => /rebuild web on box: succeeded.*Its log/.test(t)) && recent[1].some(t => /short of room.*over after 2 h/.test(t)) && !recent[1].some(t => /CI failing/.test(t)),
+     `...Recent the latest of the history, a trouble that is over saying how long it was, and none that goes on (${recent[1].join(' | ')})`);
+  ok(bell.bars.read === bell.bars.failed && bell.bars.update !== bell.bars.failed, `a row that is broken keeps its red bar wherever it stands, and an update has none (${JSON.stringify(bell.bars)})`);
+  ok(bell.sizes.approve >= bell.sizes.tap && bell.sizes.deny >= bell.sizes.tap && bell.sizes.apart >= 12, `Approve and Deny are a button's height and stand apart (${JSON.stringify(bell.sizes)})`);
+  ok(bell.one.open && bell.one.num === '2' && !bell.both.open && bell.both.num === '1',
+     `an answer leaves the bell open while another waits, and the last one shuts it (${JSON.stringify([bell.one, bell.both])})`);
+  await page.waitForFunction(() => document.getElementById('bellPanel').hidden, null, { timeout: 5000 }).catch(() => {});
   await page.click('#bBell');
   await page.waitForSelector('#bellPanel:not([hidden]) #bellAll', { timeout: 5000 });
-  const recent = await page.$$eval('#bellPanel .bnote:not(.ask):not(.att):not(.asked)', ns => ns.length);
-  ok(recent <= 5, `the bell shows the latest five of what was said (${recent})`);
   await page.click('#bellAll');
   await page.waitForFunction(() => tabOf(panes[0])?.kind === 'notices' && location.hash === '#/notifications', null, { timeout: 10000 });
   // Hidden when its closing tween lands.
@@ -103,41 +160,39 @@ await section("the bell: a short list, and See all", async () => {
      'See all shuts the bell and opens the Notifications page, at #/notifications');
 });
 
-// ---- the page's history: chips, delete, clear --------------------------------
+// ---- the page's history: by day, chips, search, delete, clear ----------------
 await section("the page's history", async () => {
-  await page.waitForSelector('.noticestab .ntrow', { timeout: 15000 });
-  const n0 = await page.$$eval('.noticestab .ntrow', rs => rs.length);
-  ok(n0 >= 7, `the history lists what was said (${n0} rows)`);
-  // Each row says how long ago, from the seconds the record keeps
-  // (handed milliseconds, every row landed in the future and read "just now").
-  await page.route('**/api/notices', async r => {
-    const res = await r.fetch(); const j = await res.json();
-    (j.notices || []).forEach(x => { x.at -= 7200; });
-    await r.fulfill({ response: res, json: j });
-  });
+  plantHistory([{ text: 'CI failing in alpha', kind: 'trouble', level: 'bad', at: now - MIN, open: true, sub: '2 of 214', go: { to: 'git', id: 'alpha' } },
+    { text: 'install rust on box: failed', kind: 'job', level: 'bad', at: now - 2 * MIN, job: 'j_2b' },
+    { text: 'You approved: root on box', kind: 'ask', at: now - 3 * MIN, sub: 'docker image prune' },
+    { text: 'A disk is failing on box', kind: 'trouble', level: 'bad', at: now - 5 * DAY, over: now - DAY - 60, times: 1, go: { to: 'storage', id: 'n_box' } },
+    { text: 'Put away: nginx update on box', kind: 'away', at: now - 4 * DAY, keys: ['nginx:n_box@y'] },
+    { text: 'CI failing in a-space-that-is-gone', kind: 'trouble', level: 'bad', at: now - 6 * DAY, over: now - 5 * DAY, go: { to: 'git', id: 'a-space-that-is-gone' } }]);
   await page.evaluate(() => loadNotices());
-  const whens = await until(() => page.$$eval('.noticestab .ntrow .sub', rs => rs.map(r => r.textContent))
-    .then(t => t.length && t.every(x => /2 h ago/.test(x)) ? t : null), 5000);
-  await page.unroute('**/api/notices');
-  await page.evaluate(() => loadNotices());
-  ok(whens, `a notice said two hours ago reads "2 h ago" (${(whens || []).slice(0, 1).join('')})`);
-  // All counts what is kept, once each: a failure is a kind as well.
-  {
-    // What is kept is the rows the list holds under All (the bar's count
-    // went with the page heads: the All chip is that number).
-    const kept = await page.evaluate(() => String((noticesData || []).length));
-    const allChip = await page.$eval('.noticestab [data-ntchip=""]', b => (/\d+/.exec(b.textContent) || [])[0]);
-    ok(kept && kept === allChip, `the All chip counts what is kept (${allChip} of ${kept} kept)`);
-  }
-  await page.click('.noticestab [data-ntchip="bad"]');
-  await page.waitForFunction(() => [...document.querySelectorAll('.noticestab .ntrow')].every(r => r.classList.contains('bad')), null, { timeout: 5000 });
-  ok(await page.$$eval('.noticestab .ntrow', rs => rs.length === 1 && /stack 6/.test(rs[0].textContent)),
-     'the Failures chip narrows it to the failures');
+  await page.waitForFunction(() => document.querySelectorAll('.noticestab .ntrow').length === 6, null, { timeout: 15000 });
+  const read = await page.evaluate(() => { const out = []; for (const k of document.querySelectorAll('.noticestab .ntday, .noticestab .ntrow'))
+    k.matches('.ntday') ? out.push([k.textContent, []]) : out.at(-1)[1].push({ text: k.textContent.replace(/\s+/g, ' ').trim(), go: k.querySelector('[data-ntgo]')?.textContent || '', over: k.classList.contains('over') }); return out; });
+  ok(read[0][0] === 'Today' && read[1][0] === 'Yesterday' && read.length === 4 && read[1][1].length === 1 && /disk is failing/.test(read[1][1][0].text),
+     `the history is by day, a trouble under the day it was over (${read.map(([d, r]) => `${d}: ${r.length}`).join('; ')})`);
+  ok(/since \d.*, still so/.test(read[0][1][0].text) && read[0][1][0].go === 'Git view' && /over at .*, after 4 days · came back once/.test(read[1][1][0].text) && read[1][1][0].over,
+     `...one that goes on says since when, one that is over how long it was (${read[0][1][0].text} | ${read[1][1][0].text})`);
+  ok(read[0][1][1].go === 'Its log' && read[1][1][0].go === 'Storage page' && read.at(-1)[1].at(-1).go === '', `...each leads to what it is about, and one about a space that is gone leads nowhere (${read.flatMap(([, r]) => r.map(x => x.go || '-')).join(', ')})`);
+  const chips = await page.$$eval('.noticestab [data-ntchip]', bs => bs.map(b => b.textContent.replace(/\s+/g, ' ').trim()));
+  ok(chips.join('; ').replace(/ /g, '') === 'All6;Problems4;Requests1;Jobs1;Putaway1', `the chips say what each holds, a failed job among the problems too (${chips.join('; ')})`);
+  // Searched: every word, in what it says and the line under it.
+  await page.fill('#ntFind', 'prune ROOT');
+  await page.waitForFunction(() => document.querySelectorAll('.noticestab .ntrow').length === 1, null, { timeout: 5000 });
+  ok(await page.evaluate(() => /You approved/.test(document.querySelector('.noticestab .ntrow').textContent) && document.activeElement?.id === 'ntFind' && !document.getElementById('ntClear')),
+     'the search narrows it by words, keeps the typing, and offers no Clear for what it does not show');
+  await page.fill('#ntFind', '');
+  await page.waitForFunction(() => document.querySelectorAll('.noticestab .ntrow').length === 6, null, { timeout: 5000 });
+  await page.click('.noticestab [data-ntchip="problems"]');
+  await page.waitForFunction(() => document.querySelectorAll('.noticestab .ntrow').length === 4, null, { timeout: 5000 });
+  ok((await page.$eval('#ntClear', b => b.textContent.trim())) === 'Clear problems', 'with a chip in force Clear says what it clears');
   // The chip on, pressed again, is no change: no fade.
   await page.waitForFunction(() => !document.querySelector('.fghost'), null, { timeout: 5000 });
-  await page.click('.noticestab [data-ntchip="bad"]');
+  await page.click('.noticestab [data-ntchip="problems"]');
   ok(await page.evaluate(() => !document.querySelector('.fghost')), 'the chip already on, pressed again, fades nothing');
-  await page.click('.noticestab [data-ntchip=""]');
   const first = await page.$eval('.noticestab .ntrow', r => r.dataset.nt);
   await page.click(`.noticestab [data-ntdel="${first}"]`);
   await page.waitForFunction(id => !document.querySelector(`.noticestab [data-nt="${id}"]`), first, { timeout: 10000,
@@ -148,12 +203,24 @@ await section("the page's history", async () => {
                    asked: performance.getEntriesByType("resource").filter(e => e.name.endsWith("/api/notices")).slice(-4)
                      .map(e => `${Math.round(e.startTime)}+${Math.round(e.duration)}:${e.responseStatus ?? "?"}`),
                    toasts: [...document.querySelectorAll(".toast")].map(t => t.textContent.trim().slice(0, 70)) }) });
-  ok(!(await api('/api/notices')).notices.some(n => n.id === first), 'a row\'s × deletes it, on the record too');
+  ok(!(await history()).some(n => n.id === first), 'a row\'s × deletes it, on the record too');
+  await page.click('#ntClear');
+  await page.waitForFunction(() => !document.querySelector('.noticestab .ntrow'), null, { timeout: 10000 });
+  const left = (await until(async () => { const h = await history(); return h.length === 2 ? h : null; }, 5000) || await history()).map(n => n.kind);
+  ok(left.join() === 'ask,away', `Clear problems takes the problems, a failed job's among them, and leaves the rest (${left.join()})`);
+  await page.click('.noticestab [data-ntchip=""]');
+  // What was put away comes back from here, and its entry has said its piece.
+  await page.waitForSelector('.noticestab [data-ntback]', { timeout: 5000 });
+  const back = page.waitForRequest(r => r.url().endsWith('/api/bell') && r.method() === 'POST', { timeout: 10000 });
+  await page.click('.noticestab [data-ntback]');
+  const sent = (await back).postDataJSON();
+  ok(sent.action === 'restore' && sent.keys.join() === 'nginx:n_box@y' && await until(async () => (await history()).length === 1),
+     `Show again brings back that one row alone, and its entry goes (${JSON.stringify(sent)})`);
   const says = await page.$eval('#ntClear', b => b.textContent.trim());
   await page.click('#ntClear');
   await page.waitForFunction(() => !document.querySelector('.noticestab .ntrow'), null, { timeout: 10000 });
-  ok(says === 'Clear history' && (await api('/api/notices')).notices.length === 0,
-     `Clear history empties the record, asked first, and says what it clears: Active is never cleared (${says})`);
+  ok(says === 'Clear history' && await until(async () => !(await history()).length),
+     `Clear history empties the record, asked first, and says what it clears (${says})`);
 });
 
 // ---- an ask: answered on the row, its long part in a scrolling box -----------
@@ -162,16 +229,12 @@ await section("a chip's change never draws one row over another", async () => {
   // fading in and out, their words over each other. Sampled every frame
   // through each change, on a phone's width where rows are tallest.
   await page.setViewportSize({ width: 393, height: 852 });
-  await page.evaluate(async () => {
-    const long = 'Approved: root on a node (sh -c journalctl --list-boots --no-pager | tail -3; journalctl -b -1 -o short-iso | grep -i -E oom|out of memory|killed process|memory pressure|hung)';
-    const items = [];
-    for (let i = 0; i < 9; i++) items.push(i % 3 === 0 ? { text: `${long} ${i}`, kind: 'ask' } : { text: `A short thing said ${i}`, kind: 'said' });
-    await postJSON('/api/notices', { action: 'add', items });
-    loadNotices();
-  });
+  const long = 'You approved: root on a node (sh -c journalctl --list-boots --no-pager | tail -3; journalctl -b -1 -o short-iso | grep -i -E oom|out of memory|killed process|memory pressure|hung)';
+  plantHistory(Array.from({ length: 9 }, (_, i) => i % 3 === 0 ? { text: `${long} ${i}`, kind: 'ask' } : { text: `A short job ${i}: succeeded`, kind: 'job' }));
+  await page.evaluate(() => { loadNotices(); });
   await page.waitForFunction(() => document.querySelectorAll('.noticestab .ntrow').length >= 9, null, { timeout: 15000 });
   const hits = [];
-  for (const chip of ['ask', 'said', '', 'ask', '']){
+  for (const chip of ['ask', 'job', '', 'ask', '']){
     const seen = await page.evaluate(async chip => {
       document.querySelector(`.noticestab [data-ntchip="${chip}"]`).click();
       const out = [];
@@ -221,12 +284,10 @@ await section("an ask: answered on the row, its long part in a scrolling box", a
   ok(answered.scrolls, '...its compose file whole in a box that scrolls inside itself');
   ok(answered.calls.length === 1 && answered.calls[0].action === 'allow' && answered.calls[0].id === 41,
      `...and Approve answers it (${JSON.stringify(answered.calls)})`);
-  const rec = await until(async () => ((await api('/api/notices')).notices || []).find(n => n.kind === 'ask'));
-  ok(rec && /^Approved: container web on sandbox/.test(rec.text), `...an answer kept on the record as an answer (${rec?.text})`);
-  // ...with what it okayed, read again in History behind the same fold
-  // (an approved push's lines were nowhere to be read).
-  ok(rec?.what === 'the compose file' && /^services:\n  web:\n    image: nginx/.test(rec?.detail || ''),
-     `...the record keeping what it okayed, whole (${rec?.what}, ${(rec?.detail || '').length} characters)`);
+  // What it okayed is on the history, as the controller writes it there
+  // (unit/test_troubles.py), read again behind the same fold.
+  plantHistory([{ text: 'You approved: container web on sandbox', kind: 'ask', what: 'the compose file', detail: 'services:\n' + '  web:\n    image: nginx\n'.repeat(80) }]);
+  const rec = (await history())[0];
   await page.evaluate(() => { ph = { ...(ph || {}), asks: [] }; loadNotices(); });
   const hist = await until(() => page.evaluate(id => {
     const row = document.querySelector(`.noticestab .ntrow[data-nt="${id}"]`), d = row?.querySelector('details.ntlong');
@@ -262,18 +323,6 @@ await section("an ask: answered on the row, its long part in a scrolling box", a
   const back = await until(() => page.evaluate(s => { const d = document.querySelector(s); return d && tabOf(panes[0])?.kind === 'notices' ? { open: d.open } : null; }, histSel));
   ok(slid && keptOpen && back && back.open === false,
      `...sliding open over its height as every fold does, open while the page is read, through its redraw, and shut again when it is come back to (${JSON.stringify({ slid, keptOpen, back })})`);
-  // A denial keeps none: what it refused went nowhere.
-  const denied = await page.evaluate(async () => {
-    const real = phFetch;
-    phFetch = () => Promise.resolve();
-    ph = { ...(ph || {}), asks: [{ id: 42, kind: 'push', project: 'alpha', why: 'lines that look like a secret',
-      cmd: ['git', 'push'], left: 300, asker: 'test', detail: '+ token=abc' }] };
-    askAnswer(42, false);
-    phFetch = real;
-    ph = { ...(ph || {}), asks: [] };
-  });
-  const no = await until(async () => ((await api('/api/notices')).notices || []).find(n => /^Denied: /.test(n.text)));
-  ok(no && !no.detail && !no.what, `...while a denied ask's lines are not kept (${JSON.stringify(no).slice(0, 160)})`);
   await page.evaluate(() => drawPanes());
 });
 
@@ -303,11 +352,11 @@ await section("a job's toast follows the job, and its end is kept", async () => 
   // toast stays and nothing waiting on its end is told. The reads of the one
   // job are stood in, and what would be kept of its end is held here.
   const followed = await page.evaluate(async () => {
-    const id = 'j_suite_followed', realGet = getJSON, realKeep = keepNotice;
+    const id = 'j_suite_followed', realGet = getJSON, realPost = postJSON;
     const out = { blips: [], kept: [] };
     let answer = null, asked = 0, ended = [];
     getJSON = (path, o) => path.includes('/api/v1/jobs?id=' + id) ? (asked++, Promise.resolve(answer)) : realGet(path, o);
-    keepNotice = n => { out.kept.push(n.text); };
+    postJSON = (path, body) => path === '/api/job-follow' ? (out.kept.push(body.label ? 'followed' : 'ended'), Promise.resolve({ ok: true })) : realPost(path, body);
     try{
       answer = { error: 'the controller did not answer', unreached: true };
       notifyJob(id, 'a followed job', j => { ended.push(j.state); });
@@ -330,7 +379,7 @@ await section("a job's toast follows the job, and its end is kept", async () => 
       await jobToastsCheck();
       out.gone = { followed: jobToasts.has(id), ended: ended.join() };
     }finally{
-      getJSON = realGet; keepNotice = realKeep; jobToasts.delete(id);
+      getJSON = realGet; postJSON = realPost; jobToasts.delete(id);
       clearTimeout(jobToastsTimer); jobToastsTimer = null;
     }
     return out;
@@ -338,8 +387,8 @@ await section("a job's toast follows the job, and its end is kept", async () => 
   ok(JSON.stringify(followed.blips) === '[[true,true,0],[true,true,0]]',
      `a read of a followed job that is not answered, or answered by something in between, leaves it followed and its toast up (${JSON.stringify(followed.blips)})`);
   ok(followed.end && !followed.end.followed && followed.end.ended === 'succeeded' && followed.end.asked === 1
-     && followed.end.said === 'a followed job: succeeded' && followed.kept.join() === 'a followed job: succeeded',
-     `...its end is said, kept and told once when two checks are asked at once (${JSON.stringify(followed.end)} ${followed.kept.join(' | ')})`);
+     && followed.end.said === 'a followed job: succeeded' && followed.kept.join() === 'followed,ended,followed',
+     `...its end is said, handed to the history and told once when two checks are asked at once (${JSON.stringify(followed.end)} ${followed.kept.join(' | ')})`);
   ok(followed.gone && !followed.gone.followed && followed.gone.ended === 'gone'
      && await page.waitForSelector('#suiteGoneToast', { state: 'detached', timeout: 10000 }).then(() => true, () => false),
      `...and a job the controller has not got is let go, its toast shut and whoever waited on its end told (${JSON.stringify(followed.gone)})`);
@@ -458,7 +507,7 @@ await section("a session an outage held is offered back", async () => {
   ok(row && row.startsWith('0: '), `...first of what needs attention, above the updates (${row})`);
   ok(row && /test's Claude session on sandbox/.test(row) && /Resume/.test(row),
      `a session an outage held is a bell row naming whose it is and where it runs, with Resume (${row})`);
-  // It blocks work, so it is Active: over Earlier in the bell with
+  // It blocks work, so it needs you: over To do in the bell with
   // no Dismiss, and on the Notifications page over History with no ×.
   const bellPlace = await page.evaluate(() => {
     const kids = [...document.querySelectorAll('#bellPanel .bgroup, #bellPanel .bnote')];
@@ -466,17 +515,17 @@ await section("a session an outage held is offered back", async () => {
     const head = kids.slice(0, kids.indexOf(r)).reverse().find(k => k.matches('.bgroup'));
     return { under: head?.textContent.trim() || '', dismiss: !!r?.querySelector('[data-bdismiss]') };
   });
-  ok(/^Active/.test(bellPlace.under) && !bellPlace.dismiss, `...under Active in the bell, with no Dismiss (${JSON.stringify(bellPlace)})`);
+  ok(/^Needs you/.test(bellPlace.under) && !bellPlace.dismiss, `...under Needs you in the bell, with no Dismiss (${JSON.stringify(bellPlace)})`);
   await page.evaluate(() => { toggleBell(false); openNotices(); });
   const onPage = await until(() => page.evaluate(() => {
-    const act = document.querySelector('.noticestab details[data-sect="notices:active"]');
+    const act = document.querySelector('.noticestab details[data-sect="notices:needs"]');
     const r = act && [...act.querySelectorAll('.bnote')].find(n => /stopped for the update/.test(n.textContent));
     const hist = document.querySelector('.noticestab details[data-sect="notices:history"]');
     return r ? { x: !!act.querySelector('[data-ntdel]'), dismiss: !!r.querySelector('[data-bdismiss]'),
                  above: !!(hist && (act.compareDocumentPosition(hist) & Node.DOCUMENT_POSITION_FOLLOWING)) } : null;
   }), 15000, 500);
   ok(onPage && !onPage.x && !onPage.dismiss && onPage.above,
-     `...and on the Notifications page it is under Active, above History, with no × and no Dismiss (${JSON.stringify(onPage)})`);
+     `...and on the Notifications page it is under Needs you, above History, with no × and no Dismiss (${JSON.stringify(onPage)})`);
   await page.evaluate(() => toggleBell(true));
   rmSync(`${DIR}/sandboxdata/held.json`, { force: true });
   // Pressed twice before the first send is back: one line, not two.
@@ -555,12 +604,15 @@ await section("on a phone the stack spans the width above the dock's line", asyn
   ok(await asked === false && page.dialogs.at(-1).includes('asks for more than its own directory:\n\u2022 proxy mounts the docker socket'),
      '...and Cancel is its no, the parts said to whoever answers as words');
   await page.evaluate(() => document.querySelectorAll('#toast .tst').forEach(t => t.remove()));
-  // ...and the page there shows one section, History while nothing waits.
-  await page.evaluate(() => { openNotices(); notify('one for the phone'); });
+  // ...and the page there shows one section, its first, as every page does:
+  // To do while an update waits, else History.
+  plantHistory([{ text: 'rebuild web on box: succeeded', kind: 'job', job: 'j_3c' }]);
+  await page.evaluate(() => { openNotices(); loadNotices(); });
   await until(() => page.evaluate(() => !!document.querySelector('.noticestab .ntrow')), 10000);
   const open = await page.$$eval('.noticestab details.sect[open]', ds => ds.map(d => d.dataset.sect));
-  ok(open.length === 1 && open[0] === 'notices:history' && !(await page.$('.noticestab details[data-sect="notices:active"]')),
-     `on a phone, with nothing waiting, the page is its History, open (${open.join(', ')})`);
+  const first = await page.$eval('.noticestab details.sect', d => d.dataset.sect);
+  ok(open.length === 1 && open[0] === first && !(await page.$('.noticestab details[data-sect="notices:needs"]')),
+     `on a phone, with nothing that needs you, the page opens on its first section alone (${open.join(', ')} of ${first})`);
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 

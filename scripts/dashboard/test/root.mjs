@@ -72,8 +72,7 @@ ok(/load the binder module/.test(askText) && /alpha asks to run this as root on 
    'the Nodes page shows the request above the node: the reason, the exact command, whose it is, and how long is left');
 ok(await page.$('.phask') === null, '...and the Phone page is not where it goes');
 await page.waitForFunction(
-  () => { const d = document.querySelector('#bBell .dot');
-          return d && !d.hidden && d.classList.contains('ask'); }, null, { timeout: 15000 });
+  () => document.getElementById('bBell').classList.contains('waiting') && !document.querySelector('#bBell .num').hidden, null, { timeout: 15000 });
 await page.click('#bBell');
 await page.waitForSelector('#bellPanel .bnote.ask', { timeout: 10000 });
 const bell = await page.$eval('#bellPanel .bnote.ask', e => e.textContent);
@@ -107,25 +106,30 @@ const sysjob = jobs.find(j => j.type === 'system' && j.node === sandbox.id);
 ok(sysjob && sysjob.state === 'succeeded',
    `the run is a system job on that node, finished (${sysjob?.state || 'no system job found'})`);
 
-// ---- the bell: Active over Earlier ----------------------------------------
-// What waits on an answer is pinned at the top of Active in gold, every one
-// of them; answered or expired it moves to Earlier, plain, saying how it went.
-await section("the bell: Active over Earlier", async () => {
+// ---- the bell: Needs you over Recent ---------------------------------------
+// What waits on an answer is pinned at the top of Needs you in gold, every
+// one of them; answered, it is on the history of everybody it waited on, and
+// under Recent, saying who answered and how it went.
+await section("the bell: Needs you over Recent", async () => {
   const bellRows = () => page.evaluate(() => {
     const p = document.getElementById('bellPanel');
     const kids = [...p.querySelectorAll('.bgroup, .bnote')];
     const at = w => kids.findIndex(k => k.matches('.bgroup') && k.textContent.trim().startsWith(w));
-    return { active: at('Active'), earlier: at('Earlier'),
+    return { needs: at('Needs you'), recent: at('Recent'),
              rows: kids.map((k, i) => ({ i, cls: k.className, text: k.textContent.replace(/\s+/g, ' ').trim() })) };
   });
-  await page.evaluate(() => phFetch());
+  const past = async re => (((await api('/api/notices')).body.notices) || []).find(n => n.kind === 'ask' && re.test(n.sub || ''));
+  const kept = await until(async () => { const n = await past(/load the binder module/); return n || null; }, 15000, 500);
+  ok(kept && kept.text === 'You approved: root on sandbox' && /echo root-ran-here/.test(kept.sub),
+     `an allowed ask is on the history, written by the controller: who answered, and what ran (${JSON.stringify(kept)})`);
+  await page.evaluate(() => refresh());
   await page.click('#bBell');
   await page.waitForSelector('#bellPanel:not([hidden])', { timeout: 5000 });
   let seen = await until(async () => { const b = await bellRows();
-    return b.rows.some(r => /\basked\b/.test(r.cls) && /root on sandbox/.test(r.text)) ? b : null; }, 15000, 500);
-  const done = seen?.rows.find(r => /\basked\b/.test(r.cls) && /root on sandbox/.test(r.text));
-  ok(done && seen.earlier >= 0 && done.i > seen.earlier && !/\bask\b/.test(done.cls) && /approved/.test(done.text) && !/needs your answer/.test(done.text),
-     `an allowed ask moves to Earlier, plain, saying it was approved (${done?.text.slice(0, 90)})`);
+    return b.rows.some(r => /\bpast\b/.test(r.cls) && /You approved: root on sandbox/.test(r.text)) ? b : null; }, 15000, 500);
+  const done = seen?.rows.find(r => /\bpast\b/.test(r.cls) && /root on sandbox/.test(r.text));
+  ok(done && seen.recent >= 0 && done.i > seen.recent && !/\bask\b/.test(done.cls) && !/needs your answer/.test(done.text),
+     `...and under the bell's Recent, plain (${done?.text.slice(0, 90)})`);
   await page.keyboard.press('Escape');
   const one = await api('/api/phone', { action: 'ask', kind: 'root', why: 'the first of two', cmd: ['true'], project: 'alpha' });
   const two = await api('/api/phone', { action: 'ask', kind: 'root', why: 'the second of two', cmd: ['true'], project: 'alpha' });
@@ -134,18 +138,17 @@ await section("the bell: Active over Earlier", async () => {
   seen = await until(async () => { const b = await bellRows();
     return b.rows.filter(r => /\bask\b/.test(r.cls) && /of two/.test(r.text)).length === 2 ? b : null; }, 15000, 500);
   const asks = seen ? seen.rows.filter(r => /\bask\b/.test(r.cls)) : [];
-  ok(seen && seen.active === 0 && asks.length === 2 && asks.every(r => r.i > seen.active && (seen.earlier < 0 || r.i < seen.earlier))
+  ok(seen && seen.needs === 0 && asks.length === 2 && asks.every(r => r.i > seen.needs && (seen.recent < 0 || r.i < seen.recent))
      && asks[0].i === 1,
-     `two asks queued both stand at the top of Active, in gold (${asks.map(r => r.text.slice(0, 40)).join(' | ')})`);
+     `two asks queued both stand at the top of Needs you, in gold (${asks.map(r => r.text.slice(0, 40)).join(' | ')})`);
   await page.click(`#bellPanel [data-bdeny="${one.body.id}"]`);
-  await page.evaluate(() => phFetch());
-  await page.click('#bBell');
+  // The bell stays open for the other, and the one denied moves to Recent in it.
   seen = await until(async () => { const b = await bellRows();
-    return b.rows.some(r => /\basked\b/.test(r.cls) && /the first of two/.test(r.text)) ? b : null; }, 15000, 500);
-  const denied = seen?.rows.find(r => /\basked\b/.test(r.cls) && /the first of two/.test(r.text));
+    return b.rows.some(r => /\bpast\b/.test(r.cls) && /You denied: root on sandbox/.test(r.text)) ? b : null; }, 15000, 500);
+  const denied = seen?.rows.find(r => /\bpast\b/.test(r.cls) && /You denied/.test(r.text));
   const still = seen?.rows.find(r => /\bask\b/.test(r.cls) && /the second of two/.test(r.text));
-  ok(denied && denied.i > seen.earlier && /denied/.test(denied.text) && still && still.i < seen.earlier,
-     `the one denied moves to Earlier, saying so, and the other still waits in Active (${denied?.text.slice(0, 60)})`);
+  ok(denied && still && still.i < seen.recent && denied.i > seen.recent && !(await page.$eval('#bellPanel', e => e.hidden)),
+     `the one denied moves to Recent in a bell that stays open, and the other still waits (${denied?.text.slice(0, 60)})`);
   await api('/api/phone', { action: 'deny', id: two.body.id });
   await page.keyboard.press('Escape');
 });

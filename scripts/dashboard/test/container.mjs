@@ -64,8 +64,7 @@ ok((await api('/api/phone', { action: 'allow', id: asked.body.id }, other)).body
 
 // ---- where it shows: the bell, with the file under the reason ----------------
 await page.waitForFunction(
-  () => { const d = document.querySelector('#bBell .dot');
-          return d && !d.hidden && d.classList.contains('ask'); }, null, { timeout: 15000 });
+  () => document.getElementById('bBell').classList.contains('waiting') && !document.querySelector('#bBell .num').hidden, null, { timeout: 15000 });
 await page.click('#bBell');
 await page.waitForSelector('#bellPanel .bnote.ask', { timeout: 10000 });
 const bell = await page.$eval('#bellPanel .bnote.ask', e => ({
