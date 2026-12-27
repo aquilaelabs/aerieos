@@ -8,6 +8,7 @@ import socket
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -168,6 +169,11 @@ class Ftp(unittest.TestCase):
         self.assertIn("six-digit code right after it", got["why"])
         self.assertEqual(ftp.login("n1", "alpha", "ann", "password1000000", "10.0.0.5")["access"], "", "a code that is not the one")
         self.assertEqual(ftp.login("n1", "alpha", "ann", "password1123456", "10.0.0.5"), {"access": "r"})
+        # A right sign-in is no wrong password: a client that opens many
+        # connections neither slows its account nor has its node held.
+        with mock.patch.object(users, "pw_missed", side_effect=AssertionError("counted as a wrong password")):
+            for _ in range(8):
+                self.assertEqual(ftp.login("n1", "alpha", "ann", "password1123456", "10.0.0.5"), {"access": "r"})
         self.assertEqual(ftp.login("n1", "alpha", "ann", "wrong123456", "10.0.0.5")["access"], "")
         # An account with none signs in as before, whatever its password ends in.
         self.assertEqual(ftp.login("n1", "alpha", "adm", "password1", "10.0.0.5"), {"access": "rw"})

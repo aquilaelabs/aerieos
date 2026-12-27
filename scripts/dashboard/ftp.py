@@ -370,35 +370,41 @@ def login(node, project, name, password, addr):
     # Counted against the node the login came through as well as the
     # address it names: the node writes that address, so a node
     # changing it on every try was never held.
-    password = str(password or "")
-    u = users.authenticate(str(name or ""), password, where=f"node:{node}")
+    name, password = str(name or ""), str(password or "")
     # An account with two-factor sign-in types its password with its
     # authenticator's six digits right after it, the one way an FTP client
     # can carry a code: its password alone opened its files here, where it
-    # opens nothing anywhere else.
-    if u and mfa is not None and mfa.enabled(u.get("uid", "")):
-        _failed(addr)
-        audit(u["name"], "ftp-login-refused", project, {"addr": addr, "why": "its password alone, and the account has two-factor sign-in"})
-        return {"access": "", "why": "This account has two-factor sign-in: give your password with your authenticator's "
-                                     "six-digit code right after it."}
-    if not u and mfa is not None and len(password) > 6 and password[-6:].isdigit():
-        cand = users.authenticate(str(name or ""), password[:-6], where=f"node:{node}")
-        if cand and mfa.enabled(cand.get("uid", "")):
-            # The account's hold on wrong codes is the web sign-in's too: an
-            # FTP client guessing codes was held by nothing but the node's
-            # password count.
-            keys = (f"acct:{cand['uid']}",)
-            if mfa.held(*keys):
-                _failed(addr)
-                return {"access": "", "why": "Too many wrong codes for this account; try again in a few minutes."}
-            if mfa.totp_check(cand["uid"], password[-6:]):
-                u = cand
-            else:
-                mfa.missed(*keys)
-                audit(cand["name"], "2fa-wrong", project, {"addr": addr, "door": "ftp"})
+    # opens nothing anywhere else. Read that way first for such an account:
+    # tried whole first, every right sign-in counted as a wrong password, and
+    # a client that opens several connections slowed its own account and, in
+    # a while, had its node held.
+    two = mfa is not None and mfa.enabled((users.get(name) or {}).get("uid", ""))
+    u = coded = None
+    if two and len(password) > 6 and password[-6:].isdigit():
+        coded = users.authenticate(name, password[:-6], where=f"node:{node}")
+    if coded:
+        # The account's hold on wrong codes is the web sign-in's too: an
+        # FTP client guessing codes was held by nothing but the node's
+        # password count.
+        keys = (f"acct:{coded['uid']}",)
+        if mfa.held(*keys):
+            _failed(addr)
+            return {"access": "", "why": "Too many wrong codes for this account; try again in a few minutes."}
+        if mfa.totp_check(coded["uid"], password[-6:]):
+            u = coded
+        else:
+            mfa.missed(*keys)
+            audit(coded["name"], "2fa-wrong", project, {"addr": addr, "door": "ftp"})
+    else:
+        u = users.authenticate(name, password, where=f"node:{node}")
+        if u and two:
+            _failed(addr)
+            audit(u["name"], "ftp-login-refused", project, {"addr": addr, "why": "its password alone, and the account has two-factor sign-in"})
+            return {"access": "", "why": "This account has two-factor sign-in: give your password with your authenticator's "
+                                         "six-digit code right after it."}
     if not u:
         _failed(addr)
-        audit(f"ftp:{addr}", "ftp-login-failed", project, {"name": str(name or "")[:60]})
+        audit(f"ftp:{addr}", "ftp-login-failed", project, {"name": name[:60]})
         return denied
     access, why = access_for(u, project, "ftp")
     if not access:
