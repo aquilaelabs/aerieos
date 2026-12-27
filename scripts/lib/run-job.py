@@ -54,8 +54,7 @@ if session and os.environ.get("AERIE_RUN_SUITES"):
                               "workers": int(env.get("AERIE_TEST_WORKERS") or 1), "coverage": bool(env.get("AERIE_COVERAGE"))})
     need(r)
     print(f"{SAY} a run on the test node {r['node']} is a person's to allow: ask #{r['id']} is with {r['to']}", flush=True)
-    o = waits.outcome(auth, r["id"], "the run on the test node was not allowed",
-                      "the suites start there once it is allowed, and aerie jobs shows them")
+    o = waits.outcome(auth, r["id"], "the run on the test node was not allowed")
     if o.get("code"):
         sys.exit(f"{SAY} ERROR: {o.get('out') or 'the run would not start'}")
     r = {"job": o["out"], "node": nid}

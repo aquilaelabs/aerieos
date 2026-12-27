@@ -218,8 +218,7 @@ def rebuild():
         rid = r["id"]
         print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{rid}), waiting up "
               "to 15 minutes for Approve on the dashboard's Containers page or bell", file=sys.stderr)
-        o = waits.outcome(auth, rid, "the rebuild was not allowed",
-                          "the ask stays on the bell, and Approve there still builds it")
+        o = waits.outcome(auth, rid, "the rebuild was not allowed")
         if o.get("code"):
             sys.exit(f"{SAY} ERROR: {o.get('out') or 'the rebuild would not start'}")
         r = {"job": o.get("out")}

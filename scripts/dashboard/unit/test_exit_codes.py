@@ -47,10 +47,15 @@ class TheCodes(unittest.TestCase):
             with mock.patch.object(waits.bbapi, "request", lambda *a, **k: (200, {"state": "denied"})), self.assertRaises(SystemExit) as no:
                 waits.outcome("", 7, "the operator said no")
             with mock.patch.object(waits.bbapi, "request", lambda *a, **k: (200, {"state": "waiting"})), self.assertRaises(SystemExit) as quiet:
-                waits.outcome("", 8, "the operator said no", "the ask stays on the bell")
+                waits.outcome("", 8, "the operator said no")
+            asked = []
+            with mock.patch.object(waits.bbapi, "request", lambda *a, **k: asked.append(1) or (200, {"state": "expired"})), self.assertRaises(SystemExit) as over:
+                waits.outcome("", 9, "the operator said no")
+        self.assertEqual((over.exception.code, len(asked)), (say.EXIT_UNANSWERED, 1), "one the controller says is over is waited on no longer")
         self.assertEqual((no.exception.code, quiet.exception.code), (say.EXIT_DENIED, say.EXIT_UNANSWERED))
         self.assertIn(f"{product.said} the operator said no\n", err.getvalue())
-        self.assertIn(f"{product.said} nobody answered within fifteen minutes: the ask stays on the bell\n", err.getvalue())
+        self.assertIn(f"{product.said} nobody answered within fifteen minutes: nothing was done, and the ask is over: ask again "
+                      "when a person is there to answer\n", err.getvalue())
 
 
 class AVerbHeld(unittest.TestCase):
