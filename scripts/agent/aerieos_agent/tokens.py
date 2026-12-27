@@ -351,11 +351,11 @@ class TokensMixin:
         user = user_of(acct)
         return bool((self._tmux_as(user, ["list-sessions", "-F", "#{session_name}"], quiet=True) or "").strip())
 
-    def _seal_plain(self, acct, agent, home, rel, pw, opening=False):
+    def _seal_plain(self, acct, agent, home, rel, pw):
         """A plain sign-in in the home (a login, a refresh renamed over the
-        link, or one from before the switch) sealed, kept open while the
-        account works here or, with `opening`, for the terminal about to
-        start, and the plain file shredded with the link in its place. The
+        link, or one from before the switch) sealed, a copy of it left open
+        for the terminal about to start or the account's grace (GRACE_S),
+        and the plain file shredded with the link in its place. The
         one path the pass and a terminal's open both take: the file
         is newer than whatever is sealed or open, so both are written from
         it. False with no public key to seal it with yet, and the file then
@@ -367,10 +367,9 @@ class TokensMixin:
                 return False
             odir = os.path.join(OPEN_DIR, acct)
             of = os.path.join(odir, agent + ".json")
-            if opening or os.path.isdir(odir) or self._live(acct):
-                self._acct_open_dir(acct, pw)
-                write_atomic(of, data, mode=0o600, uid=pw.pw_uid, gid=pw.pw_gid)
-                self._tok_state()[0][(acct, agent)] = _stamp(os.lstat(of))
+            self._acct_open_dir(acct, pw)
+            write_atomic(of, data, mode=0o600, uid=pw.pw_uid, gid=pw.pw_gid)
+            self._tok_state()[0][(acct, agent)] = _stamp(os.lstat(of))
             # Written again while this one was being sealed: that file is
             # newer still, and is left whole for the next look to take.
             with contextlib.suppress(FileNotFoundError):
@@ -468,9 +467,14 @@ class TokensMixin:
             with contextlib.suppress(OSError):
                 if plain(home, rel, pw.pw_uid):
                     # A login, a refresh renamed over the link, or a
-                    # sign-in from before the switch: sealed, kept open
-                    # while the account works here, and the plain file gone.
-                    self._seal_plain(acct, agent, home, rel, pw)
+                    # sign-in from before the switch: sealed, and the plain
+                    # file gone. Left open for the grace though the account
+                    # has no session yet: a terminal brings the key for the
+                    # seals the controller has heard of, which this one is
+                    # not for as long as half a minute, and the first
+                    # session after a new account's sign-in was refused.
+                    if self._seal_plain(acct, agent, home, rel, pw):
+                        live[acct] = now
                 elif _opened(of, pw.pw_uid):
                     self._seal_changed(acct, agent, of, home, pw)
                 elif acct not in live:
@@ -598,7 +602,7 @@ class TokensMixin:
                         # is kept now, and the seal left from while it was
                         # on is behind it, as _tokens_back would leave them.
                         self.token_forget(acct, agent)
-                    elif self._seal_plain(acct, agent, home, rel, pw, opening=True):
+                    elif self._seal_plain(acct, agent, home, rel, pw):
                         some = True
                     continue
                 if _opened(of, pw.pw_uid):

@@ -158,6 +158,11 @@ class Case(unittest.TestCase):
         with mock.patch.object(tok.os, "geteuid", return_value=0):
             node.token_pass()
 
+    def later(self, s):
+        """The pass as it runs `s` seconds on."""
+        with mock.patch.object(tok.time, "time", return_value=tok.time.time() + s):
+            self.passes()
+
     def tk(self, node=None):
         """What the controller puts in a terminal's signed open for this
         account, from the census this agent reports."""
@@ -171,10 +176,12 @@ class Case(unittest.TestCase):
 
     def signed_in(self, data=FIRST, open_=True):
         """The account signed in and its sign-in sealed, with a copy open
-        (a session running) or with none."""
+        (a session running) or with none (its grace over)."""
         self.node.live = open_
         self.wrote_plain(data)
         self.passes()
+        if not open_:
+            self.later(tok.GRACE_S + 5)
         self.node.live = True
         self.assertEqual(self.sealed()[0], data)
         self.assertEqual(os.path.isfile(self.of), open_)
@@ -507,6 +514,21 @@ class OnePath(Case):
         how()
         self.assertEqual((self.linked(), self.opened(), self.sealed()), (True, NEWER, (NEWER, False)))
         return self.picture()
+
+    def test_a_sign_in_just_sealed_is_open_for_the_first_session(self):
+        # Signed in on the page, with no session here yet: the controller has
+        # not heard of the seal, so the first terminal brings no key for it.
+        self.node.live = False
+        self.wrote_plain(NEWER)
+        self.passes()
+        self.assertEqual((self.linked(), self.opened(), self.sealed()), (True, NEWER, (NEWER, False)))
+        self.assertEqual(mode(self.of), 0o600)
+        self.later(tok.GRACE_S - 20)
+        self.assertEqual(self.opened(), NEWER)
+        # Nobody opened a terminal: closed when the grace is over, sealed still.
+        self.later(tok.GRACE_S + 5)
+        self.assertFalse(os.path.lexists(self.of))
+        self.assertEqual(self.sealed(), (NEWER, False))
 
     def test_the_pass_and_a_terminal_open_leave_a_plain_file_the_same(self):
         by_pass, by_open = self.after(self.passes), self.after(self.opens)
