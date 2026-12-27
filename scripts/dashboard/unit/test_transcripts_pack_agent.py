@@ -164,6 +164,19 @@ class StepsLog(unittest.TestCase):
         self.assertEqual(said[0][:2], ("you", "can you fix the bugs"))
         self.assertEqual(said[1], ("claude", "Looking at them.", ["one bug open", "a node"]))
 
+    def test_a_tool_calls_words_are_read_by_the_agents_own_names_for_them(self):
+        was = agents.pack_source
+        self.addCleanup(lambda: setattr(agents, "pack_source", was))
+        pay = {"session": "s", "tool": "t", "input": "i", "args": {"command": "CommandLine", "file": ["TargetFile", "Path"], "pattern": "Query"}}
+        agents.pack_source = lambda: (("gemini", "Gemini", {**DUNLIN, "log": "steps", "hooks": {**DUNLIN["hooks"], "payload": pay}}),)
+        names = transcripts._arg_names("gemini")
+        for a, line in (({"CommandLine": "aerie bug", "WaitMsBeforeAsync": 500}, "$ aerie bug"), ({"TargetFile": "/w/a.py", "Content": "x"}, "/w/a.py"),
+                        ({"Path": "docs"}, "docs"), ({"Query": "def main", "Includes": []}, "def main"), ({"command": ["bash", "-c", "ls"]}, "$ ls"),
+                        ({"Other": 1}, '{"Other": 1}')):
+            self.assertEqual(transcripts._args(a, names), line)
+        # An agent whose hooks are one of the named shapes says none, and one with no row here has none.
+        self.assertEqual(transcripts._arg_names("nobody"), ((), ()))
+
 
 if __name__ == "__main__":
     unittest.main()

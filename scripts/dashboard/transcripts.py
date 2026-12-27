@@ -975,19 +975,33 @@ def _by_event(lines):
     return [line for _, _, line in sorted(keyed)]
 
 
-def _args(a):
+def _arg_names(agent):
+    """What the agent's own tools call a command, a file and a search, as its
+    manifest says for its hooks (hooks.payload.args): ((command names),
+    (file and pattern names))."""
+    a = agents.get(agent)
+    pay = ((a.row.get("hooks") or {}) if a else {}).get("payload")
+    said = pay.get("args") if isinstance(pay, dict) and isinstance(pay.get("args"), dict) else {}
+    named = lambda k: tuple(said[k]) if isinstance(said.get(k), list) else (said[k],) if said.get(k) else ()  # noqa: E731
+    return named("command"), named("file") + named("pattern")
+
+
+def _args(a, names=((), ())):
+    """A tool call's words on one line: the command it runs, else the file,
+    the search or the address it is for, else all of it. `names` are the
+    agent's own (_arg_names), read after the common ones."""
     if isinstance(a, str):
         try:
             a = json.loads(a)
         except ValueError:
             return a
     if isinstance(a, dict):
-        cmd = a.get("command")
+        cmd = next((a[k] for k in ("command", *names[0]) if a.get(k)), None)
         if isinstance(cmd, list):
             cmd = cmd[2] if len(cmd) == 3 and cmd[1] in ("-lc", "-c") else " ".join(map(str, cmd))
         if cmd:
             return f"$ {cmd}"
-        for k in ("path", "file_path", "pattern", "query", "url", "input"):
+        for k in ("path", "file_path", "pattern", "query", "url", "input", *names[1]):
             if a.get(k):
                 return str(a[k])[:2000]
         return json.dumps(a, ensure_ascii=False)[:2000]
@@ -1138,7 +1152,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
                         for n, c in enumerate(d.get("tool_calls") or []):
                             if isinstance(c, dict):
                                 key = f"{d.get('step_index')}:{n}"
-                                tool(f"{c.get('name') or 'tool'}: {_args(c.get('args'))}", key, at)
+                                tool(f"{c.get('name') or 'tool'}: {_args(c.get('args'), _arg_names(agent))}", key, at)
                                 steps_waiting.append(key)
                     elif src == "MODEL" and t == "GENERIC" and steps_waiting:
                         result(steps_waiting.pop(0), d.get("content") or d.get("error") or "")
