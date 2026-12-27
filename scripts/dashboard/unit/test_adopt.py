@@ -339,6 +339,13 @@ class FromTheStick(unittest.TestCase):
         self.assertIn("DISK_DSBL", got["skipped"][0]["why"])
         self.assertEqual(self.want({"array": {"disks": [{"slot": "disk1", "id": "WDC_A1", "fs": "xfs"}]}})["degraded"], [],
                          "a plan from before statuses reads as healthy")
+        # An unassigned second parity reads DISK_NP_DSBL with no disk in it:
+        # no disk, and nothing degraded, since no file lives only in a parity.
+        healthy = {"array": {"disks": [{"slot": "disk1", "id": "WDC_A1", "fs": "xfs", "status": "DISK_OK"}],
+                             "parity": [{"slot": "parity", "id": "ST_P", "status": "DISK_OK"},
+                                        {"slot": "parity2", "id": "", "status": "DISK_NP_DSBL"}]}}
+        self.assertEqual(self.want(healthy)["degraded"], [])
+        self.assertEqual([d["slot"] for d in self.want(healthy)["want"]["data"]], ["disk1"])
         # ...and the controller writes nothing to it: no writable adoption,
         # no takeover, while the kept plan says so.
         import firstboot

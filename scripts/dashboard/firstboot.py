@@ -172,6 +172,10 @@ def adopt_want(cfg):
     for x in [*(ar.get("disks") or []), *(ar.get("parity") or [])]:
         if not isinstance(x, dict):
             continue
+        # A parity slot with no disk in it (an unassigned second parity reads
+        # DISK_NP_DSBL) is no disk: no file lives only in a parity.
+        if not x.get("id") and x in (ar.get("parity") or []):
+            continue
         st = str(x.get("status") or "").upper()
         if st and st not in ("DISK_OK", "DISK_NP"):
             degraded.append({"slot": str(x.get("slot") or ""), "id": str(x.get("id") or ""), "status": st})
