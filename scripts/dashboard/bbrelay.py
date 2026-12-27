@@ -159,6 +159,15 @@ def _not_a_read(argv):
     return f"aerie {verb} acts on the space's own machines, and reading it does not"
 
 
+def moves_the_tree(argv):
+    """Whether a relayed verb may have changed the controller's copy of the
+    tree, which its synced nodes are then sent: git, and the version and the
+    changelog where they were asked to do more than say. A look at either had
+    the session wait for its own copy to catch up with a change nobody made."""
+    argv = [str(a) for a in argv or []]
+    return argv[:1] == ["git"] or (argv[:1] in (["version"], ["changelog"]) and bool(_not_a_read(argv)))
+
+
 def admit(me, req):
     """(project, None) when the relay's own rules let this caller send these
     words for that project, and (None, (payload, status)) when they do not:

@@ -11378,8 +11378,8 @@ class Handler(BaseHTTPRequestHandler):
         # What a relayed verb changed in the controller's copy reaches the
         # project's synced nodes now, and the session's bb waits for its own
         # copy to reach this revision before it goes on (syncwait.py).
-        argv0 = (req.get("argv") or [""])[0] if isinstance(req.get("argv"), list) else ""
-        if argv0 in ("git", "version", "changelog") and out[1] == 200 and isinstance(out[0], dict) \
+        argv = req.get("argv") if isinstance(req.get("argv"), list) else []
+        if bbrelay.moves_the_tree(argv) and out[1] == 200 and isinstance(out[0], dict) \
                 and _sync_bound(project):
             wssync.changed(project)
             out = (out[0] | {"sync_rev": wssync.rev_of(project)}, out[1])

@@ -80,6 +80,14 @@ class ReadsOnly(unittest.TestCase):
                 ("history",), ("history", "anything", "at", "all"), ("catchup",), ("preamble",)):
             self.assertEqual(refused(*argv), "", argv)
 
+    def test_a_look_at_the_version_moves_no_tree(self):
+        for argv in (["version"], ["version", "--semver"], ["version", "policy"], ["version", "--for", "app", "--code"], ["changelog"],
+                     ["changelog", "unreleased"], ["bug", "fix", "4", "x"], ["roadmap"], [], None):
+            self.assertFalse(bbrelay.moves_the_tree(argv), argv)
+        for argv in (["git", "push"], ["git", "fetch"], ["version", "bump", "patch"], ["version", "release", "--dev"], ["version", "--for", "app", "set", "1.2.3"],
+                     ["changelog", "add", "x"], ["changelog", "missing"]):
+            self.assertTrue(bbrelay.moves_the_tree(argv), argv)
+
     def test_the_door_takes_the_formats_flags_out_as_the_verbs_do(self):
         # One reading in two places: held to dash.format_flag, which the
         # notebook's verbs call before they read their operation.
