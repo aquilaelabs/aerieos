@@ -331,6 +331,9 @@ cmd_tests_preflight() {
     else
         tree="$repo"
     fi
+    # ...and a verb of aerie's run inside any of them (a rule's check, a test
+    # of the map) is about the copy too: it finds the tree by this.
+    export AERIE_REPO="$tree"
     local rc=0 here="$tree/scripts/dashboard/test/run.sh"
     # What ran before the run's log is opened, kept to be written into it in
     # the shape aerie tests last reads (a gate that failed only here
@@ -351,7 +354,7 @@ cmd_tests_preflight() {
         # while it runs.
         printf '== unit: scripts/dashboard/unit, across the cores\n'
         local unit_out; unit_out="$(mktemp)"
-        if python3 "$AERIE_LIB/unitpar.py" "$unit" "${AERIE_REPO:-$PWD}/.bb-map/unit-times.tsv" \
+        if python3 "$AERIE_LIB/unitpar.py" "$unit" "$repo/.bb-map/unit-times.tsv" \
                 "${AERIE_TEST_WORKERS:-$(nproc 2>/dev/null || echo 1)}" 2>&1 | tee "$unit_out"; then
             printf '  PASS  unit (exit 0)\n'
             before_log+=("[$PRODUCT_SAY] == unit ==" "1 passed, 0 failed")
@@ -371,7 +374,7 @@ cmd_tests_preflight() {
     # Kept whole in the same log aerie tests run writes, so aerie tests log prints
     # this run when it was the last: a flake named only in the terminal's
     # scroll was gone with the scroll.
-    local rl="${AERIE_REPO:-$PWD}/.bb-test-run.log"
+    local rl="$repo/.bb-test-run.log"
     printf '[%s] preflight over %s, %s: %s\n' "$PRODUCT_SAY" "$base" "$(date '+%d %b %H:%M')" "${suites[*]:-nothing}" > "$rl" 2>/dev/null || rl=/dev/null
     [ "${#before_log[@]}" -eq 0 ] || printf '%s\n' "${before_log[@]}" >> "$rl" 2>/dev/null || true
     # As conditions, so set -e and pipefail read a failed suite as rc=1
@@ -386,15 +389,15 @@ cmd_tests_preflight() {
         # covered run the next preflight measures by is never older than
         # the last whole gate.
         if [ -n "$away" ]; then
-            if AERIE_COVERAGE=1 tests_away_run "$tproj" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+            if AERIE_REPO="$repo" AERIE_COVERAGE=1 tests_away_run "$tproj" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
         elif AERIE_COVERAGE=1 AERIE_TEST_ORIGIN="$repo" AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
-        cmd_map coverage 2>&1 | head -1 | tee -a "$rl"
+        AERIE_REPO="$repo" cmd_map coverage 2>&1 | head -1 | tee -a "$rl"
     elif [ "${#suites[@]}" -gt 0 ]; then
         # A run that holds the lock (the hand-back hook's own check) is
         # waited for, twenty minutes at most, rather than ending this gate
         # having run nothing.
         if [ -n "$away" ]; then
-            if tests_away_run "$tproj" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+            if AERIE_REPO="$repo" tests_away_run "$tproj" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
         elif AERIE_TEST_ORIGIN="$repo" AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
     fi
     [ "${#unplaced[@]}" -eq 0 ] || rc=1
@@ -419,7 +422,7 @@ cmd_tests_preflight() {
         rc=1
     fi
     # shellcheck disable=SC2086  # suite names, no spaces of their own
-    [ -z "$flk_all" ] || flakes_to_bugs $flk_all 2>&1 | tee -a "$rl"
+    [ -z "$flk_all" ] || AERIE_REPO="$repo" flakes_to_bugs $flk_all 2>&1 | tee -a "$rl"
     local c
     for c in "${checks[@]}"; do
         # design is uniform's three parts, already in the run when they are
@@ -437,11 +440,13 @@ cmd_tests_preflight() {
     if [ "$rc" != 0 ] && grep -q "another dashboard test run is going" "$rl" 2>/dev/null; then
         warn "preflight: no suite ran: $(grep -m1 -o 'another dashboard test run is going ([^)]*)' "$rl"). Wait for it to end, then run this again"
         gate_copy_gone "$repo" "$tree"
+        export AERIE_REPO="$repo"
         return 1
     fi
     # The copy is taken away with the verdict; one a cut gate left is
     # dropped from git's record by the next gate, and from /tmp by aerie tidy.
     gate_copy_gone "$repo" "$tree"
+    export AERIE_REPO="$repo"
     [ "$rc" = 0 ] && log "preflight: clean" || warn "preflight: something above failed"
     return "$rc"
 }
