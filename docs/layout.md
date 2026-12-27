@@ -370,6 +370,7 @@ scripts/
     layout.py                    what the page keeps here: each account's tabs and panes, the dock's terminals among them
     lastread.py                  what an account was last answered by a read that takes seconds (a node's daemon, git over a space's tree), handed to a page that has read nothing yet beside the read itself
     bellseen.py                  what each account has dismissed from its bell: an update to one version, until a newer one is out
+    bellwords.py                 a bell row and an ask in words off the page, which trouble a row is about, and where it leads
     migrations/                  numbered schema files for /config's database, applied at boot
     labrecord.py                 the lab's own record: what each lab suite walked, on what and when, written by `aerie tests lab` into lab-record.json beside it, which a system's vetted line is read from
     lab-record.json              that record: the newest walks of each suite and subject, dated, with the build each ran against

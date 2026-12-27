@@ -623,6 +623,7 @@ import layout                                                    # noqa: E402
 
 # ...and what each account has put away from its bell: bellseen.py.
 import bellseen                                                  # noqa: E402
+import bellwords                                                 # noqa: E402
 
 # ...and what the page has said to each account, kept: notices.py.
 import notices                                                   # noqa: E402
@@ -1811,73 +1812,14 @@ def _resume_held(who, nid, session, project="", agent="", slot=1):
 
 
 def _att_words(a):
-    """One attention row as a title and a line, for the bell sent elsewhere
-    (reach.py): the page's words (page-bell.js attRow), said once here."""
-    k, node, proj = a.get("kind"), a.get("node") or a.get("node_name") or "", a.get("project") or ""
-    label = registry.label(proj) if proj else ""
-    if k in ("toolchain", "agents"):
-        n = len(a.get("tools") or [])
-        return (f"{n} {'coding agent' if k == 'agents' else 'toolchain'} update{'' if n == 1 else 's'} on {node}",
-                ", ".join(t.get("label", "") for t in a.get("tools") or []))
-    if k == "agent":
-        return (f"{node}'s agent is out of window" if a.get("window") else f"Agent update on {node}",
-                f"runs agent {a.get('from', '')} and this controller ships {a.get('to', '')}")
-    if k == "bundle-refused":
-        return (f"{node} refused this controller's bundle", a.get("why", ""))
-    if k == "held":
-        return (f"A session in {label} stopped for the update", f"{a.get('said') or 'a coding agent'}, on {node}")
-    if k == "relocate":
-        return (f"Copying or moving {a.get('name', '')} did not happen", a.get("why", ""))
-    if k == "release-sign":
-        return (f"{a.get('tag', '')}'s APK in {label} is not signed" if a.get("bad") else f"Signing in {label}", a.get("why", ""))
-    if k == "release-files":
-        return (f"{a.get('tag', '')} of {label} is missing {len(a.get('files') or []) or 'its'} file"
-                + ("" if len(a.get("files") or []) == 1 else "s"), a.get("why", ""))
-    if k == "git-unlinked":
-        return (f"{label} has no git access", a.get("why", ""))
-    if k == "project-leftover":
-        return (f"{label} can be deleted", a.get("why", ""))
-    if k == "schedule":
-        return (f"{a.get('name') or 'A schedule'}: {'its run did not work' if a.get('bad') else 'a run was skipped'}", a.get("why", ""))
-    if k == "image":
-        n = len(a.get("containers") or [])
-        return (f"{n} container update{'' if n == 1 else 's'} on {node}", ", ".join(c.get("name", "") for c in a.get("containers") or []))
-    if k == "room":
-        return (f"{node} is running short of room", "; ".join(str(x) for x in (a.get("parts") or a.get("short") or [])))
-    if k == "two-factor":
-        # Where to do it, since a message sent elsewhere has no page under it.
-        return ("A role of yours requires two-factor sign-in" if a.get("required") else "Turn on two-factor sign-in",
-                "on your Profile, Two-factor sign-in: an authenticator app or a passkey"
-                + (", before your next sign-in reaches anything else" if a.get("required") else ", so a password alone does not sign in as you"))
-    if k == "token-read":
-        return (f"A sign-in on {node} was read", f"{a.get('comm') or 'a process'} opened it")
-    if k == "node-refused":
-        return (f"{node}'s agent is turned away", f"{a.get('why') or 'its credential'}: enroll it again from the Nodes page")
-    if k == "token-reuse":
-        return (f"{node} looks like a restored or copied machine",
-                "it presented a token it had already replaced, so every token of it is revoked: "
-                "Enroll script on its row if you restored it, and treat its disk as copied if you did not")
-    if k == "acme":
-        return (f"{'no certificate' if a.get('bad') else 'a certificate'} for {a.get('host', '')} on {node}", a.get("why", ""))
-    if k == "scan":
-        return (f"{'Scan failed' if a.get('what') == 'failed' else 'Scanner update'} on {node}", a.get("said", ""))
-    if k == "nginx":
-        return (f"nginx update on {node}", f"runs {a.get('from', '')} and {a.get('to', '')} is out")
-    return (str(k or "attention"), a.get("why") or a.get("text") or "")
+    """One row of the bell as a title and a line (bellwords.row), a space by
+    the name a person reads."""
+    return bellwords.row(a, registry.label)
 
 
 def _ask_words(a):
     """An ask in one line, the page's (page-bell.js askTag)."""
-    k, proj = a.get("kind"), a.get("project") or ""
-    label = registry.label(proj) if proj else "a space"
-    node = a.get("node_name") or "the default node"
-    return {"root": f"root on {node}", "rebuild": f"{' '.join(a.get('cmd') or [])[:60]} in {label}",
-            "container": f"container {a.get('name') or ''} on {node}", "sign": f"sign a build of {label}",
-            "sign-key": f"a signing key change in {label}", "release": f"release {label} {a.get('tag') or ''}",
-            "release-edit": f"edit the {a.get('tag') or ''} release of {label}", "release-sign": f"sign the release APKs of {label} again",
-            "release-remove": f"remove files from the {a.get('tag') or ''} release of {label}",
-            "release-withdraw": f"withdraw the {a.get('tag') or ''} release of {label} and its tag",
-            "push": f"a push from {label} looks sensitive"}.get(k, "a session") + ": needs your answer"
+    return bellwords.ask(a, registry.label) + ": needs your answer"
 
 
 def _bell_rows_for(who):
