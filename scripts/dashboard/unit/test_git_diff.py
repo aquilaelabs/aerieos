@@ -52,6 +52,9 @@ class Diff(unittest.TestCase):
 
         def counting(fd, *a, **k):
             f = real(fd, *a, **k)
+            # The file's own reads: git's few small files are read too.
+            if not os.path.samestat(os.fstat(f.fileno()), os.stat(big)):
+                return f
             read = f.read
             f = _Reads(f, lambda n=-1: opened.append(n) or read(n))
             return f
