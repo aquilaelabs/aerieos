@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -249,6 +250,40 @@ class Sync(unittest.TestCase):
         self.assertFalse(os.path.exists(self.at("n1", "node_modules")))
         self.assertFalse(os.path.exists(self.at("n1", ".git/index.lock")))
         self.assertTrue(self.n["n1"].status()["alpha"]["ready"])
+
+    def test_a_repository_with_nothing_committed_is_one_on_both_sides(self):
+        git = lambda at, *a: subprocess.run(["git", "-C", at, *a], capture_output=True, text=True, check=False,  # noqa: E731
+                                            env={**os.environ, "GIT_CEILING_DIRECTORIES": self.tmp, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"})
+        shutil.rmtree(f"{self.ws}/alpha/.git")
+        subprocess.run(["git", "init", "-q", "-b", "main", f"{self.ws}/alpha"], check=True)
+        self.turn("n1")
+        there = self.at("n1", "")
+        self.assertEqual(git(there, "status", "--short").returncode, 0, git(there, "status").stderr)
+        # A copy an earlier agent laid down without them is put right too.
+        for d in ("objects", "refs"):
+            shutil.rmtree(os.path.join(there, ".git", d))
+        self.turn("n1", times=1)
+        self.assertEqual(git(there, "rev-parse", "--git-dir").stdout.strip(), ".git")
+        # What is committed there is the controller's, and one whose branches
+        # git has packed is a repository on a node that has none of it yet.
+        self.assertEqual(git(there, "-c", "user.name=a", "-c", "user.email=a@b.c", "commit", "-qam", "x", "--allow-empty").returncode, 0)
+        self.turn("n1", times=3)
+        self.assertEqual(git(f"{self.ws}/alpha", "log", "--format=%s").stdout.strip(), "x")
+        git(f"{self.ws}/alpha", "pack-refs", "--all")
+        shutil.rmtree(f"{self.ws}/alpha/.git/refs/heads")
+        ctl_sync.changed("alpha")
+        self.turn("n2", times=3)
+        self.assertEqual(git(self.at("n2", ""), "log", "--format=%s").stdout.strip(), "x")
+
+    def test_a_repository_made_on_a_node_is_one_on_the_controller(self):
+        shutil.rmtree(f"{self.ws}/alpha/.git")
+        self.turn("n1")
+        subprocess.run(["git", "init", "-q", "-b", "main", self.at("n1", "")], check=True)
+        self.n["n1"].nudge({"alpha": 0})
+        self.turn("n1", times=3)
+        r = subprocess.run(["git", "-C", f"{self.ws}/alpha", "rev-parse", "--git-dir"], capture_output=True, text=True, check=False,
+                           env={**os.environ, "GIT_CEILING_DIRECTORIES": self.tmp})
+        self.assertEqual(r.stdout.strip(), ".git", r.stderr)
 
     def test_the_copy_says_its_state_where_a_session_reads_it_and_it_never_syncs(self):
         self.turn("n1")

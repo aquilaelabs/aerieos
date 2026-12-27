@@ -669,7 +669,20 @@ class WorkspaceSync:
             self.push(p, top)
         if p.hinted or time.monotonic() - p.pulled_at > PULL_EVERY:
             self.pull(p, top)
+        self.git_folders(top)
         self.say(p, top, started)
+
+    def git_folders(self, top):
+        """The two folders git takes a repository by, made where the copy has
+        none: files are what is copied, so a repository with nothing
+        committed, or with its branches packed, came down without them and
+        git said there was no repository here."""
+        g = os.path.join(top, ".git")
+        if os.path.islink(g) or not os.path.isfile(os.path.join(g, "HEAD")):
+            return
+        for d in ("objects", "refs"):
+            if not os.path.lexists(os.path.join(g, d)):
+                self.mkdirs(top, f".git/{d}")
 
     def say(self, p, top, started):
         """This project's state, in a file inside it a session's bb reads

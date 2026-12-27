@@ -1010,6 +1010,13 @@ def put(nid, project, q, stream, length):
                     os.chmod(tmp, mode)
                     os.replace(tmp, target)
                     tmp = None
+                    # A repository a node made and has not committed in
+                    # comes up without the two folders git takes it by,
+                    # which hold no file yet (the node's git_folders).
+                    if rel == ".git/HEAD":
+                        for d in ("objects", "refs"):
+                            if not os.path.lexists(target.parent / d):
+                                (target.parent / d).mkdir()
                 _look(project, root, rel)
                 out = {"ok": True, "rev": rev_of(project), "sha": sha}
                 nid_told = nid            # it has this one already
