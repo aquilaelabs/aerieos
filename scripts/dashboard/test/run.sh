@@ -909,6 +909,9 @@ QUEUE
     for ((j = 0; j < ${#failed[@]}; j += at_once)); do
         for ((k = j; k < j + at_once && k < ${#failed[@]}; k++)); do
             rlogs[k]="$S/again-$((k + 1)).log"
+            # There before its suite starts: made by the redirect alone, it came
+            # after the read of it had begun, and the rerun's lines were lost.
+            : > "${rlogs[k]}"
             AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}" \
                 AERIE_TEST_RERUN_ENGINES="$(AERIE_TEST_QUEUE="$S/queue" failed_engines "${failed[k]}")" \
                 bash "$0" "${failed[k]}" > "${rlogs[k]}" 2>&1 &

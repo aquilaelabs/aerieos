@@ -20,11 +20,14 @@ except OSError as e:
 # A section's line is the command's own (under today's word or the one an
 # older log was written under) or the harness's.
 OWN = rf"(?:\[dashboard-test\]|{product.SAID_RE})"
-BANNER = re.compile(rf"^{OWN} == (\S+) ==")
+# A suite is named with the browser it ran in where the run says one (run.sh):
+# each browser's is a file of its own here, failed and run again apart.
+SUITE = r"(\S+(?: \[\w+\])?)"
+BANNER = re.compile(rf"^{OWN} == {SUITE} ==")
 # The same file run again, alone, after it failed in the whole run (run.sh):
 # its result decides whether the first failure was the file's or the
 # run's.
-AGAIN = re.compile(rf"^{OWN} == (\S+) again ==")
+AGAIN = re.compile(rf"^{OWN} == {SUITE} again ==")
 # ` in Xs` only when the run was timed: `aerie dashboard test FILE` prints the
 # bare form, and a verdict that required the seconds read a passing file as a
 # crash, which is the one thing this tool must never do.
