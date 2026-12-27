@@ -22,7 +22,8 @@ class AskedTest {
     }
 
     @Test fun aScreenIsARouteTheAppHas() {
-        for (s in listOf("approvals", "nodes", "phone", "project/web")) assertEquals(s, Asked(s).route)
+        // Each one a note asks for: More is the one of a sign-in refused.
+        for (s in listOf("approvals", "nodes", "more", "phone", "project/web")) assertEquals(s, Asked(s).route)
         assertEquals("", Asked("").route)
         assertEquals("", Asked("elsewhere").route)
     }

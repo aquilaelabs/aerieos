@@ -240,7 +240,10 @@ object Watch {
                 .setContentTitle("${p.label} no longer accepts this sign-in")
                 .setContentText("Open the app and sign in to it again" +
                     (if (store.signedIn) "" else "; the watch has stopped until you do"))
-                .setContentIntent(openApp(context, "more"))
+                // More is where another is signed in to; with none left the
+                // app opens on its sign-in by itself. The note names no
+                // pairing: its own is the one just forgotten.
+                .setContentIntent(openApp(context, if (store.signedIn) "more" else ""))
                 .setAutoCancel(true)
                 .build())
         if (!store.signedIn) { stop(context); Live.stop(context) }
@@ -501,7 +504,7 @@ data class Asked(val screen: String = "", val pairing: String = "") {
     val route: String get() = if (screen.startsWith("project/") || screen in SCREENS) screen else ""
 
     companion object {
-        val SCREENS = setOf("approvals", "nodes", "phone")
+        val SCREENS = setOf("approvals", "nodes", "more", "phone")
     }
 }
 

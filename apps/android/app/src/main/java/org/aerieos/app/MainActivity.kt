@@ -314,7 +314,9 @@ fun AerieApp(activity: MainActivity) {
             if (asked == Asked()) return@LaunchedEffect
             // The note's own dashboard first. Everything here is keyed by the
             // one in front, so this runs again there and goes to the screen.
-            val its = asked.front(current, store.pairings.map { it.id })
+            // One that names none is for the store's current: the watch may
+            // have forgotten the pairing these screens are still drawn for.
+            val its = asked.front(store.pairing?.id ?: current, store.pairings.map { it.id })
             if (its != null && its != current) { store.current = its; front(); return@LaunchedEffect }
             val to = if (its == null) "" else asked.route
             if (to.startsWith("project/")) nav.navigate(to) { launchSingleTop = true }
