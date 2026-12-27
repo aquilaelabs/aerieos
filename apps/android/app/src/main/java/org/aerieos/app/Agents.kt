@@ -23,15 +23,16 @@ data class Agent(val id: String, val name: String, val product: String,
                  val rides: Boolean = true, val signsIn: Boolean = true)
 
 object Agents {
-    /** The live agents as the controller last said them, its table's first
-     *  first; empty until a status has been read. */
+    /** The live agents as the controller in front last said them, its table's
+     *  first first; empty until a status has been read. */
     @Volatile var LIVE: List<Agent> = emptyList()
         private set
 
     /** The controller's rows taken as the table: nothing is kept of an
-     *  earlier one. A status that carries none leaves what is here. */
-    fun adopt(rows: List<Agent>) {
-        if (rows.isNotEmpty()) LIVE = rows
+     *  earlier one, so a controller with no coding agent leaves none here.
+     *  Null, a status that carries no table, leaves what is here. */
+    fun adopt(rows: List<Agent>?) {
+        if (rows != null) LIVE = rows
     }
 
     fun byId(id: String?): Agent? = LIVE.firstOrNull { it.id == id }
@@ -60,15 +61,16 @@ object Agents {
     fun ofName(name: String): Pair<Agent, String>? = ofSession(name.replace(Regex("^u_[0-9a-f]{8}~"), ""))
 
     /** This account's session names on a project, one per live agent,
-     *  the table's first first: what a look for "mine" has to try. */
-    fun ownNames(prefix: String, project: String): List<Pair<Agent, String>> =
-        LIVE.map { it to prefix + sessionName(it.id, project) }
+     *  the table's first first: what a look for "mine" has to try. `table`
+     *  is another controller's agents, for a look at one not in front. */
+    fun ownNames(prefix: String, project: String, table: List<Agent> = LIVE): List<Pair<Agent, String>> =
+        table.map { it to prefix + tmuxName("${it.id}-$project") }
 
     /** Which of this account's agents has a session running on the project,
      *  in the table's order (names.running_session): `running` is the set
      *  of full session names the status lists. */
-    fun runningOn(prefix: String, project: String, running: Set<String>): List<Pair<Agent, String>> =
-        ownNames(prefix, project).filter { it.second in running }
+    fun runningOn(prefix: String, project: String, running: Set<String>, table: List<Agent> = LIVE): List<Pair<Agent, String>> =
+        ownNames(prefix, project, table).filter { it.second in running }
 
     /** The terminal argument that opens (and so starts) an agent's session
      *  on a project, as the page's launchClaude and launchAgent build it:

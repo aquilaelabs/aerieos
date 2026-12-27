@@ -28,8 +28,23 @@ class AgentsTest {
         assertEquals("Dunlin", Agents.byId("dunlin")?.name)
         assertNull(Agents.byId("nobody"))
         assertEquals("claude", Agents.FIRST?.id)
-        // A status that carries no rows leaves the table as it was.
+        // A status that carries no table leaves this one as it was.
+        Agents.adopt(null)
+        assertEquals(4, Agents.LIVE.size)
+        // A controller with no coding agent has a table, and none in it: the
+        // one read before it has nothing left here.
         Agents.adopt(emptyList())
+        assertEquals(emptyList<Agent>(), Agents.LIVE)
+        assertNull(Agents.FIRST)
+    }
+
+    @Test fun anotherControllersSessionsAreReadByItsOwnAgents() {
+        // The watch looks at every pairing: a session of an agent only the
+        // other one has is found there, and the table in front stays.
+        val theirs = listOf(Agent("plover", "Plover", "Plover CLI"))
+        val running = setOf("claude-web", "plover-web")
+        assertEquals(listOf("plover"), Agents.runningOn("", "web", running, theirs).map { it.first.id })
+        assertEquals(listOf("claude"), Agents.runningOn("", "web", running).map { it.first.id })
         assertEquals(4, Agents.LIVE.size)
     }
 

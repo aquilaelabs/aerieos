@@ -97,7 +97,11 @@ object Watch {
         for (gone in mem.ongoing - up) nm.cancel(base + ongoingId(gone))
         mem.ongoing = up
 
-        val st = api.status()
+        val st = api.look()
+        // This dashboard's own agents, for the notes below. The screens'
+        // table is the one in front's, so another's is not left in it.
+        val table = agentRows(st)
+        if (p.id == store.pairing?.id) Agents.adopt(table)
         // Changes a session has waiting, a note for each space naming them,
         // with Approve and Deny for exactly the ones it names: one that
         // arrives after the note is shown is never answered from it unseen.
@@ -166,7 +170,7 @@ object Watch {
         val names = st.arr("sessions").associateBy { it.str("name") }
         val agentOf = mutableMapOf<String, String>()
         val own = st.arr("projects").mapNotNull { p ->
-            Agents.runningOn(prefix, p.str("name"), names.keys).firstOrNull()?.let { (a, name) ->
+            Agents.runningOn(prefix, p.str("name"), names.keys, table ?: Agents.LIVE).firstOrNull()?.let { (a, name) ->
                 agentOf[p.str("name")] = a.name
                 Triple(p, names.getValue(name).obj("claude"), p.optJSONObject("testing"))
             }
