@@ -104,12 +104,30 @@ function termHotBar(t){
 // open and a press to copy; `shut` puts the list away once one is opened.
 function termLinksFill(rec, box, shut){
   const found = termLinks(rec);
+  rec.links = {box, shut, was: JSON.stringify(found)};
+  box.rec = rec;
   drawHTML(box, `<div class="xlhead">Links on this terminal</div>` + (found.length
     ? found.map((u, i) => `<div class="xlrow"><a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${esc(u.length > 64 ? u.slice(0, 44) + "…" + u.slice(-16) : u)}</a><button
         type="button" data-hcopy="${i}">Copy</button></div>`).join("")
     : `<div class="xlnone">None on its screen or in the lines before it.</div>`));
   box.querySelectorAll("[data-hcopy]").forEach(b => b.onclick = () => copyText(found[+b.dataset.hcopy]));
   box.querySelectorAll("a").forEach(a => a.onclick = () => shut());
+}
+
+// The list open over a terminal follows it: read again as the terminal
+// draws (scrolled back, a new line printed), a moment after, and drawn again
+// only where what it lists changed. One list is open at a time where a
+// phone's terminals share the band's.
+const TERM_LINKS_MS = 200;
+function termLinksLive(rec){
+  if (!rec.links || rec.linksT) return;
+  rec.linksT = setTimeout(() => {
+    rec.linksT = null;
+    const l = rec.links;
+    if (!l || rec.gone) return;
+    if (l.box.hidden || !l.box.isConnected || l.box.rec !== rec){ rec.links = null; return; }
+    if (JSON.stringify(termLinks(rec)) !== l.was) termLinksFill(rec, l.box, l.shut);
+  }, TERM_LINKS_MS);
 }
 
 // Whether the bar is folded to its handle: this browser's choice, kept on
@@ -319,11 +337,17 @@ function termMount(el, t, key){
     rec.term = term; rec.fit = fit; rec.look = "";
     termRestyle(rec);
     // A log takes no keys: there is no program behind it to read them.
-    if (termLog(t)) term.options.disableStdin = true;
-    else {
-      term.onData(d => termType(rec, new TextEncoder().encode(d)));
-      term.onBinary(d => termType(rec, Uint8Array.from(d, c => c.charCodeAt(0))));
-    }
+    const log = termLog(t), enc = new TextEncoder();
+    if (log) term.options.disableStdin = true;
+    rec.hands = termHands(term, el.querySelector(".xhost"), {
+      copy: async text => notify(await termClipSaid(text)),
+      type: d => { if (!log) termType(rec, enc.encode(d)); },
+      report: (d, scrolls) => { if (log) return; termSend(rec, 0, enc.encode(d)); if (scrolls) termScrolled.add(rec.t.id); },
+      busy: () => !!rec.sel || performance.now() < (rec.quietUntil || 0)});
+    // A mouse's reports in the older encoding: never typing.
+    if (!log) term.onBinary(d => termSend(rec, 0, Uint8Array.from(d, c => c.charCodeAt(0))));
+    if (!log) termWheel(rec);
+    term.onRender(() => termLinksLive(rec));
     term.onResize(({cols, rows}) => termSend(rec, 1, new TextEncoder().encode(JSON.stringify({cols, rows}))));
     // Its box changes size with the pane, the dock and the keyboard.
     rec.ro = new ResizeObserver(() => termFitSoon(rec));
@@ -341,9 +365,20 @@ function termTouch(rec){
   const host = rec.el.querySelector(".xhost");
   let g = null;
   // A touch's moves and lift go to the element it began on, and xterm.js
-  // redraws its rows under the finger: off the page, that element passes
-  // nothing up to the host. So a gesture, once begun here, is followed on
-  // the window until it lifts.
+  // redraws its rows under the finger (a selection drawn, a line printed):
+  // off the page, that element passes nothing up, to the host or to the
+  // window. So a gesture, once begun here, is followed on that element
+  // itself as well as on the window. Followed on the window alone, the lift
+  // of a held press was never heard, and the next tap anywhere (Copy, Done,
+  // a key of the bar) was taken for it and swallowed; and a drag begun on a
+  // word stopped as soon as the terminal had scrolled a line.
+  const follow = on => { for (const at of [window, g.at]){
+    at[on]("touchmove", move, {capture: true, passive: false});
+    at[on]("touchend", end, {capture: true, passive: false});
+    at[on]("touchcancel", end, {capture: true, passive: false});
+  } window[on]("touchstart", drop, {capture: true, passive: true}); };
+  // The gesture let go: a lift not heard at all is over at the next touch.
+  const drop = () => { if (!g) return; clearTimeout(g.hold); follow("removeEventListener"); g = null; };
   const move = e => {
     if (!g) return;
     const p = e.touches[0];
@@ -358,27 +393,21 @@ function termTouch(rec){
     if (n){ g.acc -= n * h; termScroll(rec, n, p); }
   };
   const end = e => {
-    window.removeEventListener("touchmove", move, {capture: true});
-    window.removeEventListener("touchend", end, {capture: true});
-    window.removeEventListener("touchcancel", end, {capture: true});
     if (!g) return;
-    clearTimeout(g.hold);
     // Neither a drag nor a hold ends as a tap on what was under it, and the
     // mouse events the browser makes of a held press as it lifts would
     // start xterm.js's own selection over ours: held off for a moment.
     if (g.moved || g.held){ e.preventDefault(); e.stopPropagation(); }
     if (g.held) rec.quietUntil = performance.now() + 700;
-    g = null;
+    drop();
   };
   host.addEventListener("touchstart", e => {
     if (e.touches.length !== 1 || e.target.closest(".xsel")) return;
     const p = e.touches[0];
     if (rec.sel) termSelectEnd(rec);
-    g = {x: p.clientX, y: p.clientY, last: p.clientY, acc: 0, moved: false, held: false};
+    g = {at: e.target, x: p.clientX, y: p.clientY, last: p.clientY, acc: 0, moved: false, held: false};
     g.hold = setTimeout(() => { if (!g || g.moved) return; g.held = true; termSelectAt(rec, g.x, g.y); }, 500);
-    window.addEventListener("touchmove", move, {capture: true, passive: false});
-    window.addEventListener("touchend", end, {capture: true, passive: false});
-    window.addEventListener("touchcancel", end, {capture: true, passive: false});
+    follow("addEventListener");
   }, {capture: true, passive: true});
   // ...and, where the browser says so, any mouse event made of a touch while
   // our selection is up: the lift can come late, or not reach us at all.
@@ -417,6 +446,22 @@ function termScroll(rec, n, at){
   if (n < 0) termScrolled.add(rec.t.id);
 }
 
+// A wheel over a shell scrolls its history, as a finger does: tmux keeps
+// that history and takes no mouse in a shell (the drag is the browser's), so
+// the wheel walked the shell's earlier commands instead. A program that
+// takes the mouse has the wheel itself.
+function termWheel(rec){
+  let acc = 0;
+  rec.term.attachCustomWheelEventHandler(e => {
+    if (rec.term.modes.mouseTrackingMode !== "none" || e.ctrlKey || e.shiftKey) return true;
+    e.preventDefault();
+    acc += e.deltaMode === 1 ? e.deltaY : e.deltaMode === 2 ? e.deltaY * rec.term.rows : e.deltaY / termCell(rec).h;
+    const n = Math.trunc(acc);
+    if (n){ acc -= n; termScroll(rec, n, e); }
+    return false;
+  });
+}
+
 // The cell under a point, as a place in the buffer counted in cells.
 function termPos(rec, x, y){
   const c = termCell(rec), buf = rec.term.buffer.active;
@@ -425,7 +470,8 @@ function termPos(rec, x, y){
   return (buf.viewportY + row) * rec.term.cols + col;
 }
 
-// A held press: the word under it selected, its ends' handles and Copy drawn.
+// A held press: the word under it selected, its ends' handles drawn, with
+// Copy, and Paste where the terminal takes typing.
 function termSelectAt(rec, x, y){
   const cols = rec.term.cols, at = termPos(rec, x, y), row = Math.floor(at / cols);
   const text = rec.term.buffer.active.getLine(row)?.translateToString(false) || "";
@@ -449,9 +495,12 @@ function termSelectDraw(rec){
     layer = document.createElement("div");
     layer.className = "xsel";
     drawHTML(layer, `<span class="xgrip" data-end="a"></span><span class="xgrip" data-end="b"></span>
-      <span class="xselbar"><button type="button" class="xcopy">Copy</button><button type="button" class="xdone">Done</button></span>`);
+      <span class="xselbar"><button type="button" class="xcopy">Copy</button>${
+        !termLog(rec.t) && mayShell() ? `<button type="button" class="xpaste">Paste</button>` : ""}<button type="button" class="xdone">Done</button></span>`);
     host.append(layer);
     layer.querySelector(".xcopy").onclick = () => termCopy(rec);
+    const paste = layer.querySelector(".xpaste");
+    if (paste) paste.onclick = () => termPaste(rec);
     layer.querySelector(".xdone").onclick = () => termSelectEnd(rec);
     for (const grip of layer.querySelectorAll(".xgrip")){
       grip.addEventListener("touchmove", e => {
@@ -503,6 +552,23 @@ async function termCopy(rec){
   termSelectEnd(rec);
 }
 
+// Paste: what is on the clipboard goes to the program as a paste (bracketed
+// where it asked for that). A browser gives a page its clipboard only over
+// TLS and where the person allows it; anywhere else a field is put up for
+// the phone's own Paste, and what is pasted into it goes on at once.
+async function termPaste(rec){
+  let text = null;
+  try{ text = await navigator.clipboard.readText(); }catch(e){ /* not given: the field */ }
+  termSelectEnd(rec);
+  if (text === null)
+    text = (await ask({title: "Paste into the terminal", choices: [{label: "Paste", value: true}],
+                       field: {label: "Hold here and choose Paste", area: true, now: true}}))?.text || "";
+  else if (!text) notify("The clipboard is empty");
+  if (!text || rec.gone) return;
+  rec.term.paste(text);
+  rec.term.focus();
+}
+
 function termSelectEnd(rec){
   rec.sel = null;
   rec.term?.clearSelection();
@@ -513,12 +579,13 @@ function termSelectEnd(rec){
 // pane this page scrolled back into tmux's copy mode leaves it first, where
 // an arrow moved tmux's cursor over the history and a letter did nothing,
 // and the program heard neither. The leaving is tmux's own key for
-// it (TERM_LEAVE, lib/tmux.conf), sent down the same socket ahead of what
-// is typed, so it lands first. Marked on the tab, so a pane the server
-// scrolled before the socket opened counts too: by its id, since the
-// layout's tab and the terminal's may be two objects for one tab.
+// it (TERM_LEAVE, page-termclip.js), sent down the same socket ahead of what
+// is typed, so it lands first. A wheel and a drag put a pane there as the
+// page's own keys do, so both are marked (termHands' report). Marked by the
+// tab's id, since the layout's tab and the terminal's may be two objects for
+// one tab.
 const termScrolled = new Set();
-const TERM_LEAVE = "\x1b[9001~", TERM_LINE_UP = "\x1b[9002~", TERM_LINE_DOWN = "\x1b[9003~";
+const TERM_LINE_UP = "\x1b[9002~", TERM_LINE_DOWN = "\x1b[9003~";
 function termType(rec, bytes){
   if (termScrolled.delete(rec.t.id)){
     termSend(rec, 0, new TextEncoder().encode(TERM_LEAVE));
@@ -630,15 +697,20 @@ const TERM_KEYS = {escape: "\x1b", tab: "\t", backtab: "\x1b[Z", left: "\x1b[D",
   dash: "-", under: "_", dollar: "$", star: "*", lt: "<", gt: ">", amp: "&", caret: "^", "brace-l": "{", "brace-r": "}"};
 
 // A key pressed on the bar, for this tab's terminal: true when it went,
-// false for one it does not take (no socket). PgUp and PgDn scroll a page,
-// as a finger's drag does; the rest are typed.
+// false for one it does not take (no socket). PgUp and PgDn go a page and
+// leave a pane that is scrolled back where it is: in a coding agent's
+// terminal they are the keyboard's two (the agent's own where it has the
+// whole screen, a page of tmux's history where it has not, lib/tmux.conf),
+// in a shell a page of lines. The rest are typed.
 function termKey(t, key){
   const rec = [...TERMS.values()].find(r => r.t.id === t.id && r.el.isConnected);
   if (!rec || rec.ws?.readyState !== WebSocket.OPEN) return false;
   if (key === "pgup" || key === "pgdn"){
-    const b = rec.el.querySelector(".xterm-screen")?.getBoundingClientRect();
-    termScroll(rec, (key === "pgup" ? -1 : 1) * Math.max(1, rec.term.rows - 1),
-               {clientX: b ? b.left + b.width / 2 : 0, clientY: b ? b.top + b.height / 2 : 0});
+    if (rec.term.modes.mouseTrackingMode === "none") termScroll(rec, (key === "pgup" ? -1 : 1) * Math.max(1, rec.term.rows - 1));
+    else {
+      termSend(rec, 0, new TextEncoder().encode(key === "pgup" ? "\x1b[5~" : "\x1b[6~"));
+      if (key === "pgup") termScrolled.add(rec.t.id);
+    }
     return true;
   }
   const m = /^ctrl-([a-z])$/.exec(key);

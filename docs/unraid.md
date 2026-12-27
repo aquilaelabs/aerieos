@@ -279,8 +279,8 @@ clone of a repository a deploy key or token can already reach, which needs
 only the URL: the name comes from the repository, and a `CLAUDE.md` it
 carries is kept as it is.
 
-Selecting text in a shell terminal copies it to your clipboard as you release
-the mouse. Agents' terminals keep tmux's mouse mode instead, so they do not.
+Selecting text in a terminal copies it to your clipboard as you release the
+mouse.
 Right-click gives you the browser's menu only: tmux's would be drawn
 underneath it, and Alt+right-click still opens tmux's if you want it.
 

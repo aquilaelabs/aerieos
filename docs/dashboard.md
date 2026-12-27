@@ -343,24 +343,31 @@ list (Sessions on the rail) is the full list: every terminal and every
 agent's session, named the way the tabs are (`sh: <directory>`, `<agent>: <project>`), including the ones you
 minimized; the tmux name and full path are on hover.
 
-**Selecting in a shell copies it.** Release the mouse and the selection is on
-your system clipboard. That is why tmux's mouse mode is off in shell sessions:
-with it on, tmux takes the drag and the text only ever reaches a tmux paste
-buffer. The trade is that the wheel no longer scrolls tmux's scrollback there;
-at a prompt it walks shell history instead. **Agents' tabs keep mouse mode** and
-so do not copy on select; its interface wants the mouse more than the
-clipboard, and the wheel scrolls its output.
+**Selecting copies.** Release the mouse and the selection is on your system
+clipboard, in a shell and in an agent's tab alike, and Copied says so. In a
+shell the selection is the terminal's own. An agent's tab keeps tmux's mouse
+mode, since its interface wants the mouse: there the agent draws the
+selection (Claude Code does) or tmux does, and either sends its text on.
+A pane you had scrolled back stays where it was. With text selected, Ctrl+C
+(Command+C on a Mac) copies it again and is not sent to the program; the bar's
+**^C** always is. Text a program sends to the clipboard is taken only in the
+few seconds after your own press in that terminal, and a program that asks to
+read your clipboard is never answered. Hold Shift to select past a program
+that takes the mouse.
 
-**Scrolling back is PgUp.** At a prompt, PgUp enters tmux copy mode a page up
-and PgDn pages forward; copy mode ends by itself the moment you are back at
-the bottom, so there is nothing to remember (`Ctrl-b [` still works, and `q`
-still leaves). Inside a full-screen program the key is the program's. That is
-also what the PgUp and PgDn keys of the hot bar do on a **phone**, where a
-finger dragged up or down scrolls the terminal too: back through a shell's
-history by the line (copy mode, left by itself at the bottom), and as the
-wheel would in an agent's tab. A press held on a word selects it, with a
-grip at each end to widen it and **Copy** beside it; a tap still brings up
-the keyboard.
+**Scrolling back is the wheel, or PgUp.** The wheel scrolls a shell's history
+and an agent's output. At a prompt, PgUp enters tmux copy mode a page up and
+PgDn pages forward; copy mode ends by itself the moment you are back at the
+bottom, or as soon as you type, so there is nothing to remember (`Ctrl-b [`
+still works, and `q` still leaves). Inside a full-screen program the key is
+the program's. The PgUp and PgDn keys of the hot bar are the same two keys.
+On a **phone** a finger dragged up or down scrolls the terminal too: back
+through a shell's history by the line, and as the wheel would in an agent's
+tab. A press held on a word selects it, with a grip at each end to widen it,
+and **Copy** and **Paste** beside it; a tap still brings up the keyboard.
+Where the browser keeps the page from the clipboard (one not served over TLS,
+or not allowed), Paste puts up a field: paste into it and the text goes on to
+the terminal.
 
 **The hot bar** is the keys a terminal is most reached for, a press each.
 On a coding agent's tab they are Esc, Shift+Tab, the up and down arrows,
@@ -368,7 +375,7 @@ Enter and Ctrl+C; on a shell's, Esc, Tab, the arrows, Ctrl+C and Ctrl+D;
 every terminal has PgUp and PgDn. Beside them is **Links**, the press with
 a chain on it: it lists the links the terminal shows, on its screen and in
 the lines before it, each to open in a new tab or copy, or says it shows
-none. A link that runs over several rows is read whole, which is how a
+none; left open, the list follows the terminal as it is scrolled. A link that runs over several rows is read whole, which is how a
 sign-in link a program prints is opened on a phone. A log's tab, and a
 session you may only read, have the page keys and Links alone.
 

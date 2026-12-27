@@ -1530,10 +1530,11 @@ start_new_session() {
 # start_mouse: tmux's mouse mode on for a coding agent's session and off for
 # a shell's, read from the session's name past the account's prefix.
 start_mouse() {
-    # Mouse mode decides who owns a drag. Off, the browser makes an ordinary
-    # selection and the terminal copies it as the button comes up. On, tmux
-    # takes the drag and the text reaches a tmux buffer the browser cannot see.
-    # Shells want the clipboard; a coding agent's interface wants the mouse,
+    # Mouse mode decides who owns a drag. Off, the terminal makes a selection
+    # of its own and copies it as the button comes up. On, tmux or the program
+    # takes the drag and sends the text on (lib/tmux-keys.conf), which the
+    # page copies. A shell has no use for the mouse, and the page scrolls its
+    # history itself; a coding agent's interface wants the mouse,
     # whoever's session it is: the name read past the account's prefix
     # (u_...~), which a second person's Claude session missed.
     # Plain name, not tmux's `=exact` prefix: set-option rejects that form

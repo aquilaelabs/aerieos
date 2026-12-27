@@ -26,7 +26,9 @@ let askSeq = 0;
 // null for Cancel, Escape or the backdrop. `choices` are [{label, value,
 // danger}], the first the primary; `title` defaults to the text's first
 // paragraph, the rest being its body. `field` asks for a line of text as
-// well ({value, label}), and the answer is then {value, text}. `parts` are
+// well ({value, label}), and the answer is then {value, text}; with `area`
+// it is a field of several lines, and with `now` as well what is pasted into
+// it is the answer there and then. `parts` are
 // what the one yes covers, [{head, lines}], each a short heading over its
 // lines, drawn under the text.
 function ask({title = "", text = "", choices = [{label: "Yes", value: true}], cancel = "Cancel", field = null, parts = []} = {}){
@@ -62,8 +64,10 @@ function ask({title = "", text = "", choices = [{label: "Yes", value: true}], ca
       ${parts.map(p => `<div class="field askpart"><label>${esc(p.head)}</label><ul class="asksaid">${
         p.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`).join("")}
       ${field ? `<div class="field">${field.label ? `<label for="${id}F">${esc(field.label)}</label>` : ""}
-        <input id="${id}F" data-afield value="${esc(field.value || "")}" spellcheck="false" autocomplete="off"
-          aria-label="${esc(field.label || head)}"></div>` : ""}
+        ${field.area ? `<textarea id="${id}F" data-afield rows="4" spellcheck="false" autocomplete="off" autocapitalize="off"
+          aria-label="${esc(field.label || head)}">${esc(field.value || "")}</textarea>`
+        : `<input id="${id}F" data-afield value="${esc(field.value || "")}" spellcheck="false" autocomplete="off"
+          aria-label="${esc(field.label || head)}">`}</div>` : ""}
       <div class="foot"><span class="sp"></span>${danger ? cancelBtn + verbs : verbs + cancelBtn}</div>
     </div>`);
     document.body.appendChild(m);
@@ -83,9 +87,11 @@ function ask({title = "", text = "", choices = [{label: "Yes", value: true}], ca
     const cancelBack = m.querySelector("[data-acancel]");
     if (cancelBack) cancelBack.onclick = () => done(null);
     m.querySelectorAll("[data-ai]").forEach(b => b.onclick = () => done(value(+b.dataset.ai)));
-    if (field) m.querySelector("[data-afield]").onkeydown = e => {
+    // Enter answers a line; a field of several lines takes it as its own.
+    if (field && !field.area) m.querySelector("[data-afield]").onkeydown = e => {
       if (e.key === "Enter"){ e.preventDefault(); done(value(0)); }
     };
+    if (field?.now) m.querySelector("[data-afield]").onpaste = () => setTimeout(() => { if (value(0).text) done(value(0)); }, 0);
     m.hidden = false;
     requestAnimationFrame(() => (field ? m.querySelector("[data-afield]") : m.querySelector(danger ? "[data-acancel]" : '[data-ai="0"]'))?.focus());
     // The test harness answers a question as it answered the browser's

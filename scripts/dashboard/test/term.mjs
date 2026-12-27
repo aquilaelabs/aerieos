@@ -72,6 +72,96 @@ await page.keyboard.type('echo kb-$((6*7))');
 await page.evaluate(() => { active = 1; return sendKey('enter'); });
 ok(await waitFor(/kb-42/) && !keysAsked.length, `the keys bar's Enter goes down the terminal's own socket (${keysAsked.length} asked of the server)`);
 
+// What is selected reaches the clipboard, and what is typed or pressed
+// reaches the program, however the pane was scrolled. The clipboard itself
+// is stood in for (a page may not read it in every engine): what would go on
+// it is kept.
+await section('The clipboard, the wheel and the links', async () => {
+  await page.evaluate(() => { window.__clip = []; window.__clipWas = window.clipPut; window.clipPut = async t => { __clip.push(t); return true; }; });
+  const rec = f => page.evaluate(`(${f})([...TERMS.values()].find(r => r.t.arg === 'sh:7:alpha' && r.term))`);
+  const clip = () => page.evaluate(() => __clip.splice(0));
+  const till = async (fn, good, ms = 8000) => { const end = Date.now() + ms; let v;
+    while (Date.now() < end){ v = await fn(); if (good(v)) return v; await quiet(120); } return null; };
+  await rec(r => { r.term.focus(); window.__sent = []; const s = r.ws.send.bind(r.ws); r.ws.send = b => { __sent.push(new TextDecoder().decode(b.slice(1))); return s(b); }; });
+  const sent = () => page.evaluate(() => __sent.splice(0).join(''));
+  const shown = () => rec(r => { const b = r.term.buffer.active; return Array.from({ length: r.term.rows }, (_, i) => b.getLine(b.viewportY + i)?.translateToString(true) || ''); });
+  const place = async re => { const row = (await shown()).findLastIndex(l => re.test(l));
+    return row < 0 ? null : { row, ...await rec(r => { const c = termCell(r); return { x: c.b.left, top: c.b.top, w: c.w, h: c.h }; }) }; };
+  await page.keyboard.type('clear; seq 1 200; echo https://example.com/newest; echo drag-this-word\n');
+  await waitFor(/^drag-this-word/m);
+  // A drag over a word in a shell: copied as the button comes up.
+  let at = await place(/^drag-this-word/);
+  const y = at.top + (at.row + .5) * at.h;
+  await clip();
+  await page.mouse.move(at.x + at.w * .2, y); await page.mouse.down();
+  await page.mouse.move(at.x + at.w * 6, y, { steps: 4 }); await page.mouse.move(at.x + at.w * 14.2, y, { steps: 4 }); await page.mouse.up();
+  const dragged = await till(clip, x => x.length, 5000);
+  const kept = await rec(r => r.term.getSelection());
+  ok(dragged?.[0] === 'drag-this-word' && kept === 'drag-this-word', `text selected in a shell is on the clipboard as the button comes up, and stays selected (${JSON.stringify(dragged)})`);
+  // Ctrl+C with it selected copies and is not the program's; the next is.
+  await sent();
+  await page.keyboard.press('Control+c'); await quiet(300);
+  const first = [await clip(), await sent()];
+  await page.keyboard.press('Control+c'); await quiet(300);
+  const second = [await clip(), await sent()];
+  ok(first[0][0] === 'drag-this-word' && !first[1].includes('\x03') && !second[0].length && second[1].includes('\x03'),
+     `Ctrl+C copies what is selected and is the program's again after (${JSON.stringify([first, second])})`);
+  // Text the program puts on the clipboard: taken as the answer to a press.
+  await rec(r => r.term.focus());
+  await page.keyboard.type("printf '\\033]52;c;cHJvZ3JhbS1jb3B5\\007'\n");
+  const program = await till(clip, x => x.length, 5000);
+  await rec(r => new Promise(d => { r.hands.pressed = -Infinity; r.term.write('\x1b]52;c;bGF0ZQ==\x07', d); }));
+  const late = await clip();
+  await sent();
+  await rec(r => new Promise(d => { r.hands.pressed = performance.now(); r.term.write('\x1b]52;c;?\x07', d); }));
+  await quiet(200);
+  const asked = [await clip(), await sent()];
+  ok(program?.[0] === 'program-copy' && !late.length && !asked[0].length && !/52;/.test(asked[1]),
+     `a program's own copy is taken after a press in its terminal, not on its own, and a program asking to read the clipboard is not answered (${JSON.stringify({ program, late, asked })})`);
+  // The list of links, left open, follows what the terminal shows.
+  const list = () => page.evaluate(() => [...document.querySelectorAll('#pane1 .slot.on .xlinks a')].map(a => a.href));
+  await page.click('#pane1 .slot.on [data-hlinks]');
+  await rec(r => r.term.focus());
+  await page.keyboard.type('echo https://example.com/after-it-opened\n');
+  const follows = await till(list, l => l[0] === 'https://example.com/after-it-opened', 6000);
+  ok(follows, `the list of links left open takes a link printed since (${JSON.stringify(await list())})`);
+  // The wheel scrolls a shell's history, and the list with it.
+  at = await place(/after-it-opened$/);
+  await page.mouse.move(at.x + at.w * 20, at.top + at.h * 2);
+  await sent();
+  const back = r => r.some(l => /\[\d+\/\d+\]/.test(l));
+  for (let i = 0; i < 6; i++){ await page.mouse.wheel(0, -240); await quiet(60); }
+  const away = await till(shown, r => back(r) && !r.some(l => /after-it-opened/.test(l)));
+  const moved = await sent();
+  const gone = await till(list, l => !l.some(u => /after-it-opened/.test(u)), 6000);
+  ok(away && !/\x1b(\[|O)A/.test(moved) && gone, `the wheel over a shell scrolls its history rather than its earlier commands, and the open list says what is shown there (${JSON.stringify(await list())})`);
+  await page.click('#pane1 .slot.on [data-hlinks]');
+  // The bar's keys reach the program from there: the pane is left first.
+  await page.click('#pane1 .slot.on .xhot [data-hk="ctrl-c"]');
+  ok(await till(shown, r => !back(r) && r.some(l => /\^C/.test(l))), "a press on the bar in a shell scrolled back leaves the history and is the program's");
+  // The bar's PgUp scrolls a page and leaves it scrolled.
+  await page.click('#pane1 .slot.on .xhot [data-hk="pgup"]');
+  const paged = await till(shown, back);
+  await rec(r => r.term.focus());
+  await page.keyboard.type('echo typed-from-$((40+3))\n');
+  ok(paged && await waitFor(/^typed-from-43/m), "PgUp on the bar goes a page back, and what is typed there is the shell's, its first letter with it");
+  // Paste, where the browser gives the page no clipboard: a field, and what
+  // is pasted into it goes on to the program.
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }); });
+  page.answers.push({ index: 0, text: 'echo pasted-$((40+4))\necho and-a-second-line' });
+  await rec(r => termPaste(r));
+  await quiet(300);
+  await page.keyboard.press('Enter');
+  ok(await waitFor(/^pasted-44/m) && await waitFor(/^and-a-second-line/m) && /Paste into the terminal/.test(page.dialogs.at(-1) || ''),
+     `Paste asks for the text where the browser gives no clipboard, and pastes all its lines (${page.dialogs.at(-1)})`);
+  const now = await page.evaluate(async () => { const was = window.__bbAsk; window.__bbAsk = undefined;
+    const p = ask({ title: 'x', field: { area: true, now: true } }); await new Promise(r => setTimeout(r, 100));
+    const f = document.querySelector('.askdlg:not([hidden]) textarea'); f.value = 'at once'; f.dispatchEvent(new Event('paste', { bubbles: true }));
+    const got = await p; window.__bbAsk = was; return got?.text; });
+  ok(now === 'at once', `...what is pasted into its field is the answer there and then (${now})`);
+  await page.evaluate(() => { delete navigator.clipboard; window.clipPut = window.__clipWas; });
+});
+
 // The look is the person's (step 10): their Profile's size, cursor and
 // colors reach the open terminal; a project's colors in their own settings
 // for it win there.
@@ -196,14 +286,43 @@ else await section("On a phone (step 11)", async () => {
   await phone.waitForFunction(() => [...TERMS.values()].find(r => r.t.arg === 'sh:9:alpha')?.term.getSelection() === 'pick-me-word'
     && document.querySelectorAll('#pane1 .slot.on .xsel .xgrip').length === 2 && !!document.querySelector('#pane1 .slot.on .xsel .xcopy'),
     null, { timeout: 10000 }).catch(() => {});
+  const bar = await phone.evaluate(() => { const b = document.querySelector('#pane1 .slot.on .xselbar'), r = b?.getBoundingClientRect();
+    return b && { says: [...b.querySelectorAll('button')].map(x => x.textContent), inside: r.left >= 0 && r.right <= innerWidth }; });
+  ok(bar?.says.join(' ') === 'Copy Paste Done' && bar.inside, `...with Paste beside it, all on the screen (${JSON.stringify(bar)})`);
   const picked = await phone.evaluate(() => ({ sel: [...TERMS.values()].find(r => r.t.arg === 'sh:9:alpha').term.getSelection(),
     grips: document.querySelectorAll('#pane1 .slot.on .xsel .xgrip').length, copy: !!document.querySelector('#pane1 .slot.on .xsel .xcopy') }));
   ok(at && picked.sel === 'pick-me-word' && picked.grips === 2 && picked.copy,
      `a press held on a word selects it, with a grip at each end and Copy (${JSON.stringify(picked)})`);
-  await phone.click('#pane1 .slot.on .xsel .xcopy').catch(() => {});
+  // Tapped as a thumb taps, not clicked: the lift of the held press is lost
+  // with the row it began on, and the tap after it was taken for it.
+  const tap = async sel => { const b = await phone.$eval(sel, e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }).catch(() => null);
+    if (b) await finger(phone, b[0], b[1], b[0], b[1], 60); await phone.waitForTimeout(400); };
+  await tap('#pane1 .slot.on .xsel .xcopy');
   const clip = await phone.evaluate(() => navigator.clipboard.readText().catch(e => 'unread: ' + e.message));
   const gone = await phone.evaluate(() => !document.querySelector('#pane1 .slot.on .xsel'));
   ok(clip === 'pick-me-word' && gone, `Copy puts the word on the clipboard and puts the selection away (${clip})`);
+  // Paste, from the clipboard the phone gives the page.
+  await phone.evaluate(() => navigator.clipboard.writeText('echo thumbed-$((40+5))'));
+  if (at) await finger(phone, at.x, at.y, at.x, at.y, 800);
+  await phone.waitForSelector('#pane1 .slot.on .xsel .xpaste', { timeout: 10000 }).catch(() => {});
+  await tap('#pane1 .slot.on .xsel .xpaste');
+  await until(rows => rows.some(l => /echo thumbed-/.test(l)), 6000);
+  await phone.keyboard.press('Enter');
+  ok(await until(rows => rows.some(l => /^thumbed-45/.test(l)), 8000), 'Paste puts what is on the clipboard into the terminal, as if it were typed');
+  // The band's keys, the first tap after a held press; and a drag begun on a
+  // word goes on past the first line it scrolls.
+  await phone.keyboard.type('sleep 60');
+  await phone.keyboard.press('Enter');
+  if (at) await finger(phone, at.x, at.y, at.x, at.y, 800);
+  await tap('#mHot [data-hk="ctrl-c"]');
+  ok(await until(rows => rows.some(l => /\^C/.test(l)), 6000), "the first tap on the keys' band after a held press is the key's");
+  await phone.keyboard.type('seq 1000 1300');
+  await phone.keyboard.press('Enter');
+  await until(rows => rows.some(l => /^1300/.test(l)), 6000);
+  const col = await phone.evaluate(() => { const r = [...TERMS.values()].find(r => r.t.arg === 'sh:9:alpha'), c = termCell(r); return { x: c.b.left + 2 * c.w, top: c.b.top + 2.5 * c.h, h: c.h, rows: r.term.rows }; });
+  await finger(phone, col.x, col.top, col.x, col.top + col.h * 10);
+  const far = await until(rows => { const m = rows.map(l => /\[(\d+)\/\d+\]/.exec(l)).find(Boolean); return m && +m[1] >= 6 && +m[1]; }, 6000);
+  ok(far, `a finger dragged from a word scrolls as far as it goes (${far} lines for ten rows)`);
   await phone.evaluate(() => dropTab(tabs.find(t => t.arg === 'sh:9:alpha').id));
   await phone.close();
 });
