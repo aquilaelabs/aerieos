@@ -294,7 +294,8 @@ private fun AgentRow(a: Agent, run: JSONObject?, signed: JSONObject?, nodeName: 
                     // session sees what changed: offered where the session
                     // is in one to go on with.
                     if (convOf(run).isNotBlank()) OutlinedButton(onClick = onRestart) { Text("Restart") }
-                    OutlinedButton(onClick = onEnd) { Text("End", color = Bad) }
+                    // Amber, as the dashboard's: it stops, and Resume goes on.
+                    OutlinedButton(onClick = onEnd) { Text("End", color = Warn) }
                 }
                 signed == null -> Dim("its sign-in is made on its page under Installed in the dashboard, for that node")
                 dead -> {}
