@@ -10,6 +10,7 @@
 ### Changed
 
 - Text selected in a terminal is copied as you let go: a drag, a double click on a word or a triple click on a line at a desk. The view stays where it is, scrolled back or not, and the highlight stays until you click (e12ad1c)
+- The phone app shows the certificate's key and asks before it first sends your password to a dashboard on its own certificate; your Profile page shows the same key, under Signed in as you. It took any certificate in silence before, and a changed one at the next sign-in: another key is now said to be another (a4bc10b)
 - The phone app's Machines page has Pause new work and Take work again, in the dashboard's words, and a paused machine reads paused (79a757b)
 
 ### Fixed
@@ -41,6 +42,7 @@
 - A container's image sent twice at once from its build node was written into one file (a956319)
 - Whether a node's VMs may reach its LAN is set from the VMs page by whoever may change that node: only an administrator was shown it (61d2eec)
 - A link in a pack's terms, a draft or a signed release is a web address or no link (61d2eec)
+- A space made with no starting version, or a repository whose branches git had packed, was no git repository on its node: git said so, and a coding agent could not commit. A copy that is already there is put right (775436d)
 - The phone app: a session's terminal opens on Android 8 and 9 where the dashboard has its own certificate (1f3f9d4)
 - The phone app shows each of your sessions on a space, a second one of the same coding agent as Claude 2, and Restart goes on with the conversation that session is in (9cbefb9)
 - The phone app: pressing a notification closed the terminal that was open, and lost the way back (4d0383e)
