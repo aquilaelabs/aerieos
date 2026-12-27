@@ -1296,7 +1296,7 @@ await section("step 3: the policy, and Send to Claude", async () => {
       view: [...el.querySelectorAll('.nbview')].find(v => !v.hidden)?.dataset.view,
       pick: el.querySelector('.nbview[data-view="permissions"] [data-gitpol="push"]')?.value,
       apply: el.querySelector('.nbview[data-view="permissions"] .permGitApply')?.disabled }));
-    ok(page.dialogs.length === 1 && /a staged push policy would be thrown away/.test(page.dialogs[0])
+    ok(page.dialogs.length === 1 && /A staged push policy would be thrown away/.test(page.dialogs[0])
        && stayed.view === 'permissions' && stayed.pick === 'deny' && stayed.apply === false,
        `...a push policy pick not applied yet is asked about before another view is shown, and a no keeps it (${page.dialogs[0]?.slice(0, 70)}; ${JSON.stringify(stayed)})`);
   }
@@ -1331,7 +1331,7 @@ await section("step 3: the policy, and Send to Claude", async () => {
       view: [...el.querySelectorAll('.nbview')].find(v => !v.hidden)?.dataset.view,
       pick: el.querySelector('.nbview[data-view="permissions"] [data-forgepol="pr_write"]')?.value,
       apply: el.querySelector('.nbview[data-view="permissions"] .permHostApply')?.disabled }));
-    ok(page.dialogs.length === 1 && /a staged git host permission would be thrown away/.test(page.dialogs[0])
+    ok(page.dialogs.length === 1 && /A staged git host permission would be thrown away/.test(page.dialogs[0])
        && stayed.view === 'permissions' && stayed.pick === 'deny' && stayed.apply === false,
        `a git host pick not applied yet is asked about before another view is shown, and a no keeps it (${page.dialogs[0]?.slice(0, 70)}; ${JSON.stringify(stayed)})`);
   }

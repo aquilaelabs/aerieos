@@ -768,7 +768,7 @@ await section("settings nobody touched are left without a question", async () =>
   page.answers.push(-1);
   const stay = await leave('roadmap');
   const typed = await page.evaluate(() => $('rnBuildCmd').value);
-  ok(stay.asked.length === 1 && /settings you changed \(Build\) would be thrown away/.test(stay.asked[0]) && stay.view === 'settings' && typed === 'make typed',
+  ok(stay.asked.length === 1 && /Settings you changed \(Build\) would be thrown away/.test(stay.asked[0]) && stay.view === 'settings' && typed === 'make typed',
      `...a change is asked about by its name, and a no keeps it (${JSON.stringify(stay)})`);
   const go = await leave('roadmap');
   await open();

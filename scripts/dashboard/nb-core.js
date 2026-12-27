@@ -877,12 +877,14 @@ function nbCoreUnsaved(nb){
   return NB_UNSAVED.map(([key, says]) => { const n = nb.stagers[key]?.count() || 0; return n ? says(n) : ""; })
     .filter(Boolean).join(" and ");
 }
+// ...as the start of a sentence.
+function nbCoreUnsavedSaid(nb){ const what = nbCoreUnsaved(nb); return what && what[0].toUpperCase() + what.slice(1); }
 
 // A notebook tab going away takes whatever is unsaved in it with it, so it is
 // the one tab close that asks. Answered here rather than in hideTab, which is
 // shared by every kind and should not learn about any of them.
 async function nbCoreLeaving(nb){
-  const what = nbCoreUnsaved(nb);
+  const what = nbCoreUnsavedSaid(nb);
   // The seat would time out on its own in under a minute; saying so is what
   // stops the other window claiming somebody is here who has just left.
   if (!what){ nbCoreBeat(nb, true); return true; }
@@ -1058,7 +1060,7 @@ async function nbCoreLeaveView(nb, v){
   const {root} = nb;
   const cur = root.querySelector(".nbview:not([hidden])")?.dataset.view;
   if (v === cur) return true;
-  const what = nbCoreUnsaved(nb);
+  const what = nbCoreUnsavedSaid(nb);
   if (!what) return true;
   if (!await askYes(`Leave this tab? ${what} would be thrown away.\n\n`
                + "Unsaved work does not carry across the tabs: Save it "
