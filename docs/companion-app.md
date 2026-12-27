@@ -84,7 +84,7 @@ session has waiting, a session of your own coming free to take a message
 behind or out of window or whose coding agents are behind, and whatever
 else the bell lists for a node (short of room, a release that cannot be
 signed), arrive as notes
-that open the right screen. The note that a session is waiting on you
+that open the right screen, on the dashboard they came from. The note that a session is waiting on you
 is one for each session, names the space and the session first (**Claude 2**
 for a second one) and follows the space's *During a test run*
 setting: where a new ask interrupts a run, it comes as soon as the session

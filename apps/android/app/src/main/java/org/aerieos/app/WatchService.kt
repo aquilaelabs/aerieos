@@ -127,7 +127,7 @@ object Watch {
                     .setContentTitle(from + "${w.int("pending")} waiting for your approval in $label")
                     .setContentText(lines.substringBefore("\n"))
                     .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
-                    .setContentIntent(openApp(context, "approvals"))
+                    .setContentIntent(openApp(context, "approvals", p))
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setAutoCancel(true)
                 // Answered from an unlocked phone, as an ask is: these two
@@ -152,7 +152,7 @@ object Watch {
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(from + (if (invites.size == 1) inviteLine(invites[0]) else "${invites.size} invitations to spaces"))
                 .setContentText("Accept or Decline on Approvals")
-                .setContentIntent(openApp(context, "approvals"))
+                .setContentIntent(openApp(context, "approvals", p))
                 .setAutoCancel(true)
                 .build())
             mem.lastInvites = invKey
@@ -198,7 +198,7 @@ object Watch {
                 .setContentTitle(from + "${t.label}: ${t.who} is waiting on you")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(openApp(context, "project/${t.project}"))
+                .setContentIntent(openApp(context, "project/${t.project}", p))
                 .setAutoCancel(true)
                 .build())
         }
@@ -219,7 +219,7 @@ object Watch {
                     .setContentTitle(from + (if (red) "Work is stopped on a node" else "A node needs attention"))
                     .setContentText(att.joinToString("; ") { attentionLine(it) })
                     .setStyle(NotificationCompat.BigTextStyle().bigText(att.joinToString("\n") { attentionLine(it) }))
-                    .setContentIntent(openApp(context, "nodes"))
+                    .setContentIntent(openApp(context, "nodes", p))
                     .setAutoCancel(true)
                     .build())
             }
@@ -328,7 +328,7 @@ object Watch {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setColor(if (kind == "root") 0xFFE5534B.toInt() else 0xFFD29922.toInt())
-            .setContentIntent(openApp(context, "approvals"))
+            .setContentIntent(openApp(context, "approvals", p))
             // Root on a node is not granted from a locked phone: the
             // actions need the device unlocked (asked by the system from
             // Android 12, by the receiver before it: lockedSaid), and the
@@ -375,12 +375,17 @@ object Watch {
         PendingIntent.getBroadcast(context, 7, Intent(context, WatchReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-    fun openApp(context: Context, screen: String = ""): PendingIntent {
+    /** What a press on a note opens: the app on `screen`, of the dashboard
+     *  the note is from (`p`), or as it stands where it is of none. */
+    fun openApp(context: Context, screen: String = "", p: Pairing? = null): PendingIntent {
         val i = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (screen.isNotEmpty()) putExtra("screen", screen)
+            if (p != null) putExtra("pairing", p.id)
         }
-        return PendingIntent.getActivity(context, screen.hashCode(), i,
+        // An intent's extras do not tell two apart, so the number does: the
+        // same screen of two dashboards is two of these.
+        return PendingIntent.getActivity(context, "${p?.id ?: ""} $screen".hashCode(), i,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -479,6 +484,25 @@ object Watch {
         "phone", "" -> "adb "
         else -> ""
     } + a.strs("cmd").joinToString(" ")
+}
+
+/** What a press on a note asks of the app: a screen ("approvals",
+ *  "project/NAME", "" for none) and the pairing the note is from, "" for one
+ *  that is of no dashboard in particular (Watch.openApp). */
+data class Asked(val screen: String = "", val pairing: String = "") {
+    /** The pairing to have in front for it: the note's own, of the ones
+     *  signed in to (`paired`), or the one there `now` where it names none.
+     *  Null where its own has been forgotten since, whose screen no other
+     *  dashboard has. */
+    fun front(now: String, paired: List<String>): String? =
+        if (pairing.isEmpty()) now else pairing.takeIf { it in paired }
+
+    /** The app's route to its screen, "" for one it has none for. */
+    val route: String get() = if (screen.startsWith("project/") || screen in SCREENS) screen else ""
+
+    companion object {
+        val SCREENS = setOf("approvals", "nodes", "phone")
+    }
 }
 
 /** One running session of the account's own, as the watch weighs it: what it
@@ -600,7 +624,7 @@ class DecideReceiver : BroadcastReceiver() {
             nm.notify(Watch.askNote(base, id), NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(said)
-                .setContentIntent(Watch.openApp(context, "approvals"))
+                .setContentIntent(Watch.openApp(context, "approvals", p))
                 .setAutoCancel(true)
                 .setTimeoutAfter(20_000)
                 .build())
@@ -644,7 +668,7 @@ class PendingReceiver : BroadcastReceiver() {
             nm.notify(id, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(said)
-                .setContentIntent(Watch.openApp(context, "approvals"))
+                .setContentIntent(Watch.openApp(context, "approvals", p))
                 .setAutoCancel(true)
                 .setTimeoutAfter(20_000)
                 .build())
@@ -686,7 +710,7 @@ class EndReceiver : BroadcastReceiver() {
             nm.notify(Watch.slotBase(p) + Watch.ongoingId(key) + 1, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(said)
-                .setContentIntent(Watch.openApp(context))
+                .setContentIntent(Watch.openApp(context, p = p))
                 .setAutoCancel(true)
                 .setTimeoutAfter(20_000)
                 .build())

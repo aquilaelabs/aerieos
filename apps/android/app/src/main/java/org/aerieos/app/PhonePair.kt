@@ -121,12 +121,12 @@ object PhonePair {
             .build())
     }
 
-    fun said(context: Context, text: String) {
+    fun said(context: Context, p: Pairing, text: String) {
         context.getSystemService(NotificationManager::class.java).notify(ID_PAIR,
             NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(text)
-                .setContentIntent(Watch.openApp(context, "phone"))
+                .setContentIntent(Watch.openApp(context, "phone", p))
                 .setAutoCancel(true)
                 .setTimeoutAfter(60_000)
                 .build())
@@ -157,14 +157,14 @@ class PairReceiver : BroadcastReceiver() {
         // an answer, with its box shut.
         if (Watch.lockedSaid(context, p)) { PhonePair.ask(context, p, node, ip, port); return }
         val api = store.api(p)
-        if (code.length != 6) { PhonePair.said(context, "The pairing code is six digits"); return }
-        PhonePair.said(context, "Pairing with AerieOS…")
+        if (code.length != 6) { PhonePair.said(context, p, "The pairing code is six digits"); return }
+        PhonePair.said(context, p, "Pairing with AerieOS…")
         // The pair and the connect are commands the node runs, up to a minute
         // or two between them, and Android gives a broadcast ten seconds: the
         // broadcast is let go at HOLD_MS, and the pairing goes on without it
         // for as long as Android leaves the app running, and says how it ended.
         val app = context.applicationContext
-        answering("Still pairing: keep Android's screen open", say = { PhonePair.said(app, it) }) {
+        answering("Still pairing: keep Android's screen open", say = { PhonePair.said(app, p, it) }) {
             try {
                 PhonePair.pairAndConnect(app, api, node, ip, port, code)
             } catch (e: Exception) {

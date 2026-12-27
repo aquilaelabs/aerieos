@@ -96,32 +96,35 @@ class MainActivity : FragmentActivity() {
     // older Android) from reading as the app leaving.
     val locked = mutableStateOf(true)
     private var prompting = false
-    // The screen a note's press asks for ("approvals", "project/NAME"), until
-    // the app has gone to it. The content is set once and reads it here:
+    // What a note's press asks for, its screen and its dashboard, until the
+    // app has gone to it. The content is set once and reads it here:
     // content set again is another tree in the first one's place, and where
     // the person is, an open terminal included, goes with the first.
-    val asked = mutableStateOf("")
+    val asked = mutableStateOf(Asked())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        asked.value = intent.getStringExtra("screen") ?: ""
+        asked.value = askedOf(intent)
         setContent { AerieApp(this) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        asked.value = intent.getStringExtra("screen") ?: ""
+        asked.value = askedOf(intent)
     }
+
+    private fun askedOf(i: Intent) = Asked(i.getStringExtra("screen") ?: "", i.getStringExtra("pairing") ?: "")
 
     /** The app has gone where the note asked: turning the phone, or putting
      *  another dashboard in front, does not go there again. */
     fun went() {
         intent.removeExtra("screen")
-        asked.value = ""
+        intent.removeExtra("pairing")
+        asked.value = Asked()
     }
 
     override fun onStart() {
@@ -308,9 +311,15 @@ fun AerieApp(activity: MainActivity) {
         // other screen is opened afresh, so it reads what waits now.
         val asked by activity.asked
         LaunchedEffect(asked) {
-            if (asked.startsWith("project/")) nav.navigate(asked) { launchSingleTop = true }
-            else if (asked in setOf("approvals", "nodes", "phone")) nav.navigate(asked) { popUpTo(asked) { inclusive = true } }
-            if (asked.isNotEmpty()) activity.went()
+            if (asked == Asked()) return@LaunchedEffect
+            // The note's own dashboard first. Everything here is keyed by the
+            // one in front, so this runs again there and goes to the screen.
+            val its = asked.front(current, store.pairings.map { it.id })
+            if (its != null && its != current) { store.current = its; front(); return@LaunchedEffect }
+            val to = if (its == null) "" else asked.route
+            if (to.startsWith("project/")) nav.navigate(to) { launchSingleTop = true }
+            else if (to.isNotEmpty()) nav.navigate(to) { popUpTo(to) { inclusive = true } }
+            activity.went()
         }
         val entry by nav.currentBackStackEntryAsState()
         val here = entry?.destination?.route ?: "home"
