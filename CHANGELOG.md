@@ -30,6 +30,7 @@
 - aerie tests run ended a run where everything passed with an error and an exit of 1 (4b9601c)
 - Leaving a space's Settings asked to throw away settings being edited when nothing had been changed, wherever a list there was saved in another order than it is shown or named something that is gone. It asks only for what you changed, and names it (5bd62af)
 - Saving a space's Reads or Coding agents dropped, with nothing said, a space or an agent on the list that was not there to show (5bd62af)
+- A terminal whose Colors are the dashboard's scheme kept the last theme's colors when you picked another, and changing anything else on Your terminal then saved them as your own, so that it followed no theme again. It follows on the press, and in light mode its selection and pale colors can be read. If yours is stuck, Reset to the preset on Your terminal and Save (7c0398b)
 - aerie map state counted a parameter's default as an assignment to the page variable of the same name (0c060f9)
 - A terminal's Links list held only the newest links: it now holds those on the lines you have scrolled back to (e12ad1c)
 - Closing a VM's screen asked to end a session and said that anything running in it is terminated. It only ever closed the picture: a screen, a VM's console and a log now close on the press, and a shell in a container or a pod says that what you started in it ends and the container or the pod goes on (2321cec)
