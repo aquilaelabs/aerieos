@@ -58,6 +58,7 @@ import org.aerieos.app.arr
 import org.aerieos.app.bool
 import org.aerieos.app.int
 import org.aerieos.app.obj
+import org.aerieos.app.routerModels
 import org.aerieos.app.str
 import org.aerieos.app.strs
 import kotlinx.coroutines.launch
@@ -526,20 +527,27 @@ private fun Settings(api: org.aerieos.app.Api, project: String, status: org.json
             }
             Dim(if (tone.isBlank()) "none" else tone)
             for (a in agents) {
-                Spacer(Modifier.height(10.dp))
-                Text(if (!a.rides) "Model" else "${a.name}'s model", fontWeight = FontWeight.SemiBold)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (v in listOf("") + a.models)
-                        FilterChip(selected = picks[a.modelKey] == v, onClick = { picks[a.modelKey] = v },
-                                   label = { Text(MODELS.firstOrNull { it.first == v && !a.rides }?.second
-                                                  ?: v.ifBlank { "${a.name}'s default" }) })
+                // Each asked where there is something to pick, or a pick kept
+                // from before that only its default takes back.
+                val models = org.aerieos.app.Agents.modelsOf(a, routerModels(me))
+                if (models.isNotEmpty() || !yours?.str(a.modelKey).isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(if (!a.rides) "Model" else "${a.name}'s model", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (v in listOf("") + models)
+                            FilterChip(selected = picks[a.modelKey] == v, onClick = { picks[a.modelKey] = v },
+                                       label = { Text(MODELS.firstOrNull { it.first == v && !a.rides }?.second
+                                                      ?: v.ifBlank { "${a.name}'s default" }) })
+                    }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(if (!a.rides) "Effort" else "${a.name}'s effort", fontWeight = FontWeight.SemiBold)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (v in listOf("") + a.efforts)
-                        FilterChip(selected = picks[a.effortKey] == v, onClick = { picks[a.effortKey] = v },
-                                   label = { Text(v.ifBlank { "default" }) })
+                if (a.efforts.isNotEmpty() || !yours?.str(a.effortKey).isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(if (!a.rides) "Effort" else "${a.name}'s effort", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (v in listOf("") + a.efforts)
+                            FilterChip(selected = picks[a.effortKey] == v, onClick = { picks[a.effortKey] = v },
+                                       label = { Text(v.ifBlank { "default" }) })
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))

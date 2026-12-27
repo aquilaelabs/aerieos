@@ -125,6 +125,18 @@ class AgentsTest {
         assertTrue(Agents.offered(listOf("dunlin"), emptyList(), "dunlin").map { it.id }.contains("dunlin"))
     }
 
+    @Test fun anAgentOfTheRoutersIsOfferedTheSpacesModels() {
+        // One that reads its models from the space's router has no list of
+        // its own: what the space may use is what it offers, none included.
+        val open = Agent("open", "Any model", "Open CLI", routed = true)
+        val router = listOf("anthropic/one", "local/two")
+        assertEquals(router, Agents.modelsOf(open, router))
+        assertEquals(emptyList<String>(), Agents.modelsOf(open, emptyList()))
+        // Another's are its own, whatever the router has.
+        assertEquals(listOf("gpt-5.5"), Agents.modelsOf(Agents.byId("codex")!!, router))
+        assertEquals(emptyList<String>(), Agents.modelsOf(Agents.byId("copilot")!!, router))
+    }
+
     @Test fun eachAgentsPickIsKeptUnderTheKeysItsRowNames() {
         assertEquals("model" to "effort", Agents.FIRST!!.let { it.modelKey to it.effortKey })
         assertEquals("codex_model" to "codex_effort", Agents.byId("codex")!!.let { it.modelKey to it.effortKey })

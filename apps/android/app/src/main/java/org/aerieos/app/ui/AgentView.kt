@@ -53,6 +53,7 @@ import org.aerieos.app.Api
 import org.aerieos.app.arr
 import org.aerieos.app.bool
 import org.aerieos.app.obj
+import org.aerieos.app.routerModels
 import org.aerieos.app.str
 import org.aerieos.app.strs
 import kotlinx.coroutines.launch
@@ -329,16 +330,23 @@ private fun StartStep(api: Api, project: String, p: JSONObject?, pk: Pick, onCan
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (pk.restart != null) Dim("It ends now and resumes the same conversation, starting fresh so it sees what changed since it started.")
-                Text("Model", fontWeight = FontWeight.SemiBold)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (v in listOf("") + a.models)
-                        FilterChip(selected = model == v, onClick = { model = v }, label = { Text(v.ifBlank { "${a.name}'s default" }) })
+                // Each asked where there is something to pick, or a pick kept
+                // from before that only its default takes back.
+                val models = Agents.modelsOf(a, routerModels(p))
+                if (models.isNotEmpty() || yours.str(a.modelKey).isNotBlank()) {
+                    Text("Model", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (v in listOf("") + models)
+                            FilterChip(selected = model == v, onClick = { model = v }, label = { Text(v.ifBlank { "${a.name}'s default" }) })
+                    }
+                    Spacer(Modifier.height(6.dp))
                 }
-                Spacer(Modifier.height(6.dp))
-                Text("Effort", fontWeight = FontWeight.SemiBold)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (v in listOf("") + a.efforts)
-                        FilterChip(selected = effort == v, onClick = { effort = v }, label = { Text(v.ifBlank { "default" }) })
+                if (a.efforts.isNotEmpty() || yours.str(a.effortKey).isNotBlank()) {
+                    Text("Effort", fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (v in listOf("") + a.efforts)
+                            FilterChip(selected = effort == v, onClick = { effort = v }, label = { Text(v.ifBlank { "default" }) })
+                    }
                 }
                 if (said.isNotBlank()) Text(said, color = Bad, modifier = Modifier.padding(top = 6.dp))
             }

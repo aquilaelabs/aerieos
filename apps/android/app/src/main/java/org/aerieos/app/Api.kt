@@ -324,8 +324,14 @@ fun agentRows(status: JSONObject?): List<Agent>? =
         val kept = r.strs("kept")
         Agent(r.str("id"), r.str("name", r.str("id")), r.str("product"), r.strs("models"), r.strs("efforts"),
               modelKey = kept.getOrNull(0) ?: "${r.str("id")}_model", effortKey = kept.getOrNull(1) ?: "${r.str("id")}_effort",
-              rides = r.str("model_from", "list") != "space", signsIn = r.bool("signin", true))
+              rides = r.str("model_from", "list") != "space", signsIn = r.bool("signin", true),
+              routed = r.str("model_from") == "router")
     }
+
+/** The models a project's model router offers its sessions, by their ids;
+ *  none where no router allows the project (the row's `router` is null). */
+fun routerModels(project: JSONObject?): List<String> =
+    project?.obj("router")?.arr("models")?.map { it.str("id") }?.filter { it.isNotBlank() } ?: emptyList()
 
 // JSON helpers: every field read with a default, because the dashboard
 // moves and a missing key is a blank on screen, never a crash.

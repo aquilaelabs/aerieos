@@ -14,13 +14,14 @@ package org.aerieos.app
  *  the models and efforts Start's step offers for it, the /api/prefs keys
  *  this account's kept model and effort are under, and whether a pick rides
  *  its terminal's argument (an agent whose pick is the space's own is read
- *  by its launcher instead), and whether its sign-in is one the dashboard
+ *  by its launcher instead), whether its sign-in is one the dashboard
  *  makes and keeps a record of (another signs in in its own terminal, or
- *  to nobody, and is never said to be not signed in). */
+ *  to nobody, and is never said to be not signed in), and whether its
+ *  models are the space's model router's rather than a list of its own. */
 data class Agent(val id: String, val name: String, val product: String,
                  val models: List<String> = emptyList(), val efforts: List<String> = emptyList(),
                  val modelKey: String = "${id}_model", val effortKey: String = "${id}_effort",
-                 val rides: Boolean = true, val signsIn: Boolean = true)
+                 val rides: Boolean = true, val signsIn: Boolean = true, val routed: Boolean = false)
 
 object Agents {
     /** The live agents as the controller in front last said them, its table's
@@ -107,6 +108,12 @@ object Agents {
         return "${a?.id ?: agentId}:$project" + (if (resume.isNotBlank()) ":r:$resume" else "") + me +
             (if (slot > 1) ":s:$slot" else "") + (if (node.isNotBlank()) ":n:$node" else "") + (if (boot.isNotBlank()) ":b:$boot" else "")
     }
+
+    /** The models an agent may be started on in a space: its own list, or
+     *  for one that reads them from the space's model router, that router's
+     *  (`router`, the project row's), none where no router allows the space
+     *  (the page's agentOffers). */
+    fun modelsOf(a: Agent, router: List<String>): List<String> = if (a.routed) router else a.models
 
     /** The agents a project's Start offers on one node, its default first:
      *  the ones the node has installed (`installed`, the node row's
