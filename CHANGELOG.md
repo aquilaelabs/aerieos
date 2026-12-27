@@ -1,13 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- The Files page said [object Object] in its places and its path until its first read answered (bf193c8)
-- A space made with New space on the Spaces page was on no node, though the install had exactly one, and its card said to go and pick it: it takes the only node there is (f741a8b)
-
-## 0.9.0-dev.8038: 2026-12-27
+## 0.9.0-dev.8042: 2026-12-27
 
 ### Added
 
@@ -81,6 +74,8 @@
 - The phone app: the notification that a dashboard no longer accepts your sign-in opened Home: it opens More, where you sign in again (32415dd)
 - The first run's restore and move pages were sent without the rule that holds a page to its own scripts, which the first page and the sign-in carry (0a62dc4)
 - A page's tabs could be cut under a scroll arrow though they fit, after the window had been a phone's width (abb50c2)
+- The Files page said [object Object] in its places and its path until its first read answered (bf193c8)
+- A space made with New space on the Spaces page was on no node, though the install had exactly one, and its card said to go and pick it: it takes the only node there is (f741a8b)
 
 ### Upgrading
 
