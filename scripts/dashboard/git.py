@@ -247,7 +247,7 @@ def _own(repo, write=False):
         d = _mirrors() / (hashlib.sha256(str(gitdir).encode()).hexdigest()[:16] + (".w" if write else ""))
         for sub in ("refs/heads", "refs/tags", "objects/info", "hooks"):
             (d / sub).mkdir(parents=True, exist_ok=True)
-        _atomic(d / "objects" / "info" / "alternates", f"{common / 'objects'}\n")
+        _atomic(d / "objects" / "info" / "alternates", f"{gitrelay._own_objects(common)}\n")
         if write:
             # A loose ref left by the last write would shadow the mirror below
             # and the next one would read a branch the tree no longer has

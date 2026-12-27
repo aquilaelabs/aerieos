@@ -23,8 +23,10 @@ remote must be a repository on the projects share, which takes no
 credentials at all.
 """
 import contextlib
+import errno
 import fcntl
 import os
+import stat
 import sys
 import re
 import secrets
@@ -136,10 +138,42 @@ def _tree(project, cwd):
     return common, gd
 
 
+def _said(path, most=64 << 10):
+    """A small file of a tree's, as text: a plain file read to `most` bytes,
+    and OSError for anything else. The tree is its sessions' to write, on a
+    machine that is the controller too as it stands: a link there led this
+    account's read elsewhere, and a pipe held it for good."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise OSError(errno.EINVAL, "not a plain file")
+        return f.read(most).decode(errors="replace")
+
+
+def _own_objects(common):
+    """The repository's objects folder, refused where it borrows another's:
+    git follows a list of folders kept in it (objects/info/alternates), and a
+    session that wrote one there had this account read, and push, commits
+    of a space it cannot open."""
+    common = Path(common)
+    for name in ("alternates", "http-alternates"):
+        f = common / "objects" / "info" / name
+        if not os.path.lexists(f):
+            continue
+        try:
+            there = [ln.strip() for ln in _said(f).splitlines() if ln.strip() and not ln.startswith("#")]
+        except OSError:
+            there = [str(f)]
+        if there:
+            raise Refused("this repository borrows its objects from another folder (.git/objects/info/alternates), which is not read "
+                          "from here: git repack -a -d in it, then remove that file, makes it whole")
+    return common / "objects"
+
+
 def head(gitdir):
     """The branch HEAD names, as refs/heads/<name>, or the commit it holds."""
     try:
-        v = (Path(gitdir) / "HEAD").read_text(errors="replace").strip()
+        v = _said(Path(gitdir) / "HEAD").strip()
     except OSError:
         raise Refused("the repository has no HEAD") from None
     if v.startswith("ref: ") and v[5:].strip().startswith("refs/heads/") and ref_ok(v[5:].strip()):
@@ -175,7 +209,7 @@ def refs(common):
                 if p.is_symlink() or not _wanted(name):
                     continue
                 try:
-                    v = p.read_text(errors="replace").strip()
+                    v = _said(p, 256).strip()
                 except OSError:
                     continue
                 if OID.fullmatch(v):
@@ -348,7 +382,7 @@ def _mirror(d, common, tree_refs, head_ref):
     _atomic(d / "HEAD", f"ref: {head_ref}\n" if head_ref.startswith("refs/") else f"{head_ref}\n")
     info = d / "objects" / "info"
     info.mkdir(parents=True, exist_ok=True)
-    _atomic(info / "alternates", f"{Path(common) / 'objects'}\n")
+    _atomic(info / "alternates", f"{_own_objects(common)}\n")
 
 
 def _git(d, *args, stdin=None, timeout=TIMEOUT):
@@ -443,17 +477,35 @@ def _lock(project):
         f.close()
 
 
+@contextlib.contextmanager
+def _handover(common, make=False):
+    """A descriptor on the folder of the tree's .git that fetched objects are
+    handed over in, itself and never where a link at its name leads."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    top = os.open(common, flags)
+    try:
+        if make:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir("bb-relay", dir_fd=top)
+        fd = os.open("bb-relay", flags, dir_fd=top)
+    finally:
+        os.close(top)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def _old_bundles(common):
-    d = Path(common) / "bb-relay"
-    with contextlib.suppress(OSError):
-        for p in d.iterdir():
-            if p.suffix == ".bundle" and time.time() - p.stat().st_mtime > 3600:
-                p.unlink()
+    with contextlib.suppress(OSError), _handover(common) as fd:
+        for name in os.listdir(fd):
+            if name.endswith(".bundle") and time.time() - os.stat(name, dir_fd=fd, follow_symlinks=False).st_mtime > 3600:
+                os.unlink(name, dir_fd=fd)
 
 
 def _lfs(root):
     with contextlib.suppress(OSError):
-        return "filter=lfs" in (root / ".gitattributes").read_text(errors="replace")
+        return "filter=lfs" in _said(root / ".gitattributes", 1 << 20)
     return False
 
 
@@ -892,17 +944,26 @@ def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tr
         if verb in ("fetch", "pull") and any(v for _, v in kept):
             wanted = [n for n, v in kept if v]
             haves = sorted(set(tree_refs.values()))
-            path = common / "bb-relay" / f"{secrets.token_hex(8)}.bundle"
-            path.parent.mkdir(exist_ok=True)
-            b = _git(d, "bundle", "create", "--quiet", str(path), "--stdin",
-                     stdin=("\n".join(wanted + [f"^{h}" for h in haves]) + "\n").encode())
-            if b["code"] == 0 and path.is_file():
-                apply["bundle"] = str(path)
-            elif "empty bundle" not in b["err"]:
+            # Written beside the controller's copy, which no session writes
+            # in, then put into the tree's .git by the folder itself.
+            made = Path(d) / f"{secrets.token_hex(8)}.bundle"
+            try:
+                b = _git(d, "bundle", "create", "--quiet", str(made), "--stdin",
+                         stdin=("\n".join(wanted + [f"^{h}" for h in haves]) + "\n").encode())
+                if b["code"] == 0 and made.is_file():
+                    with _handover(common, make=True) as fd, open(made, "rb") as src, \
+                            os.fdopen(os.open(made.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=fd), "wb") as to:
+                        shutil.copyfileobj(src, to, 1 << 20)
+                    apply["bundle"] = str(common / "bb-relay" / made.name)
+                elif "empty bundle" not in b["err"]:
+                    return {"code": 1, "out": r["out"], "err": r["err"] + b["err"]
+                            + "the fetched objects could not be handed to this tree\n"}
+            except OSError as e:
+                return {"code": 1, "out": r["out"], "err": r["err"] + "the fetched objects could not be handed to this tree: "
+                        f"{e.strerror or e}\n"}
+            finally:
                 with contextlib.suppress(OSError):
-                    path.unlink()
-                return {"code": 1, "out": r["out"], "err": r["err"] + b["err"]
-                        + "the fetched objects could not be handed to this tree\n"}
+                    made.unlink()
         if verb == "push" and ("-u" in flags or "--set-upstream" in flags):
             now = _upstreams(config(d), name)
             before = _upstreams(cfg, name)
