@@ -370,9 +370,9 @@ or not allowed), Paste puts up a field: paste into it and the text goes on to
 the terminal.
 
 **The hot bar** is the keys a terminal is most reached for, a press each.
-On a coding agent's tab they are Esc, Shift+Tab, the up and down arrows,
-Enter and Ctrl+C; on a shell's, Esc, Tab, the arrows, Ctrl+C and Ctrl+D;
-every terminal has PgUp and PgDn. Beside them is **Links**, the press with
+On a coding agent's tab they are Esc, Tab, Shift+Tab, the up and down
+arrows, Enter and Ctrl+C; on a shell's, Esc, Tab, the arrows, Ctrl+C and
+Ctrl+D; every terminal has PgUp and PgDn. Beside them is **Links**, the press with
 a chain on it: it lists the links the terminal shows, on its screen and in
 the lines before it, each to open in a new tab or copy, or says it shows
 none; left open, the list follows the terminal as it is scrolled. A link that runs over several rows is read whole, which is how a

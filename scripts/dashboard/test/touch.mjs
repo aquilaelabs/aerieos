@@ -5,6 +5,19 @@ import { launch, newPage, ok, done, finger, settled, URL, section } from './lib.
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 400, height: 700 }, hasTouch: true, isMobile: true });
+// Every touch listener the page puts on the window or the document that may
+// refuse the browser its pan: one there and every touch waits for the page.
+await page.addInitScript(() => {
+  window.__waits = [];
+  const add = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function(type, fn, o){
+    // The page's own scripts alone: Playwright puts its own there to press.
+    if (/^touch(start|move|end)$/.test(type) && (this === window || this === document || this === document.body) && !(typeof o === 'object' && o?.passive)
+        && /\/(page|tab|nb)-[\w-]+\.js/.test(new Error().stack))
+      window.__waits.push(`${type} ${fn?.name || ''}`);
+    return add.call(this, type, fn, o);
+  };
+});
 await page.goto(URL);
 await page.waitForFunction(() => typeof state !== 'undefined' && state && !document.body.classList.contains('booting'), null, { timeout: 40000 });
 // Where an element is, read in the one call that finds it, and waited for
@@ -25,6 +38,10 @@ await page.waitForFunction(() => !document.getElementById('panes').classList.con
   && !document.getElementById('pane1').getAnimations({ subtree: true })
     .some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)),
   null, { timeout: 10000 }).catch(() => {});
+// One on the window had Firefox on a phone leave the second of two quick
+// taps drawn as pressed, on any button, until the next touch: they stand on
+// the parts that drag alone.
+ok(await page.evaluate(() => window.__waits.length === 0), `nothing on the window makes every touch wait for the page (${await page.evaluate(() => window.__waits.join(', '))})`);
 const want = await page.evaluate(() => tabs.filter(t => t.kind === 'term')[1].id);
 const rb = await rectOf(`#pane1 .dtab[data-id="${want}"] .dlbl`);
 await finger(page, rb.x + 20, rb.y + rb.height / 2, rb.x + 20, rb.y + rb.height / 2, 0);

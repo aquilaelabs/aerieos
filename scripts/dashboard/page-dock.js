@@ -164,8 +164,18 @@ function wireDockBar(bar){
   // Set rather than added, as every handler here is: a redraw patches the
   // line and keeps its tabs, and one added again at each would
   // start a drag twice.
-  bar.querySelectorAll(".dtab[data-id] .dlbl").forEach(b =>
-    b.onpointerdown = e => dockDragStart(e, b.closest(".dtab").dataset.id));
+  // ...but for the move a lifted tab refuses the browser, which is added: a
+  // handler that is set may be one the browser takes no notice of
+  // (ontouchmove in Firefox at a desk with a touch screen), and the same
+  // function added twice is there once. On the tab from the start, because
+  // the browser asks as a touch begins whether anything may refuse its pan,
+  // and on the tab alone: with one on the window every touch on the page
+  // waited for the page, and in Firefox on a phone the second of two quick
+  // taps left any button drawn as pressed until the next touch.
+  bar.querySelectorAll(".dtab[data-id] .dlbl").forEach(b => {
+    b.onpointerdown = e => dockDragStart(e, b.closest(".dtab").dataset.id);
+    b.addEventListener("touchmove", dockNoScroll, {passive: false});
+  });
   // A middle click on a terminal's tab ends its session, asked first, as it
   // did on the strip; auxclick with the default suppressed, or the browser
   // arms its autoscroll cursor first.
@@ -235,7 +245,7 @@ function dockDragStart(ev, id){
 }
 
 // Once a tab is lifted the line must not scroll under the finger: the move
-// itself is refused (wired at load by page-boot.js).
+// itself is refused (wired on each tab by wireDockBar).
 function dockNoScroll(e){ if (ddrag?.armed) e.preventDefault(); }
 
 function dockHeld(on){

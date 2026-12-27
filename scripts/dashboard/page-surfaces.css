@@ -2844,6 +2844,12 @@ body.booting .panes.dockup .pane.dock{animation:none}
 .dockline .dtab{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .dockline .dtab.held{position:relative;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,.45);
   border-color:var(--accent-mid);transform:translateY(-2px)}
+/* Under a finger it does not dip as a button does: it is the one press that
+   can refuse the browser a pan (it is dragged), and Firefox on a phone leaves
+   such a press drawn as down after the finger has gone. The tab coming to the
+   front, or going down, is its answer. */
+@media(hover:none){ .dockline .dtab[data-id] .dlbl:active{transform:none;filter:none}
+}
 /* Chat is a tab on the line like a terminal's, its unread
    count a pill in it rather than a dot to decode. */
 .dockline .dtab.dchat .dlbl{padding:2px 10px}

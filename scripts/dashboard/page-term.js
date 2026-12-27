@@ -63,8 +63,9 @@ function termSlot(t){
 // slightly translucent; on a phone it is the band at the terminal's foot,
 // where Keys and Commands alone used to be (page-keys.js drawKeys draws it
 // there from the same list). Which keys is by what the tab is: a coding
-// agent's (Esc to interrupt, Shift+Tab for its mode, the arrows and Enter
-// for its menus), a shell's (Tab to complete, ^C, ^D), and for every
+// agent's (Esc to interrupt, Tab to go round a page of choices, Shift+Tab for
+// its mode, the arrows and Enter for its menus), a shell's (Tab to complete,
+// ^C, ^D), and for every
 // terminal the page up and down and Links, which lists the links on its
 // screen to open or copy (a link a terminal prints could be neither on a
 // phone), a press with the chain's picture that is always there and says
@@ -74,7 +75,7 @@ function termSlot(t){
 // browser's and is put on after the draw (termHotWire), so the slot is
 // never drawn again for it.
 const TERM_HOT = {
-  agent: [["escape", "Esc", "interrupt, or back out of a menu"], ["backtab", "⇧Tab", "Shift+Tab: its next mode"], ["up", "↑", "up"], ["down", "↓", "down"],
+  agent: [["escape", "Esc", "interrupt, or back out of a menu"], ["tab", "Tab", "Tab: the next choice, or complete"], ["backtab", "⇧Tab", "Shift+Tab: its next mode"], ["up", "↑", "up"], ["down", "↓", "down"],
           ["enter", "⏎", "Enter"], ["ctrl-c", "^C", "Ctrl+C"]],
   shell: [["escape", "Esc", "Escape"], ["tab", "Tab", "complete"], ["up", "↑", "the line before"], ["down", "↓", "the line after"],
           ["ctrl-c", "^C", "Ctrl+C: stop what is running"], ["ctrl-d", "^D", "Ctrl+D: end of input"]],
@@ -401,6 +402,9 @@ function termTouch(rec){
     if (g.held) rec.quietUntil = performance.now() + 700;
     drop();
   };
+  // The browser asks as a touch begins whether anything may refuse its pan:
+  // here something may, and the listeners a gesture adds come after that.
+  host.addEventListener("touchmove", () => {}, {passive: false});
   host.addEventListener("touchstart", e => {
     if (e.touches.length !== 1 || e.target.closest(".xsel")) return;
     const p = e.touches[0];

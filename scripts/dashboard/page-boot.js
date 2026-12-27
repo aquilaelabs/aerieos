@@ -307,12 +307,9 @@ function bootPanes(){
 function bootDockDrag(){
   // Its declarations are page-dock.js.
   // Before the hold the browser owns a moving finger and scrolls the dock's
-  // line; after it, the finger's movement IS the drag. Registered once, here
-  // and non-passive: the browser asks at a touch's start whether anything may
-  // refuse its pan, so a listener added mid-gesture was asked too late and the
-  // line scrolled under the lifted tab. The same half-second is the platform's
+  // line; after it, the finger's movement IS the drag, refused to the browser
+  // on the tab itself (wireDockBar). The same half-second is the platform's
   // long-press menu, refused while a tab is held.
-  window.addEventListener("touchmove", dockNoScroll, {passive: false});
   document.addEventListener("contextmenu", e => { if (ddrag) e.preventDefault(); });
 }
 

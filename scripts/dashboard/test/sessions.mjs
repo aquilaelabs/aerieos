@@ -796,7 +796,7 @@ await phone.evaluate(() => {
 });
 ok(await phone.evaluate(() => !tabs.some(t => t.arg.startsWith('claude:')))
    || (await phone.$eval('#mLinks', b => !b.hidden)
-       && /^Esc ⇧Tab ↑ ↓ ⏎ \^C PgUp PgDn$/.test(await phone.$eval('#mHot', h => [...h.querySelectorAll('button')].map(b => b.textContent.trim()).join(' ')))),
+       && /^Esc Tab ⇧Tab ↑ ↓ ⏎ \^C PgUp PgDn$/.test(await phone.$eval('#mHot', h => [...h.querySelectorAll('button')].map(b => b.textContent.trim()).join(' ')))),
    '...and over a Claude tab the line has a coding agent\'s keys, and Links stays');
 
 // With many open, the dock's line holds them all, scrolling along, and the
