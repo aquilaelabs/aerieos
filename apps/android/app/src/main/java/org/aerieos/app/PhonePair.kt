@@ -30,10 +30,6 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
@@ -160,19 +156,12 @@ class PairReceiver : BroadcastReceiver() {
         // broadcast is let go at HOLD_MS, and the pairing goes on without it
         // for as long as Android leaves the app running, and says how it ended.
         val app = context.applicationContext
-        val pending = goAsync()
-        val pairing = CoroutineScope(Dispatchers.IO).async {
+        answering("Still pairing: keep Android's screen open", say = { PhonePair.said(app, it) }) {
             try {
                 PhonePair.pairAndConnect(app, api, node, ip, port, code)
             } catch (e: Exception) {
                 "Could not pair: ${e.message}"
             }
         }
-        Thread {
-            val said = runBlocking { within(HOLD_MS, pairing) }
-            PhonePair.said(app, said ?: "Still pairing: keep Android's screen open")
-            pending.finish()
-            if (said == null) PhonePair.said(app, runBlocking { pairing.await() })
-        }.start()
     }
 }

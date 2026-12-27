@@ -29,9 +29,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -477,9 +480,9 @@ object Watch {
 
 // How long a receiver may hold its broadcast open for a request. Android
 // gives a broadcast ten seconds and then says the app is not responding
-// (wait or close, when the app is on screen): a dashboard that took fifteen
-// to answer was that dialog, on every round. Past this the round is given
-// up, as a dashboard that does not answer always was.
+// (wait or close, when the app is on screen): a dashboard that takes fifteen
+// to answer would be that dialog, on every round. Past this the broadcast is
+// let go, and the request goes on without it.
 const val HOLD_MS = 8_000L
 
 /** What `work` answers within `ms`, or null while it is still going: the
@@ -488,28 +491,57 @@ const val HOLD_MS = 8_000L
  *  is only waited on here. */
 suspend fun <T : Any> within(ms: Long, work: Deferred<T>): T? = withTimeoutOrNull(ms) { work.await() }
 
-/** Why a held request did not go, in words: the cap above, or the error's own. */
+/** Waits `ms` for the words `work` ends in and says them (`say`), then lets
+ *  go of what waits (`letGo`). Where it is still going by then, `still` is
+ *  said in their place, and they follow once it has ended. */
+suspend fun heldFor(ms: Long, work: Deferred<String>, still: String, say: (String) -> Unit, letGo: () -> Unit) {
+    val said = within(ms, work)
+    say(said ?: still)
+    letGo()
+    if (said == null) say(work.await())
+}
+
+/** A press on a note, answered without opening the app: `work` is what it
+ *  asks for and answers in words, held to HOLD_MS of the broadcast's time. */
+fun BroadcastReceiver.answering(still: String, say: (String) -> Unit, work: suspend () -> String) {
+    val pending = goAsync()
+    val going = CoroutineScope(Dispatchers.IO).async { work() }
+    Thread { runBlocking { heldFor(HOLD_MS, going, still, say) { pending.finish() } } }.start()
+}
+
+/** What an answering receiver says at HOLD_MS, before the answer is known. */
+const val NO_ANSWER_YET = "No answer from the dashboard yet"
+
+/** Why an answer did not go, in words: a dashboard that did not answer at
+ *  all, or the error's own. */
 fun heldWhy(e: Exception): String =
-    if (e is kotlinx.coroutines.TimeoutCancellationException) "the dashboard took too long to answer; open the app to answer there"
+    if (e is java.net.SocketTimeoutException) "the dashboard took too long to answer; open the app to answer there"
     else e.message ?: "no answer"
 
 // The alarm's other end: one round, then the next alarm. goAsync keeps the
-// process alive for the two requests, for HOLD_MS at most; a dashboard that
-// does not answer in that is one missed round, not a stopped watch.
+// process alive for the two requests, for HOLD_MS at most; a round the
+// dashboard holds up longer goes on without the broadcast, and no second one
+// starts beside it, which would post the same note twice.
 class WatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val store = Store(context)
-        if (!store.signedIn || !store.watch) { Watch.stop(context); return }
+        val app = context.applicationContext
+        val store = Store(app)
+        if (!store.signedIn || !store.watch) { Watch.stop(app); return }
+        if (round?.isActive == true) { Watch.startIfWanted(app); return }
         val pending = goAsync()
+        val going = CoroutineScope(Dispatchers.IO).async { Watch.tickAll(app, store) }
+        round = going
         Thread {
             try {
-                runBlocking { withTimeoutOrNull(HOLD_MS) { Watch.tickAll(context, store) } }
+                runBlocking { within(HOLD_MS, going) }
             } finally {
-                Watch.startIfWanted(context)
+                Watch.startIfWanted(app)
                 pending.finish()
             }
         }.start()
     }
+
+    private companion object { @Volatile var round: Job? = null }
 }
 
 // Approve or Deny from the notification: one POST, the note cleared, and a
@@ -527,14 +559,7 @@ class DecideReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.cancel(Watch.askNote(base, id))
         val api = store.api(p)
-        val pending = goAsync()
-        Thread {
-            val said = try {
-                runBlocking { withTimeout(HOLD_MS) { api.decide(id, allow, session, at) } }
-                if (session) "Allowed for this session" else if (allow) "Allowed: the node is running it" else "Denied"
-            } catch (e: Exception) {
-                "Could not answer: ${heldWhy(e)}"
-            }
+        answering(NO_ANSWER_YET, say = { said ->
             nm.notify(Watch.askNote(base, id), NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(said)
@@ -542,8 +567,14 @@ class DecideReceiver : BroadcastReceiver() {
                 .setAutoCancel(true)
                 .setTimeoutAfter(20_000)
                 .build())
-            pending.finish()
-        }.start()
+        }) {
+            try {
+                api.decide(id, allow, session, at)
+                if (session) "Allowed for this session" else if (allow) "Allowed: the node is running it" else "Denied"
+            } catch (e: Exception) {
+                "Could not answer: ${heldWhy(e)}"
+            }
+        }
     }
 
     companion object {
@@ -572,14 +603,7 @@ class PendingReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.cancel(id)
         val api = store.api(p)
-        val pending = goAsync()
-        Thread {
-            val said = try {
-                runBlocking { withTimeout(HOLD_MS) { api.pendingAct(project, allow, ids) } }
-                (if (allow) "Approved" else "Denied") + " in $project"
-            } catch (e: Exception) {
-                "Could not answer: ${heldWhy(e)}"
-            }
+        answering(NO_ANSWER_YET, say = { said ->
             nm.notify(id, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(said)
@@ -587,8 +611,14 @@ class PendingReceiver : BroadcastReceiver() {
                 .setAutoCancel(true)
                 .setTimeoutAfter(20_000)
                 .build())
-            pending.finish()
-        }.start()
+        }) {
+            try {
+                api.pendingAct(project, allow, ids)
+                (if (allow) "Approved" else "Denied") + " in $project"
+            } catch (e: Exception) {
+                "Could not answer: ${heldWhy(e)}"
+            }
+        }
     }
 
     companion object {
@@ -615,19 +645,7 @@ class EndReceiver : BroadcastReceiver() {
         val p = store.pairing(intent.getStringExtra("pairing") ?: "") ?: return
         if (Watch.lockedSaid(context, p)) return
         val api = store.api(p)
-        val pending = goAsync()
-        Thread {
-            val said = try {
-                runBlocking { withTimeout(HOLD_MS) {
-                    api.phoneUntrust(node, intent.getStringExtra("project") ?: "",
-                                     intent.getStringExtra("asker") ?: "")
-                } }
-                nm.cancel(Watch.slotBase(p) + Watch.ongoingId(key))
-                store.memory(p.id).let { it.ongoing = it.ongoing - key }
-                "Asking every time again"
-            } catch (e: Exception) {
-                "Could not end it: ${heldWhy(e)}"
-            }
+        answering(NO_ANSWER_YET, say = { said ->
             nm.notify(Watch.slotBase(p) + Watch.ongoingId(key) + 1, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
                 .setContentTitle(said)
@@ -635,8 +653,17 @@ class EndReceiver : BroadcastReceiver() {
                 .setAutoCancel(true)
                 .setTimeoutAfter(20_000)
                 .build())
-            pending.finish()
-        }.start()
+        }) {
+            try {
+                api.phoneUntrust(node, intent.getStringExtra("project") ?: "",
+                                 intent.getStringExtra("asker") ?: "")
+                nm.cancel(Watch.slotBase(p) + Watch.ongoingId(key))
+                store.memory(p.id).let { it.ongoing = it.ongoing - key }
+                "Asking every time again"
+            } catch (e: Exception) {
+                "Could not end it: ${heldWhy(e)}"
+            }
+        }
     }
 
     companion object {
