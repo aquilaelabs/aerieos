@@ -68,7 +68,7 @@ class ReadsOnly(unittest.TestCase):
                 ("roadmap",), ("roadmap", "--json"), ("roadmap", "--format", "json"), ("roadmap", "--format=yaml"),
                 ("roadmap", "show", "4"), ("roadmap", "show", "4", "--format", "json"), ("roadmap", "--json", "show", "4"),
                 ("roadmap", "list"), ("roadmap", "ls", "--json"), ("roadmap", "--target", "0.9.1"), ("roadmap", "--full"),
-                ("roadmap", "history", "-n", "5"), ("roadmap", "pending"),
+                ("roadmap", "history", "-n", "5"), ("roadmap", "pending"), ("roadmap", "refs"),
                 ("bug",), ("bug", "all"), ("bug", "show", "7"), ("bug", "find", "add"), ("bug", "--json"), ("bug", "history", "--find", "x"),
                 ("rules",), ("rules", "show", "design"), ("rules", "--json"), ("rules", "history"), ("rules", "pending"),
                 ("tests",), ("tests", "show", "cards"), ("tests", "last"), ("tests", "log"), ("tests", "--json"),

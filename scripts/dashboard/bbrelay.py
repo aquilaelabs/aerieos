@@ -98,7 +98,7 @@ def _argv(req):
 # with the forms of it that only look. Anything not listed is a write, or a
 # verb that acts on the project's machines, and is refused by name.
 READ_FORMS = {
-    "roadmap": ("", "list", "ls", "--target", "--full", "show", "history", "pending"),
+    "roadmap": ("", "list", "ls", "--target", "--full", "show", "history", "pending", "refs"),
     "bug": ("", "list", "ls", "all", "show", "find", "history", "pending"),
     "rules": ("", "show", "history", "pending"),
     "tests": ("", "show", "drift", "flagged", "projection", "last", "log"),
