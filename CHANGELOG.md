@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A rule's check can be held to its files: one that begins touched: is run by aerie tests preflight only when the change touches the rule's files, so a slow check is paid by the changes it is about (aerie rules add NAME ... --files GLOBS --check "touched: CMD") (affc602)
+
+### Fixed
+
+- aerie tests preflight judged an edit made while it ran: the unit tier read the tree at the gate's start and lint, voice and spelling at its end. A gate now copies the tree once as it starts and runs everything from that copy (affc602)
+
 ## 0.9.0-dev.7955: 2026-12-26
 
 ### Changed
