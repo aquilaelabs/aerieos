@@ -108,13 +108,15 @@ function dockBar(){
   const waiting = Object.values(state?.chat?.unread || {}).reduce((a, b) => a + b, 0);
   // A project's terminal wears its color, as its tab on the strip did.
   const tabsHtml = terms.map(t => { const pc = colorAttrs(projectColor(tabProject(t)));
+    // What its close does, where that is not the end of what it shows.
+    const pic = tabView(t), view = pic || sessView(sessionOf(t.arg));
     return `<span class="dtab${t.id === cur ? " on" : ""}${pc.cls}"${pc.style} data-id="${esc(t.id)}" data-key="${esc(t.id)}">
       <button type="button" class="dlbl" data-dock="${esc(t.id)}" role="tab" aria-selected="${t.id === cur && dockUp}" title="${esc(tabTitle(t))}">${
         isClaude(t) ? stateDot(claudeOf(sessionOf(t.arg))) : ""}${esc(names.get(t.id) || tabLabel(t))}${dockSpend(t)}</button>
-      <button type="button" class="ic dx" data-min="${esc(t.id)}" aria-label="minimize ${esc(names.get(t.id) || tabLabel(t))}"
-        title="minimize: it keeps running, and Sessions reopens it">−</button>
+      ${pic ? "" : `<button type="button" class="ic dx" data-min="${esc(t.id)}" aria-label="minimize ${esc(names.get(t.id) || tabLabel(t))}"
+        title="minimize: it keeps running, and Sessions reopens it">−</button>`}
       <button type="button" class="ic dx dclose" data-close="${esc(t.id)}" aria-label="close ${esc(names.get(t.id) || tabLabel(t))}"
-        title="close: ends the session, asked first">×</button></span>`; }).join("");
+        title="${esc(view ? view.title : "close: ends the session, asked first")}">×</button></span>`; }).join("");
   const t = tabOf(cur), chatOn = t?.kind === "chat";
   // Chat first: it is always there while terminals
   // come and go, so it never scrolls off the start of the line.
@@ -155,7 +157,7 @@ function wireDockBar(bar){
   bar.querySelectorAll("[data-close]").forEach(b => b.onclick = e => {
     e.stopPropagation();
     const t = tabOf(b.dataset.close);
-    if (t) killSession(sessionOf(t.arg));
+    if (t) closeTerm(t);
   });
   // A tab held and dragged takes a new place on the line (the strip's
   // gesture, kept when the dock took its place: the operator).
@@ -173,7 +175,7 @@ function wireDockBar(bar){
       if (e.button !== 1) return;
       e.preventDefault();
       const t = tabOf(el.dataset.id);
-      if (t) killSession(sessionOf(t.arg));
+      if (t) closeTerm(t);
     };
   });
   bar.querySelectorAll("[data-pop]").forEach(b => b.onclick = e => {

@@ -100,7 +100,7 @@ function renderSessionsInto(i){
           title="take its tab off the strip; it keeps running">Minimize</button>`)
         : `<button type="button" data-a="${esc(s.name)}" title="reopen its tab">Open</button>`}
         <button type="button" class="caution" data-k="${esc(s.name)}" data-kn="${esc(s.node_id || "")}"
-          title="${claude ? "end this session: the transcript is kept" : "end this session and what runs in it"}">End</button></div>`])}</div>`;
+          title="${esc(claude ? "end this session: the transcript is kept" : sessView(s.name)?.title || "end this session and what runs in it")}">End</button></div>`])}</div>`;
   }).join("");
   const html = ss.length ? glance + tblWrap(SESS_COLS, rows, "sesstbl")
     : `<div class="empty">nothing is running: a terminal or an agent's session you open is listed here</div>`;
@@ -123,25 +123,54 @@ function renderSessionsInto(i){
   d.list.querySelectorAll("[data-k]").forEach(b => b.onclick = () => killSession(b.dataset.k, b.dataset.kn));
 }
 
+// A session that looks into something which goes on without it: a VM's
+// console, and a shell in a container. The first is a view and holds nothing,
+// so it closes on the press; the second is asked about, for what was started
+// in the shell. End, its question and the dock's tab say which.
+function sessView(name){
+  const b = tmuxBase(name);
+  if (b.startsWith("vm-bbvm-")) return {said: `the console of ${b.slice(8)}`, title: "close this console: the VM goes on running"};
+  if (b.startsWith("ctr-")) return {said: `the shell in ${b.slice(4)}`, title: "end this shell, asked first: the container goes on running",
+                                    asks: "What you started in this shell is ended. The container goes on running."};
+  return null;
+}
+// ...and a tab with no session behind it at all: a VM's screen, a
+// log followed and a pod's shell, which end with their tab, so there is
+// nothing of them to minimize.
+function tabView(t){
+  const [kind, , , pod] = String(t?.arg || "").split(":");
+  if (kind === "screen") return {title: "close this view: the VM goes on running"};
+  if (kind === "log") return {title: "close this log: what it follows goes on"};
+  if (kind === "pod") return {title: "end this shell, asked first: the pod goes on running",
+                              asks: `End the shell in ${pod}?\n\nWhat you started in this shell is ended. The pod goes on running.`};
+  return null;
+}
+// A terminal's tab closed from the dock.
+async function closeTerm(t){
+  const v = tabView(t);
+  if (!v) return killSession(sessionOf(t.arg));
+  if (!v.asks || await askYes(v.asks)) dropTab(t.id);
+}
+
 // `node` is the id of the node the session runs on, when the row said so:
 // the same name can exist here and there: a project unbound from a node
 // while a session was still open on it, and the row knows which it meant.
 async function killSession(name, node = ""){
-  const ag = agentOfSession(tmuxBase(name)), claude = !!ag;
+  const ag = agentOfSession(tmuxBase(name)), claude = !!ag, view = sessView(name);
   // Named as its row and its tab are, never by its tmux name.
   const proj = sessionProject(name);
   const said = claude ? `the ${ag.agent.name} session on ${proj ? projLabel(proj) : name}`
-    : `the session "${sessionLabels().get(name) || name}"`;
-  if (!await askYes(claude
+    : view ? view.said : `the session "${sessionLabels().get(name) || name}"`;
+  if ((!view || view.asks) && !await askYes(claude
         ? `End ${said}?\n\nThe transcript is kept and can be `
           + `resumed later, but the conversation stops now.`
-        : `End ${said}?\n\nAnything running in it is terminated.`)) return;
+        : `End ${said}?\n\n${view ? view.asks : "Anything running in it is terminated."}`)) return;
   // Its row and its tab go on the press (sessEndNow); a refusal brings them
   // back and says why.
   const t = tabs.find(x => x.kind === "term" && sessionOf(x.arg) === name);
   const j = await drawNow(() => sessEndNow(name, t), () => endSession(name, node));
   if (j.error) return;
-  notify(`ended ${said}`);
+  notify(`${view && !view.asks ? "closed" : "ended"} ${said}`);
   await refresh();
   sessEndRead(name);
   // Nowhere near another End: with focus left on the list, a keyboard

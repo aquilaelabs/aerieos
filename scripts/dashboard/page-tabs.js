@@ -35,6 +35,8 @@ function sessionLabels(){
            // A container's shell by the container, not by a
            // directory on the host it says nothing about.
            : b.startsWith("ctr-") ? "in " + b.slice(4)
+           // A VM's console by the VM, which has no directory here either.
+           : b.startsWith("vm-bbvm-") ? "console " + b.slice(8)
            // A project's directory by the name it is shown under:
            // one reused after a delete is numbered on disk, not on screen.
            : s.cwd ? "sh: " + projLabel(baseOf(s.cwd))

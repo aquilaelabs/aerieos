@@ -120,6 +120,33 @@ const gone = await page.waitForFunction(() => {
 }, { timeout: 5000 }).then(() => true, () => false);
 ok(gone, 'the veil over a screen the page opened comes off by itself when its frame has loaded');
 ok(refused.length === 0, `...and the policy refused nothing (${refused[0] || 'nothing'})`);
+// Closing it closes a picture: the VM goes on, so nothing is asked, nothing
+// is sent, and there is no session left of it to minimize.
+const ended = [];
+page.on('request', r => { if (r.method() === 'POST' && new globalThis.URL(r.url()).pathname === '/api/session') ended.push(r.postData()); });
+const own = await page.evaluate(() => { const t = tabs.find(x => x.arg === 'screen:alpha:nobody'), d = document.querySelector(`.dtab[data-id="${t.id}"]`);
+  return { min: !!d.querySelector('[data-min]'), title: d.querySelector('[data-close]').getAttribute('aria-description') || '', id: t.id }; });
+ok(!own.min && /the VM goes on running/.test(own.title), `a VM's screen has a close that says the VM goes on, and no minimize (${JSON.stringify(own)})`);
+await page.click(`.dtab[data-id="${own.id}"] [data-close]`);
+const shut = await page.waitForFunction(() => !tabs.some(x => x.arg === 'screen:alpha:nobody'), null, { timeout: 5000 }).then(() => true, () => false);
+ok(shut && !ended.length && !(await page.locator('.modal.askdlg').count()), `...and closes on the press, with nothing asked and no session ended (${shut}, ${ended.length})`);
+// A console is a session that holds nothing; a shell in a container and in a
+// pod hold what was started in them, and the question says that alone ends.
+const said = await page.evaluate(async () => {
+  const was = askYes, sent = endSession, out = {}, asked = [];
+  askYes = async q => { asked.push(q); return false; };
+  endSession = async name => { asked.push(`sent ${name}`); return {ok: true}; };
+  for (const [k, go] of [['console', () => killSession('vm-bbvm-alpha-nobody')], ['ctr', () => killSession('ctr-web')],
+                         ['pod', () => closeTerm({kind: 'term', arg: 'pod:alpha:dev:web-1'})], ['sh', () => killSession('shell-alpha')]]){
+    asked.length = 0; await go(); out[k] = asked.join(' | ');
+  }
+  askYes = was; endSession = sent;
+  return out;
+});
+ok(said.console === 'sent vm-bbvm-alpha-nobody', `a VM's console closes without a question (${said.console})`);
+ok(/^End the shell in web\?/.test(said.ctr) && /The container goes on running/.test(said.ctr), `a container's shell says the container goes on (${said.ctr})`);
+ok(/^End the shell in web-1\?/.test(said.pod) && /The pod goes on running/.test(said.pod), `...a pod's that the pod does (${said.pod})`);
+ok(/Anything running in it is terminated/.test(said.sh), `...and a shell of its own that what runs in it ends (${said.sh})`);
 ok(!(await page.evaluate(() => [...document.querySelectorAll('script')].length
      && /onload="unveil/.test(String(window.drawPanes)))), 'no template of the panes writes that handler');
 
