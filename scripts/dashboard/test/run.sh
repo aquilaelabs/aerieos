@@ -367,7 +367,10 @@ if [ -z "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_INPLACE:-}" ]; then
     rm -f "$_skip"
     printf '[dashboard-test] running from %s, a copy, so an edit to the tree meanwhile does not reach this run\n' "$_dst" >&2
     fi
-    AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
+    # The tree the run's keepings go to (the seconds each suite took, the
+    # covered run): the one it was copied from, or the one a gate names when
+    # the run is of the gate's own copy.
+    AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="${AERIE_TEST_ORIGIN:-$_src}" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
 fi
 DASH="$(dirname "$HERE")"
 # The coding agents' packs a test server is handed (test/agent-packs: no

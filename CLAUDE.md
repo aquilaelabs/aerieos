@@ -78,7 +78,11 @@ ci-log` reads either.
   from the working tree, so nothing is stashed; `aerie tests bisect SUITE GOOD
   BAD` finds the first commit where it fails.
 - **Before a push:** `aerie tests preflight`; `--dry` prints the plan,
-  `--files F...` names the files, `--base HEAD` measures the working tree. A
+  `--files F...` names the files, `--base HEAD` measures the working tree. It
+  copies the tree once as it starts and runs the unit tier, the suites and
+  the rules' checks from that copy, so an edit made meanwhile reaches none
+  of them; a rule's check that begins `touched:` runs only when the change
+  touches the rule's files. A
   suite that fails in its run and passes run again is flaky: recorded
   (`aerie tests flakes` counts them), and the gate fails on one it ran.
 - **A controller's diagnostics:** no session reads them live. A person

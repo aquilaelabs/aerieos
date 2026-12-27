@@ -34,6 +34,48 @@ flakes_to_bugs() {
     rm -f "$bl"
 }
 
+# The gate's one tree: a copy of the working tree as it stands when the gate
+# starts, with git's own record of it (a worktree at HEAD, then every file
+# the tree has changed, added or dropped since), printed as its path. The
+# unit tier, the suites and the rules' checks all read this copy, so a gate
+# judges one tree: an edit made while it runs reaches none of them. Before
+# it, the unit tier read the working tree at the start and lint, voice and
+# spelling read it at the end, forty minutes on, and a gate was failed for
+# an edit nobody had committed. Nothing where the tree is no git
+# repository: the gate then reads the tree itself, as it did.
+gate_copy() {
+    local repo="$1" d
+    git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
+    # What a gate that was cut left registered and is gone from disk.
+    git -C "$repo" worktree prune >/dev/null 2>&1 || true
+    d="$(mktemp -d "${TMPDIR:-/tmp}/bb-gatetree.XXXXXX")" || return 1
+    if ! git -C "$repo" worktree add --detach -q "$d/tree" HEAD >/dev/null 2>&1; then
+        rm -rf "$d"; return 1
+    fi
+    { git -C "$repo" diff --name-only -z --diff-filter=d HEAD
+      git -C "$repo" ls-files -z -o --exclude-standard; } > "$d/changed" 2>/dev/null
+    if [ -s "$d/changed" ]; then
+        # tar says 1 for a file that changed under it, and the copy is whole.
+        { tar -C "$repo" --null -T "$d/changed" -cf - --warning=no-file-changed 2>/dev/null || [ $? -eq 1 ]; } \
+            | tar -C "$d/tree" -xf - || { gate_copy_gone "$repo" "$d/tree"; return 1; }
+    fi
+    git -C "$repo" diff --name-only -z --diff-filter=D HEAD 2>/dev/null | (cd "$d/tree" && xargs -0 -r rm -f --)
+    # The code map and the covered run the plan was read from: ignored by
+    # git, and what a suite's order and a unit test of the map read.
+    [ ! -d "$repo/.bb-map" ] || cp -r "$repo/.bb-map" "$d/tree/" 2>/dev/null || true
+    rm -f "$d/changed"
+    printf '%s' "$d/tree"
+}
+
+# gate_copy_gone REPO COPY: the copy taken away, and git's record of it.
+gate_copy_gone() {
+    local repo="$1" copy="$2"
+    case "$copy" in */bb-gatetree.??????/tree) ;; *) return 0 ;; esac
+    git -C "$repo" worktree remove --force "$copy" >/dev/null 2>&1 || true
+    rm -rf "${copy%/tree}"
+    git -C "$repo" worktree prune >/dev/null 2>&1 || true
+}
+
 cmd_tests_preflight() {
     local dry="" base="" files=() f suites=() checks=() all_dash="" own=() mapped=() named=""
     # harness: the suites' own library or runner changed, so every suite
@@ -207,7 +249,9 @@ cmd_tests_preflight() {
     local have_checks c2
     # Rules that could not be read end the plan with the reason: it ended
     # with none, between two lines of its own.
-    have_checks="$(bash "$0" rules check --names 2>&1)" \
+    # A check held to its rule's files (`touched:`) is planned only where
+    # the change touches one of them.
+    have_checks="$(bash "$0" rules check --names --touched "${files[@]}" 2>&1)" \
         || die "the checks could not be planned, since this repository's rules could not be read: ${have_checks:-no reason was given}"
     have_checks=" $(printf '%s' "$have_checks" | tr '\n' ' ') "
     checks=()
@@ -277,7 +321,17 @@ cmd_tests_preflight() {
     [ -z "$dry" ] || return 0
     # Not cmd_dashboard test, which execs the harness and would end this
     # verb before its checks: the harness is run as a child here.
-    local rc=0 here="${AERIE_REPO:-$PWD}/scripts/dashboard/test/run.sh"
+    # One tree for the whole gate (gate_copy): what follows reads the copy,
+    # and writes what it keeps (the run's log, the seconds each took, the
+    # covered run) to the tree the gate was asked for.
+    local repo="${AERIE_REPO:-$PWD}" tree self
+    self="$(readlink -f "$0" 2>/dev/null || printf '%s' "$0")"
+    if tree="$(gate_copy "$repo")" && [ -n "$tree" ]; then
+        printf '  tree:    %s, a copy made now: the unit tier, the suites and the checks all read it, and an edit meanwhile reaches none of them\n' "$tree"
+    else
+        tree="$repo"
+    fi
+    local rc=0 here="$tree/scripts/dashboard/test/run.sh"
     # What ran before the run's log is opened, kept to be written into it in
     # the shape aerie tests last reads (a gate that failed only here
     # read back as every suite passed).
@@ -289,7 +343,7 @@ cmd_tests_preflight() {
     # The unit tier first: seconds, and a failure there is a failure of the
     # rule itself, so it is said before any browser suite starts. A red unit
     # still lets the suites run, so one gate says everything that is wrong.
-    local unit="${AERIE_REPO:-$PWD}/scripts/dashboard/unit"
+    local unit="$tree/scripts/dashboard/unit"
     if [ -d "$unit" ]; then
         # Across the cores, as aerie tests unit runs it (unitpar.py): one
         # process a core, each module dealt by the seconds it last took. In
@@ -333,7 +387,7 @@ cmd_tests_preflight() {
         # the last whole gate.
         if [ -n "$away" ]; then
             if AERIE_COVERAGE=1 tests_away_run "$tproj" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
-        elif AERIE_COVERAGE=1 AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+        elif AERIE_COVERAGE=1 AERIE_TEST_ORIGIN="$repo" AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
         cmd_map coverage 2>&1 | head -1 | tee -a "$rl"
     elif [ "${#suites[@]}" -gt 0 ]; then
         # A run that holds the lock (the hand-back hook's own check) is
@@ -341,7 +395,7 @@ cmd_tests_preflight() {
         # having run nothing.
         if [ -n "$away" ]; then
             if tests_away_run "$tproj" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
-        elif AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+        elif AERIE_TEST_ORIGIN="$repo" AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
     fi
     [ "${#unplaced[@]}" -eq 0 ] || rc=1
     # A flake in a suite this gate ran fails it.
@@ -374,15 +428,20 @@ cmd_tests_preflight() {
             case " ${suites[*]:-} " in *" ALL "*) continue ;; esac
             case " ${suites[*]:-} " in *" uniform "*) case " ${suites[*]} " in *" uniform-b "*) case " ${suites[*]} " in *" uniform-c "*) continue ;; esac ;; esac ;; esac
         fi
-        if bash "$0" rules check "$c" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+        # In the gate's copy: a rule's check is run in the tree it is run from.
+        if (cd "$tree" && AERIE_PROJECT="${tproj:-$(basename "$repo")}" bash "$self" rules check "$c") 2>&1 | tee -a "$rl"; then :; else rc=1; fi
     done
     # A run refused for another one holding the lock ran no suite at all,
     # which "something above failed" did not say: a gate cut for a new ask
     # can leave a worker holding it for a minute.
     if [ "$rc" != 0 ] && grep -q "another dashboard test run is going" "$rl" 2>/dev/null; then
         warn "preflight: no suite ran: $(grep -m1 -o 'another dashboard test run is going ([^)]*)' "$rl"). Wait for it to end, then run this again"
+        gate_copy_gone "$repo" "$tree"
         return 1
     fi
+    # The copy is taken away with the verdict; one a cut gate left is
+    # dropped from git's record by the next gate, and from /tmp by aerie tidy.
+    gate_copy_gone "$repo" "$tree"
     [ "$rc" = 0 ] && log "preflight: clean" || warn "preflight: something above failed"
     return "$rc"
 }
