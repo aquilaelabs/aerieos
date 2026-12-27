@@ -9,13 +9,18 @@ set -eu
 tag="$1"
 check="${2:-}"
 base="https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main"
-listed="$(curl -fsS --max-time 30 "$base/aerieos-releases")" \
+# Asked again for a while: the git host answers 503 now and then, and one
+# such answer left the floor for a person to come back to.
+from_main() { curl -fsS --max-time 30 --retry 6 --retry-delay 5 --retry-all-errors "$base/$1" 2>/dev/null; }
+listed="$(from_main aerieos-releases)" \
     || { echo "owed: the catalog's list of releases could not be read from $base"; exit 1; }
 if ! printf '%s\n' "$listed" | grep -qx "$tag"; then
     echo "owed: the catalog's main does not list $tag yet: once its signed listing is merged, follow again to move the floor"
     exit 1
 fi
-made="$(curl -fsS --max-time 30 "$base/index.json" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("generated") or "")')"
+index="$(from_main index.json)" \
+    || { echo "owed: the catalog's index could not be read from $base"; exit 1; }
+made="$(printf '%s' "$index" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("generated") or "")')"
 floor="$(grep -v '^#' config/catalog-floor | tail -1)"
 [ -n "$made" ] || { echo "owed: the catalog's index says no moment it was made"; exit 1; }
 if [[ "$made" > "$floor" ]]; then
