@@ -18,6 +18,8 @@
 - aerie tests preflight judged an edit made while it ran: the unit tier read the tree at the gate's start and lint, voice and spelling at its end. A gate now copies the tree once as it starts and runs everything from that copy (affc602)
 - At a desk, text dragged over in a terminal that was scrolled back lost its highlight uncopied, and the terminal jumped to its end (e12ad1c)
 - The keys over a terminal (Esc, the arrows, PgUp and PgDn) did nothing for a coding agent's session that was scrolled back, and on a phone the first press after holding a word was lost (e12ad1c)
+- The keys over a coding agent's terminal had Shift+Tab and no Tab, so an agent's page of choices could not be gone round from them (49cce4e)
+- In Firefox on a phone, a button pressed twice quickly stayed drawn as pressed until the next touch, on every page (49cce4e)
 - A terminal's Links list held only the newest links: it now holds those on the lines you have scrolled back to (e12ad1c)
 - Closing a VM's screen asked to end a session and said that anything running in it is terminated. It only ever closed the picture: a screen, a VM's console and a log now close on the press, and a shell in a container or a pod says that what you started in it ends and the container or the pod goes on (2321cec)
 - Editing a wiki page while somebody else saved it could write over theirs with nothing said, and the choice of Use mine or Keep theirs went away by itself after a few seconds. The choice stays until you make it, and only Use mine writes over a newer page (02413b7)
