@@ -29,6 +29,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -476,6 +477,12 @@ object Watch {
 // to answer was that dialog, on every round. Past this the round is given
 // up, as a dashboard that does not answer always was.
 const val HOLD_MS = 8_000L
+
+/** What `work` answers within `ms`, or null while it is still going: the
+ *  wait ends then and the work does not. A request is a blocking call, which
+ *  a timeout around it cannot cut short, so the work is one of its own that
+ *  is only waited on here. */
+suspend fun <T : Any> within(ms: Long, work: Deferred<T>): T? = withTimeoutOrNull(ms) { work.await() }
 
 /** Why a held request did not go, in words: the cap above, or the error's own. */
 fun heldWhy(e: Exception): String =

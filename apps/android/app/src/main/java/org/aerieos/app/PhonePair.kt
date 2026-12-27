@@ -30,6 +30,9 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -152,15 +155,24 @@ class PairReceiver : BroadcastReceiver() {
         val api = Store(context).api() ?: return
         if (code.length != 6) { PhonePair.said(context, "The pairing code is six digits"); return }
         PhonePair.said(context, "Pairing with AerieOS…")
+        // The pair and the connect are commands the node runs, up to a minute
+        // or two between them, and Android gives a broadcast ten seconds: the
+        // broadcast is let go at HOLD_MS, and the pairing goes on without it
+        // for as long as Android leaves the app running, and says how it ended.
+        val app = context.applicationContext
         val pending = goAsync()
-        Thread {
-            val said = try {
-                runBlocking { PhonePair.pairAndConnect(context, api, node, ip, port, code) }
+        val pairing = CoroutineScope(Dispatchers.IO).async {
+            try {
+                PhonePair.pairAndConnect(app, api, node, ip, port, code)
             } catch (e: Exception) {
                 "Could not pair: ${e.message}"
             }
-            PhonePair.said(context, said)
+        }
+        Thread {
+            val said = runBlocking { within(HOLD_MS, pairing) }
+            PhonePair.said(app, said ?: "Still pairing: keep Android's screen open")
             pending.finish()
+            if (said == null) PhonePair.said(app, runBlocking { pairing.await() })
         }.start()
     }
 }
