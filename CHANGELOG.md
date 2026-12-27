@@ -9,6 +9,8 @@
 
 ### Changed
 
+- The bell shows how many things need you, and nothing else: gold while something waits on your answer, red while something is broken, no number for an update that waits. It opens on Needs you, To do and Recent, and stays open after an answer while another waits (4aa5d15)
+- The Notifications page's history is written by AerieOS itself, with the page open or not: what broke and when it was over, each request and who answered it, how a job you started ended, and what you dismissed, with Show again for that one alone. It reads by day, can be searched, and each entry leads to what it is about. What a page says about a press (Copied, saved) is no longer on it (4aa5d15)
 - Text selected in a terminal is copied as you let go: a drag, a double click on a word or a triple click on a line at a desk. The view stays where it is, scrolled back or not, and the highlight stays until you click (e12ad1c)
 - The phone app shows the certificate's key and asks before it first sends your password to a dashboard on its own certificate; your Profile page shows the same key, under Signed in as you. It took any certificate in silence before, and a changed one at the next sign-in: another key is now said to be another (a4bc10b)
 - The phone app's Machines page has Pause new work and Take work again, in the dashboard's words, and a paused machine reads paused (79a757b)
@@ -20,6 +22,12 @@
 - The keys over a terminal (Esc, the arrows, PgUp and PgDn) did nothing for a coding agent's session that was scrolled back, and on a phone the first press after holding a word was lost (e12ad1c)
 - The keys over a coding agent's terminal had Shift+Tab and no Tab, so an agent's page of choices could not be gone round from them (49cce4e)
 - In Firefox on a phone, a button pressed twice quickly stayed drawn as pressed until the next touch, on every page (49cce4e)
+- A coding agent's sign-in that was read, or a machine that was copied, stood on the bell under Earlier with no red, among the updates: each is under Needs you now (4aa5d15)
+- A coding agent waiting on its own question was on the bell and not on the Notifications page (4aa5d15)
+- On the Notifications page, Clear with Failures picked emptied the whole history (4aa5d15)
+- A message sent to ntfy, a webhook or a chat had no words for a failing disk, a node short of room and eight other kinds of row (467f9a1)
+- A rebuild that nobody answered told its session that Approve on the bell would still start it: the request is over after fifteen minutes, and it says so (1fbd19c)
+- aerie tests run ended a run where everything passed with an error and an exit of 1 (4b9601c)
 - A terminal's Links list held only the newest links: it now holds those on the lines you have scrolled back to (e12ad1c)
 - Closing a VM's screen asked to end a session and said that anything running in it is terminated. It only ever closed the picture: a screen, a VM's console and a log now close on the press, and a shell in a container or a pod says that what you started in it ends and the container or the pod goes on (2321cec)
 - Editing a wiki page while somebody else saved it could write over theirs with nothing said, and the choice of Use mine or Keep theirs went away by itself after a few seconds. The choice stays until you make it, and only Use mine writes over a newer page (02413b7)
@@ -63,6 +71,7 @@
 
 ### Upgrading
 
+- Nothing to do. The pop-ups kept on the Notifications page so far (Copied, saved and the like) are taken off it; answers to requests, jobs and AerieOS's own lines stay (4aa5d15)
 - A session given worktrees is refused an edit in its space's other repositories' own folders, where it was let through before: it edits its own tree of each (aerie work names them) (1123d03)
 - Running, changing or removing a space's schedule from the Schedules page needs Containers Write on that space beside Schedules Write (e80350c)
 - A container whose compose file reads out of one of AerieOS's own stores (env_file, build, secrets or configs) asks a person once at its next build by a session (ef4ce6e)
