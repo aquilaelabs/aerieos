@@ -1,5 +1,6 @@
-// What the app holds a dashboard's https address to: learned once,
-// at sign-in, and every later connection held to it. Where the system's
+// What the app holds a dashboard's https address to: learned at sign-in, a
+// key of the dashboard's own kept only once the person has said it is the
+// one (asks), and every later connection held to it. Where the system's
 // authorities vouch for the address's name (a Let's Encrypt hostname, an
 // edge in front), that is the check, as a browser's is. Otherwise the
 // dashboard's own key: the pin of the public key its certificate carries,
@@ -34,6 +35,27 @@ object Pins {
     /** A certificate's key, as a pin. */
     fun of(cert: X509Certificate): String =
         KEY + Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(cert.publicKey.encoded), Base64.NO_WRAP)
+
+    /** A key as a person compares it: the first sixteen bytes of its digest
+     *  in groups of four, as the dashboard's Profile page shows its own
+     *  (tls.key_words). "" for what is no key's pin. */
+    fun words(pin: String): String = if (!pin.startsWith(KEY)) "" else
+        java.util.Base64.getDecoder().decode(pin.removePrefix(KEY)).take(16).joinToString("") { "%02X".format(it) }
+            .chunked(4).chunked(4).joinToString("\n") { it.joinToString(" ") }
+
+    /** What a sign-in asks before anything of the person's is sent. */
+    enum class Ask { NOTHING, FIRST, CHANGED }
+
+    /** Whether the person is asked about what an address was met with
+     *  (`met`, from learn): not where the authorities vouch for it, nor over
+     *  http, nor for the key this phone signed in to there before (`kept`) or
+     *  they have just said yes to (`yes`). A key in place of another, or of
+     *  the authorities' word, is one that changed. */
+    fun asks(met: String, kept: String, yes: String = ""): Ask = when {
+        !met.startsWith(KEY) || met == kept || met == yes -> Ask.NOTHING
+        kept.isBlank() -> Ask.FIRST
+        else -> Ask.CHANGED
+    }
 
     /** The certificate a page in a WebView was met with, or null where it
      *  cannot be read, which holds nothing. The platform hands it over from
@@ -75,8 +97,8 @@ object Pins {
         return SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), null) }.socketFactory
     }
 
-    /** What to hold `base` to from now on, asked once as the person signs
-     *  in: CA where the platform's authorities take the certificate for the
+    /** What `base` is met with as the person signs in, from the handshake
+     *  alone and nothing sent: CA where the platform's authorities take the certificate for the
      *  name, else the key it presents now, "" over plain http. Blocking. */
     fun learn(base: String): String {
         val url = URL(base.trimEnd('/') + "/api/meta")
@@ -88,8 +110,9 @@ object Pins {
             }
             return CA
         } catch (e: SSLException) {
-            // Not by the authorities: a dashboard's own certificate. Its key
-            // is what the phone keeps, met here for the first time.
+            // Not by the authorities: a dashboard's own certificate, one run
+            // out, or somebody's in between. Which of them is the person's to
+            // say (asks): the key is theirs to compare.
         }
         var seen = ""
         (url.openConnection() as HttpsURLConnection).run {

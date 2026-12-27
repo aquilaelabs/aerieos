@@ -26,6 +26,13 @@ const page = await newPage(browser);
 await page.goto(BASE);
 await page.waitForFunction(() => typeof state !== 'undefined' && state && state.repos);
 await page.evaluate(() => openProfileTab());
+// The key the phone app asks about, two lines of four groups as it shows
+// them, where the dashboard has a certificate of its own to be asked about.
+const cert = await page.evaluate(() => { const was = profile; profile = { ...(profile || {}), cert_key: '7F3A 91C4 0B2E 55D8\nE19A 6C07 D4F2 8B31' };
+  const d = document.createElement('div'); d.innerHTML = profileCertKey(profile.cert_key); profile = was;
+  return { dt: d.querySelector('dt')?.textContent, lines: (d.querySelector('dd')?.innerHTML || '').split('<br>'), hint: d.querySelector('.hint')?.textContent, none: profileCertKey('') }; });
+ok(cert.dt === 'Certificate key' && cert.lines.length === 2 && cert.lines[0] === '7F3A 91C4 0B2E 55D8' && /phone app/.test(cert.hint) && cert.none === '',
+   `Profile shows the certificate's key the phone app asks about, and nothing where there is none (${JSON.stringify(cert)})`);
 // The Profile is a list of its sections beside the one picked:
 // the reach section is picked first, then drawn.
 await page.waitForSelector('.profiletab .snav [data-spick="reach"]', { timeout: patience(20000) });

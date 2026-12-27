@@ -71,7 +71,7 @@ const PROFILE_SAYS = {
   agents: "each coding agent's sign-in on each node you work on, to sign in or out",
   terminal: "the size, cursor and colors of your terminals",
   shares: "the shares on this machine you may reach, the address of each, and your SMB password",
-  devices: "your browsers and apps, to sign out",
+  devices: "your browsers and apps, to sign out, and the certificate's key the phone app asks about",
   reach: "a webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack, each with what it takes and a quiet window",
 };
 // The apps signed in as this account on its own machines, the
@@ -99,6 +99,13 @@ function profileDevices(rows, of = ""){
   return tblWrap(PF_DEVICE_COLS, rows.map(d => `<div class="row" data-device="${esc(d.id)}">${tblLine(PF_DEVICE_COLS, [
     esc(d.name), esc(PF_DEVICE_KIND[d.kind] || d.kind), esc(d.seen ? ago(d.seen) : "never"),
     `<button type="button" class="caution" data-pfdevout="${esc(d.id)}"${of ? ` data-devof="${esc(of)}"` : ""}>Disconnect</button>`])}</div>`).join(""), "pfdevices");
+}
+
+// The key of the dashboard's own certificate, as the phone app shows the one
+// it met before it sends a password (Pins.words): the two are compared by eye.
+function profileCertKey(key){
+  return key ? `<div class="field pfcert">${factGrid([["Certificate key", key.split("\n").map(esc).join("<br>"), {cls: "keyfp", html: true}]])}
+    <div class="hint">The phone app shows a key and asks before it first signs in here. It must be this one.</div></div>` : "";
 }
 
 function renderProfileInto(i){
@@ -176,7 +183,8 @@ function renderProfileInto(i){
     ${sec("terminal", "Your terminal", profileTerminal())}
     ${profile.smb ? docSection("profile", "shares", "Your shares", profile.smb.rows?.length ? String(profile.smb.rows.length) : "", profileShares(profile.smb)) : ""}
     ${docSection("profile", "reach", "Where the bell reaches you", (pfReach?.dest || []).length ? String(pfReach.dest.length) : "", profileReach())}
-    ${docSection("profile", "devices", "Signed in as you", "", profileSignins(profile.signins || []) + profileDevices(profile.devices || []))}`);
+    ${docSection("profile", "devices", "Signed in as you", "", profileSignins(profile.signins || []) + profileDevices(profile.devices || [])
+      + profileCertKey(profile.cert_key))}`);
   wireSections(d.list);
   splitSects(d.list, "profile", {says: PROFILE_SAYS, back: "Profile"});
   wireProfile(d.el);

@@ -25,6 +25,7 @@ reach = None             # reach.py: where the bell reaches the person
 mfa = None               # mfa.py: the account's second factors
 audit = None             # db.audit
 two_factor_required = None   # account -> whether a role of it requires a second factor
+cert_key = None          # () -> the dashboard's own certificate's key in words (tls.key_words), or ""
 # Each coding agent's sign-in on each node, the person's own
 # connections, so listed on their Profile:
 agent_rows = None        # () -> every coding agent (agents.rows)
@@ -116,6 +117,9 @@ def view(me, scope=None):
             # The apps signed in as this account on its own machines,
             # newest call first: what Disconnect acts on.
             "devices": devices.listed(acct) if devices else [],
+            # ...and the key the phone app shows as it meets the install's
+            # own certificate, to compare: what any handshake hands out.
+            "cert_key": cert_key() if cert_key else "",
             # The browsers signed in as this account, each
             # bound to the browser it was made in, this one first.
             "signins": logins.rows(uid, me.get("lid") or "") if logins else [],

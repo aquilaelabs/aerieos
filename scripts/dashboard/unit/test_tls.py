@@ -499,6 +499,14 @@ class Own(unittest.TestCase):
         self.assertEqual(tls.key_pin(), "")
         self.assertEqual(tls.key_pin_of("not a certificate"), "")
 
+    def test_a_keys_words_are_the_phone_apps(self):
+        # The vectors of the app's PinsTest: the two are compared by eye.
+        pin = lambda first: tls.PIN + base64.b64encode(bytes((first + i) % 256 for i in range(32))).decode()  # noqa: E731
+        self.assertEqual(tls.key_words(pin(0)), "0001 0203 0405 0607\n0809 0A0B 0C0D 0E0F")
+        self.assertEqual(tls.key_words(pin(0xF0)), "F0F1 F2F3 F4F5 F6F7\nF8F9 FAFB FCFD FEFF")
+        for no in ("", None, "ca", tls.PIN + "not base64!"):
+            self.assertEqual(tls.key_words(no), "", no)
+
     @unittest.skipUnless(shutil.which("curl"), "curl is not here")
     def test_curl_takes_the_pin_and_refuses_another_key(self):
         st = tls.apply({"tls_mode": "http"}.get, names=["127.0.0.1"])

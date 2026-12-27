@@ -287,6 +287,20 @@ def key_pin():
     return ""
 
 
+def key_words(pin):
+    """A key as a person compares it: the first sixteen bytes of its digest
+    in groups of four, four to a line, as the phone app shows the one it met
+    (Pins.words). "" for what is no key's pin."""
+    if not str(pin or "").startswith(PIN):
+        return ""
+    try:
+        said = base64.b64decode(pin[len(PIN):], validate=True)[:16].hex().upper()
+    except ValueError:
+        return ""
+    groups = [said[i:i + 4] for i in range(0, len(said), 4)]
+    return "\n".join(" ".join(groups[i:i + 4]) for i in range(0, len(groups), 4))
+
+
 def _presented(host, port, verify, timeout):
     """The certificate `host:port` answers a handshake with, DER, asked for
     by name where `host` is one: unchecked, or with `verify` by the

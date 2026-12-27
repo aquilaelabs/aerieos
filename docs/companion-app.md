@@ -29,6 +29,14 @@ dashboard it came from once there are two, so an ask from one is never
 answered on the other. **Forget**
 takes a pairing off, with what the watch remembered about it.
 
+**A dashboard with its own certificate.** Where no authority vouches for an
+address (the install's own certificate, on a LAN), the app shows the
+certificate's key before your password is sent and asks whether it matches:
+the dashboard shows the same one on your Profile page, under **Signed in as
+you**. Every later connection is held to that key. A sign-in that meets
+another one says that it changed and asks again: a certificate that was made
+again keeps its key, so another key is a new install or somebody in between.
+
 **Its lock.** **Lock the app when it opens**, under More, asks for the
 phone's own lock, a fingerprint, a face or its PIN, every time the app
 comes to the front. Nothing of the app's own is stored for it, and

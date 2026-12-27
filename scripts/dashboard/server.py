@@ -16889,6 +16889,7 @@ def wire():
     devices.configure(users=users.load)
     profiletab.configure(devices=devices, logins=logins, reach=reach, mfa=mfa, audit=db.audit,
                          two_factor_required=lambda u: roles.two_factor_required(u),
+                         cert_key=lambda: tls.key_words(tls.key_pin()),
                          smb_shares=lambda uid: None if NODES_DOWN else nodes.smb_shares_for(uid))
     releasecheck.configure(version=lambda: image_stamp().get("version") or "", bare_metal=lambda: BARE_METAL,
                            window=lambda: (str(settings.get("update_window") or ""), int(settings.get("update_hour") or 4)),

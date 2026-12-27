@@ -100,6 +100,8 @@ await section("Profile lists a person's devices, and Disconnect signs one out", 
   const listed = (prof.devices || []).map(d => d.name);
   ok(['TEST-PC', 'LAPTOP'].every(n => listed.includes(n)) && (prof.devices || []).every(d => !('secret_hash' in d)),
      `Profile lists the person's devices, never their secrets (${JSON.stringify(listed)})`);
+  // The key of the dashboard's own certificate, which the phone app asks about.
+  ok(typeof prof.cert_key === 'string' && (prof.cert_key === '' || /^([0-9A-F]{4} ){3}[0-9A-F]{4}\n([0-9A-F]{4} ){3}[0-9A-F]{4}$/.test(prof.cert_key)), `...and the key of the dashboard's certificate, as the phone app shows it (${JSON.stringify(prof.cert_key)})`);
   const out = await (await fetch(`${base}/api/profile`, { method: 'POST', headers: PERSON,
     body: JSON.stringify({ action: 'device-signout', device: a.device.id }) })).json();
   const after = await dev(a.token, 'whoami', {}), still = await dev(b.token, 'whoami', {});

@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -151,7 +155,41 @@ fun LoginScreen(store: Store, adding: Boolean = false, onDone: (admin: Boolean) 
     var askCode by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    // The key the address was met with, while the person is asked about it,
+    // and the one they said yes to, so a second factor does not ask again.
+    var asking by remember { mutableStateOf("") }
+    var yes by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    fun at(s: String) = s.trim().trimEnd('/')
+    // The pairing this phone has with that address already, whose key a new
+    // one is compared with.
+    val before = store.pairings.firstOrNull { at(it.server) == at(server) && it.pin.isNotBlank() }
+    fun signIn() {
+        busy = true; error = ""
+        scope.launch {
+            try {
+                // What its https address is held to from now on, and the
+                // password traded for this phone's own token over it: the
+                // password is kept nowhere.
+                val pin = withContext(Dispatchers.IO) { Pins.learn(server.trim()) }
+                if (Pins.asks(pin, before?.pin ?: "", yes) != Pins.Ask.NOTHING) { asking = pin; busy = false; return@launch }
+                val got = Api.signIn(server.trim(), user.trim(), password, android.os.Build.MODEL ?: "a phone", code, pin)
+                val api = Api(server.trim(), user.trim(), "", got.token, pin)
+                val st = api.status()
+                if (st.str("me").isBlank()) throw Exception("that address answers, but not as an AerieOS")
+                store.add(name, server, user, got.token, pin)
+                onDone(st.obj("can").optBoolean("admin", false))
+            } catch (e: ApiError) {
+                if (e.secondFactor) askCode = true
+                error = e.message ?: e.toString()
+            } catch (e: Exception) {
+                error = e.message ?: e.toString()
+            }
+            busy = false
+        }
+    }
+    if (asking.isNotEmpty()) KeyQuestion(asking, before?.label,
+        onYes = { yes = asking; asking = ""; signIn() }, onNo = { asking = "" })
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(if (adding) "Another AerieOS" else "AerieOS", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Ink)
         Dim(if (adding) "Sign in to a second dashboard. The app watches every one it is paired with, and shows one at a time."
@@ -169,35 +207,36 @@ fun LoginScreen(store: Store, adding: Boolean = false, onDone: (admin: Boolean) 
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii), modifier = Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = Bad, modifier = Modifier.padding(vertical = 8.dp))
         Spacer(Modifier.height(12.dp))
-        Button(enabled = !busy && server.length > 8 && user.isNotBlank() && password.isNotBlank(), onClick = {
-            busy = true; error = ""
-            scope.launch {
-                try {
-                    // What its https address is held to from now on, and the
-                    // password traded for this phone's own token over it: the
-                    // password is kept nowhere.
-                    val pin = withContext(Dispatchers.IO) { Pins.learn(server.trim()) }
-                    val got = Api.signIn(server.trim(), user.trim(), password, android.os.Build.MODEL ?: "a phone", code, pin)
-                    val api = Api(server.trim(), user.trim(), "", got.token, pin)
-                    val st = api.status()
-                    if (st.str("me").isBlank()) throw Exception("that address answers, but not as an AerieOS")
-                    store.add(name, server, user, got.token, pin)
-                    onDone(st.obj("can").optBoolean("admin", false))
-                } catch (e: ApiError) {
-                    if (e.secondFactor) askCode = true
-                    error = e.message ?: e.toString()
-                } catch (e: Exception) {
-                    error = e.message ?: e.toString()
-                }
-                busy = false
-            }
-        }) { Text(if (busy) "Signing in" else "Sign in") }
+        Button(enabled = !busy && server.length > 8 && user.isNotBlank() && password.isNotBlank(),
+               onClick = { signIn() }) { Text(if (busy) "Signing in" else "Sign in") }
         // Said before the sign-in, not after: over http the password
         // travels in the clear on this network, on every poll.
         if (server.trim().startsWith("http://"))
             Text("Over http the sign-in and every poll travel in the clear on this network; use https where the dashboard has it",
                  color = Warn, modifier = Modifier.padding(top = 8.dp))
     }
+}
+
+/** A dashboard's own certificate, asked about before a password is sent to it:
+ *  its key, to compare with the one the dashboard shows. `known` is how this
+ *  phone calls the pairing it has there already, whose key was another. */
+@Composable
+fun KeyQuestion(pin: String, known: String?, onYes: () -> Unit, onNo: () -> Unit) {
+    AlertDialog(onDismissRequest = onNo,
+        title = { Text(if (known == null) "This dashboard uses its own certificate"
+                       else "$known has a different key than the one you signed in to") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (known != null) Text("AerieOS may have been installed again there. If nobody did that, somebody may be in between.",
+                                        modifier = Modifier.padding(bottom = 12.dp))
+                Text("Check that this matches the key on its Profile page, under Signed in as you:")
+                Text(Pins.words(pin), fontFamily = FontFamily.Monospace, fontSize = 18.sp, lineHeight = 28.sp, color = Ink,
+                     modifier = Modifier.padding(vertical = 14.dp))
+                Text("Your password is not sent yet.")
+            }
+        },
+        confirmButton = { Button(onClick = onYes) { Text("It matches") } },
+        dismissButton = { TextButton(onClick = onNo) { Text("Cancel") } })
 }
 
 // ---- home: the bell's items, then the projects -------------------------------

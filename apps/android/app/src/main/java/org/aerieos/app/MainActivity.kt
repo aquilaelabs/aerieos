@@ -234,6 +234,9 @@ fun AerieApp(activity: MainActivity) {
         for (p in store.pairings.filter { it.token.isBlank() && it.password.isNotBlank() }) {
             try {
                 val pin = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Pins.learn(p.server) }
+                // A key nobody has looked at is asked about at a sign-in, and
+                // is never sent a password by itself.
+                if (Pins.asks(pin, p.pin) != Pins.Ask.NOTHING) continue
                 val got = Api.signIn(p.server, p.user, p.password, android.os.Build.MODEL ?: "a phone", "", pin)
                 store.traded(p.id, got.token, pin)
             } catch (e: Exception) { /* kept as it was; said by nothing, since nothing changed for the person */ }
