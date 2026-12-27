@@ -3,7 +3,7 @@
 // no notebook foot; Export as a zip; and aerie wiki for a session, under
 // Agents may: Write the wiki. Pushing to a forge is wiki.py's unit tier,
 // against a repository on disk: the harness has no forge.
-import { launch, newPage, ok, done, ready, URL, DIR, section, REPO, aerie, until, held as heldRun } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, section, REPO, aerie, until, patience, held as heldRun } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -99,6 +99,17 @@ await page.click(`${NB} #wkSave`);
 await page.waitForFunction(() => /Mine, typed/.test(document.querySelector('.nb #wkText')?.value || ''), null, { timeout: 15000 });
 await page.waitForSelector(`${NB} .nbclash .cmine`, { timeout: 15000 });
 ok(/Theirs/.test(await page.$eval(`${NB} .nbclash .clashtext`, e => e.textContent)), '...the band showing the page as it now stands');
+// The save it is about is news to this page too: the read that follows
+// leaves the band and the typing, and a Save pressed then is refused again.
+const reread = () => page.waitForResponse(r => { const u = new globalThis.URL(r.url()); return r.request().method() === 'GET' && u.pathname === '/api/wiki' && u.searchParams.get('page') === 'Home'; }, { timeout: patience(40000) });
+{ const read = reread(), t = await api(`/api/wiki?project=${P}&page=Home`);
+  await api('/api/wiki', { project: P, action: 'save', name: 'Home', text: '# Theirs, again', base: t.rev });
+  await read; await page.waitForTimeout(300); }
+const held2 = await page.evaluate(nbSel => ({ band: !!document.querySelector(`${nbSel} .nbclash .cmine`), text: document.querySelector(`${nbSel} #wkText`)?.value }), '.nb');
+ok(held2.band && /Mine, typed/.test(held2.text), `...and staying when the wiki is read again, with the typing (${JSON.stringify(held2)})`);
+await page.click(`${NB} #wkSave`);
+await page.waitForFunction(() => /Theirs, again/.test(document.querySelector('.nb .nbclash .clashtext')?.textContent || ''), null, { timeout: patience(15000) });
+ok(/Theirs, again/.test((await api(`/api/wiki?project=${P}&page=Home`)).text), 'a Save over a page that moved while it was typed is refused, however often the wiki was read since');
 await page.click(`${NB} .nbclash .cmine`);
 ok(await until(async () => /Mine, typed/.test((await api(`/api/wiki?project=${P}&page=Home`)).text || ''), 15000),
    'a page saved by somebody else while it was being edited refuses the Save, keeps the typing, and Use mine puts it over theirs');

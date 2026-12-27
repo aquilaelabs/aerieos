@@ -355,6 +355,8 @@ function nbWikiView({$, nb, project}){
     // Patched: a page's name and Markdown being typed, here or in a
     // page's editor, stay as they are when the wiki is read again.
     patch($("wkAddBox"), add);
+    // The clash band is the editor's: it goes with it (Read, Cancel).
+    if (nb.wkEdit?.name !== nb.wkCur) box.querySelector(":scope > .nbclash")?.remove();
     patch(box, log + `<div class="field wkreader">${articles().length ? nav() : ""}${article()}</div>`);
     // The log a page of changes at a time, newest first.
     paginate(box.querySelector(".wklog"), ":scope > .wklogrow", {key: "wklog", noun: "changes"});
@@ -398,7 +400,10 @@ function nbWikiView({$, nb, project}){
     const pick = box.querySelector("#wkPick");
     if (pick) pick.onchange = () => go(pick.value);
     on("wkRead", async () => { if (nb.wkEdit && !await askYes("Stop editing? What you typed is not saved.")) return; nb.wkEdit = null; drawWiki(); });
-    on("wkEditTab", () => { nb.wkEdit = {name, text: nb.wkPages[name]?.text || ""}; drawWiki(); box.querySelector("#wkText")?.focus(); });
+    // An edit keeps the revision it was begun from: the wiki is read again
+    // under it as others save, and a Save measured against that read wrote
+    // over theirs with nothing said.
+    on("wkEditTab", () => { nb.wkEdit = {name, text: nb.wkPages[name]?.text || "", base: nb.wkPages[name]?.rev || ""}; drawWiki(); box.querySelector("#wkText")?.focus(); });
     const ta = box.querySelector("#wkText");
     if (ta) ta.oninput = () => { nb.wkEdit.text = ta.value; };
     // Cancel asks before it drops typing, as the Read tab does.
@@ -411,24 +416,23 @@ function nbWikiView({$, nb, project}){
     // a refusal (somebody saved over it first) brings the
     // editor back holding the typing, and says why.
     on("wkSave", () => {
-      const text = nb.wkEdit.text, was = nb.wkPages[name];
+      const {text, base = ""} = nb.wkEdit, was = nb.wkPages[name];
       const back = () => { if (was) nb.wkPages[name] = was; else delete nb.wkPages[name]; };
       return wikiNow(() => {
         nb.wkPages[name] = {...(was || {}), text}; nb.wkEdit = null; drawWiki();
-        return () => { back(); nb.wkEdit = {name, text}; drawWiki(); };
-      }, {action: "save", name, text, base: was?.rev || ""}).then(async j => {
+        return () => { back(); nb.wkEdit = {name, text, base}; drawWiki(); };
+      }, {action: "save", name, text, base}).then(async j => {
         if (!j) return;
-        // Refused because somebody saved the page since it was read: the
-        // page as it now stands is read, so Read shows theirs and the next
-        // Save is made over it, knowingly; the editor keeps the typing. Left
-        // at the old revision, every Save after was refused the same way.
+        // Refused because somebody saved the page since the edit began: the
+        // editor keeps the typing, and only Use mine, pressed with theirs on
+        // show, writes it over them.
         if (j.error){
           // The one clash band: the page as it now stands, Keep theirs or
           // Use mine (written over it against the revision just read).
           const c = j.conflict;
           if (c) nbClashBand($("wkBody") || box, {what: byName(name)?.title || name, c, show: pg => pg?.text || "",
             keep: () => { nb.wkEdit = null; if (c.current?.rev) nb.wkPages[name] = c.current; else delete nb.wkPages[name]; drawWiki(); },
-            mine: rev => { nb.wkPages[name] = {...(nb.wkPages[name] || {}), rev}; ($("wkBody") || box).querySelector("#wkSave")?.click(); }});
+            mine: rev => { if (nb.wkEdit) nb.wkEdit.base = rev; ($("wkBody") || box).querySelector("#wkSave")?.click(); }});
           return;
         }
         // The page drawn is the page written: it keeps its text under the

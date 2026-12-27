@@ -693,6 +693,10 @@ function nbClashBand(at, {what, c, show, keep, mine}){
   at.querySelector(":scope > .clash.nbclash")?.remove();
   const band = document.createElement("div");
   band.className = "field clash nbclash";
+  // Put in by hand, and kept so when what is around it is drawn again: the
+  // very save it is about is news to this page, and the read that follows
+  // took the band away with the choice in it.
+  band.setAttribute("data-own", "");
   const who = c?.by ? ` by ${c.by}` : "", when = c?.at ? ` ${ago(c.at)}` : "";
   drawHTML(band, `<div class="hint bad">${esc(what)} changed while you had it open${esc(who)}${esc(when)}.
       Nothing has been written; yours is still here.</div>
