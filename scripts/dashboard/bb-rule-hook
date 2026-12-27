@@ -171,14 +171,20 @@ def guard(project, req):
 
 
 def recall(project, req):
-    names = rulehook.fired(project, req.get("session_id"))
-    if not names:
-        return
-    if rulehook.on_node():
-        said = str(rulehook.post_hook({"kind": "recall", "names": names}).get("rules") or "")
-    else:
-        r = local_rules()
-        said = r.said(r.by_names(project, names), again=True)
+    # The rules of this repository, then of each other one of the space's
+    # whose files the conversation touched (bb-work-note keeps each under
+    # its own).
+    parts = []
+    for repo in dict.fromkeys([project, *(os.environ.get("AERIE_WORKS") or "").split()]):
+        names = rulehook.fired(repo, req.get("session_id"))
+        if not names:
+            continue
+        if rulehook.on_node():
+            parts.append(str(rulehook.post_hook({"kind": "recall", "names": names, "repo": "" if repo == project else repo}).get("rules") or ""))
+        else:
+            r = local_rules()
+            parts.append(r.said(r.by_names(repo, names), again=True))
+    said = "\n\n".join(p for p in parts if p)
     if said:
         json.dump({"hookSpecificOutput": {"hookEventName": "SessionStart",
                                           "additionalContext": said}}, sys.stdout)

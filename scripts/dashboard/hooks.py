@@ -92,6 +92,13 @@ def _same_space(project, repo):
     return bool(key) and repo in (repos.members(key) or [])
 
 
+def _whose(project, req):
+    """The repository a hook's word is about: another one of the session's
+    space where the hook names it, else the session's own."""
+    repo = str(req.get("repo") or "")
+    return repo if repo and repo != project and _same_space(project, repo) else project
+
+
 def verb(kind, req, me, uid, project):
     """One hook's word for the session `me` names, running as `uid` on
     `project`. (payload, status)."""
@@ -135,8 +142,7 @@ def verb(kind, req, me, uid, project):
         # file of that name: two sessions on two files were told of each
         # other, and a session of the other repository of nobody. A name
         # outside the space is not taken.
-        repo = str(req.get("repo") or "")
-        judged = repo if repo and repo != project and _same_space(project, repo) else project
+        judged = _whose(project, req)
         # Keyed by account and agent: a person's Codex session is told
         # of their own Claude session's edits, and named for its agent;
         # and among another repository's notes by the one it is on, which
@@ -206,7 +212,7 @@ def verb(kind, req, me, uid, project):
         return {"ok": True, "guards": rules.guards(project)}, 200
     if kind == "recall":
         names = req.get("names") if isinstance(req.get("names"), list) else []
-        return {"ok": True, "rules": rules.said(rules.by_names(project, names[:200]), again=True)}, 200
+        return {"ok": True, "rules": rules.said(rules.by_names(_whose(project, req), names[:200]), again=True)}, 200
     if kind in ("turn", "turn-done"):
         # A prompt about to start, or a turn over (turns.py): how many
         # sessions on one node work at once, when an administrator has

@@ -2129,13 +2129,13 @@ agent_trust() {
         # own has the session's own tree answered there the same way.
         agent_first_run "$agent" "$dir" || true
         # ...and its project's other repositories, trusted and writable to
-        # it as the settings of the agent above make them; an agent whose
-        # row names no word for another folder (a pack's names none) works
-        # in its own tree alone.
+        # it as the settings of the agent above make them. An agent whose
+        # row names no word for another folder is given its own tree alone
+        # as it starts, and is asked nothing when it goes to one of the
+        # others: each is trusted all the same.
         for wd in ${AERIE_WORK_DIRS:-}; do
-            [ -n "${AGENT_MORE_DIRS:-}" ] || break
             agent_first_run "$agent" "$wd" || true
-            cmd+=("$AGENT_MORE_DIRS" "$wd")
+            [ -z "${AGENT_MORE_DIRS:-}" ] || cmd+=("$AGENT_MORE_DIRS" "$wd")
         done
     elif ! claude_first_run "$dir"; then
         echo "WARNING: could not record ${dir} as trusted in ${HOME}/.claude.json." >&2

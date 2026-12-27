@@ -282,6 +282,26 @@ class Store(unittest.TestCase):
         self.assertEqual(self.hook("bb-rule-hook", "recall", "alpha", "u_t",
                                    stdin={"source": "compact", "session_id": "conv-2"}), "")
 
+    def test_two_repositories_rules_of_one_name_are_each_said_and_said_again(self):
+        # Two repositories of a space each with a rule called lint: the one
+        # told was taken for both.
+        rules.add("alpha", "lint", "Alpha is linted.", by="you", paths="scripts")
+        rules.add("beta", "lint", "Beta is linted its own way.", by="you", paths="scripts")
+        ws = os.path.join(self.state, "ws")
+        self.env.update(WORKSPACE=ws, AERIE_TREE=f"{ws}/alpha", AERIE_WORKS="beta", AERIE_SLOT="2")
+        edit = lambda path: self.hook("bb-work-note", "alpha", "u_t", stdin={"session_id": "c1", "tool_input": {"file_path": path}})  # noqa: E731
+        self.assertIn("Alpha is linted.", edit(f"{ws}/alpha/scripts/a.py"))
+        self.assertIn("Beta is linted its own way.", edit(f"{ws}/beta/scripts/b.py"))
+        self.assertNotIn("is linted", edit(f"{ws}/alpha/scripts/c.py") + edit(f"{ws}/beta/scripts/d.py"), "each once a conversation")
+        ctx = json.loads(self.hook("bb-rule-hook", "recall", "alpha", "u_t",
+                                   stdin={"source": "compact", "session_id": "c1"}))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Alpha is linted.", ctx)
+        self.assertIn("Beta is linted its own way.", ctx)
+        # The notes are the second session's of its agent, not the first's.
+        import overlap
+        overlap.configure(state=self.state, workspace=ws, write_json=write_json)
+        self.assertTrue(all("#2" in k for k in overlap.notes("alpha")), overlap.notes("alpha"))
+
     def test_a_rule_is_said_once_a_conversation_and_never_for_machinery(self):
         rules.add("alpha", "agent-compat", "Add, do not change.", by="you", words="agent")
         first = self.hook("bb-prompt-relay", "alpha", "u_t", stdin={"prompt": "the agent", "session_id": "k1"})
@@ -338,6 +358,12 @@ class Store(unittest.TestCase):
         self.assertIn("pkill-by-pid", [g["name"] for g in got["guards"]])
         got, _ = hooks.verb("recall", {"names": ["agent-compat"]}, {}, "u_t", "alpha")
         self.assertIn("summarized", got["rules"])
+        # Another repository of the space is asked by its name; one outside it is not taken.
+        rules.add("beta", "agent-compat", "Beta's own words.", by="you", words="agent")
+        from unittest import mock
+        with mock.patch.object(hooks, "_same_space", lambda p, r: r == "beta"):
+            self.assertIn("Beta's own words.", hooks.verb("recall", {"names": ["agent-compat"], "repo": "beta"}, {}, "u_t", "alpha")[0]["rules"])
+            self.assertIn("Add, do not change.", hooks.verb("recall", {"names": ["agent-compat"], "repo": "gamma"}, {}, "u_t", "alpha")[0]["rules"])
 
 
 class OneSayingEach(unittest.TestCase):

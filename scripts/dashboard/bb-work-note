@@ -159,7 +159,7 @@ def main():
         # answer is who else has the file, as names, since the
         # controller has the store this script does not.
         r = rulehook.post_hook({"kind": "note", "path": rel, "symbol": symbol, "repo": repo,
-                                "told": rulehook.fired(project, req.get("session_id"))[:200]})
+                                "told": rulehook.fired(repo or project, req.get("session_id"))[:200]})
         others = r.get("others") or []
         ruled, names = str(r.get("rules") or ""), list(r.get("names") or [])
         # The repository the controller kept it under: the other one of the
@@ -177,10 +177,11 @@ def main():
         under = repo or project
         # Keyed by account and agent, named the same way; and among
         # another repository's notes by the one this session is on.
-        me = overlap.key(session, os.environ.get("AERIE_AGENT") or "", home=project if under != project else "")
+        me = overlap.key(session, os.environ.get("AERIE_AGENT") or "", os.environ.get("AERIE_SLOT") or 1,
+                         home=project if under != project else "")
         others = [overlap.said(o) for o in overlap.others_touching(under, me, rel)]
         overlap.note(under, me, rel, symbol)
-        ruled, names = house_rules(repo or project, rel, rulehook.fired(project, req.get("session_id")))
+        ruled, names = house_rules(under, rel, rulehook.fired(under, req.get("session_id")))
     # ...and any house rule this file fires (roadmap #7). Here rather than in
     # the prompt hook because this is the half that knows which file is about
     # to be written: a rule keyed to scripts/agent/** should arrive when the
@@ -195,8 +196,10 @@ def main():
     if ruled:
         said.append(ruled)
         # ...remembered, so a summary of this conversation does not drop it
-        # (bb-rule-hook recall).
-        rulehook.remember(project, req.get("session_id"), names)
+        # (bb-rule-hook recall), as the rule of the repository it is one of:
+        # two of a space may each have a rule called lint, and one told was
+        # taken for both.
+        rulehook.remember(under, req.get("session_id"), names)
     if not said:
         return
     say = "\n\n".join(said)
