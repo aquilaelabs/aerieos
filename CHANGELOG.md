@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The Files page said [object Object] in its places and its path until its first read answered (bf193c8)
+- A space made with New space on the Spaces page was on no node, though the install had exactly one, and its card said to go and pick it: it takes the only node there is (f741a8b)
+
 ## 0.9.0-dev.8038: 2026-12-27
 
 ### Added
