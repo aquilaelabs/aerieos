@@ -46,6 +46,20 @@ class PreambleLabels(unittest.TestCase):
             self.assertEqual((got["name"], got["id"]), ("here", "P3"))
             self.assertIn("Its id is P3, which never changes.", run("").stdout)
 
+    def test_a_session_in_a_space_of_several_repositories_is_named_by_the_space(self):
+        # The session's name carried the repository's own id where the
+        # briefing it was handed said the space's.
+        sys.path.insert(0, DASH)
+        import preamble
+        from unittest import mock
+        with mock.patch.multiple(preamble, parts=lambda *a, **k: [], topics=lambda p: [], label_of=lambda p: "here", id_of=lambda p: "P18"):
+            with mock.patch.object(preamble, "project_fn", lambda p: ("the space", "P39")):
+                got = preamble.payload("here-2")
+                self.assertEqual((got["name"], got["id"]), ("the space", "P39"))
+            with mock.patch.object(preamble, "project_fn", lambda p: None):
+                got = preamble.payload("here-2")
+                self.assertEqual((got["name"], got["id"]), ("here", "P18"))
+
     def test_a_project_is_told_its_tool_packs(self):
         # The packs its settings switch on, by name, and a pack's own
         # guidance as aerie help tool-NAME; a project that has not switched one

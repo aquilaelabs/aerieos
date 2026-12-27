@@ -927,11 +927,14 @@ def payload(project, reply="", asks="", uid="", agent=""):
     whoever opens the terminal."""
     ps = parts(project, reply, asks, uid, agent)
     text = "\n\n".join(t for _, t, _ in ps)
+    # A repository in a space is named as the space, as its briefing's first
+    # line does (identity_line).
+    space = (project_fn(project) if project_fn else None) or ("", "")
     return {"text": text, "bytes": len(text.encode("utf-8")),
             # The name the project is shown under, which the launcher names
             # the session by (the Claude app listed folders otherwise).
-            "name": (label_of(project) if label_of else "") or project,
-            "id": id_of(project) if id_of else "",
+            "name": space[0] or (label_of(project) if label_of else "") or project,
+            "id": space[1] or (id_of(project) if id_of else ""),
             # What is pointed at rather than sent: the topics, with what
             # each would cost, so the tab says what the block leaves out.
             "topics": [{"slug": s, "gist": g, "bytes": b} for s, g, b in topics(project)],
