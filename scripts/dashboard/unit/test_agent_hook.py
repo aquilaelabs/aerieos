@@ -229,16 +229,21 @@ class Runs(unittest.TestCase):
                                                     "tool_input": "*** Add File: /tmp/scratch.txt\n"}, env)[0], 0)
 
     def test_a_projects_other_repositories_are_its_trees_too(self):
-        # A session of a project of several repositories writes in
-        # each, as Claude's walls let it, each one's VERSION held.
+        # A session of a project of several repositories writes in its own
+        # tree of each, as Claude's walls let it, each one's VERSION held;
+        # where that is a worktree the repository's folder is its owner's.
         env = {"AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
                "AERIE_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "AERIE_CLAUDE_SHARE": "/workspace/.claude",
                "AERIE_WORKS": "beta", "AERIE_WORK_DIRS": "/workspace/.worktrees/beta/codex-u_0123abcd "}
         def edit(path):
             return self.call("codex", "pre", {"tool_name": "apply_patch", "tool_input": f"*** Update File: {path}\n"}, env)[0]
         self.assertEqual(edit("/workspace/.worktrees/beta/codex-u_0123abcd/main.py"), 0)
-        self.assertEqual(edit("/workspace/beta/main.py"), 0)
+        self.assertEqual(edit("/workspace/beta/main.py"), 2, "the owner's checkout, as /workspace/alpha is")
         self.assertEqual(edit("/workspace/.worktrees/beta/codex-u_0123abcd/VERSION"), 2)
+        self.assertEqual(edit("/config/rules.json"), 2)
+        # The owner's own first session is given the folders themselves.
+        env.update(AERIE_TREE="/workspace/alpha", AERIE_WORK_DIRS="/workspace/beta ")
+        self.assertEqual(edit("/workspace/beta/main.py"), 0)
         self.assertEqual(edit("/workspace/gamma/main.py"), 2, "a space it does not hold is still walled")
 
     def test_a_copilot_search_runs_the_map_hook_as_claudes_grep_does(self):

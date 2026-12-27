@@ -770,14 +770,12 @@ settings_scope() {
     # is in the view read-only, and the deny list says the same.
     local readsq worksq
     readsq="$(for r in ${AERIE_READS:-}; do printf '%s\n' "$WORKSPACE/$r"; done | jq -R . | jq -s .)"
-    # ...and its project's other repositories are no wall at all:
-    # their trees and this session's worktrees of them are its to write,
-    # each one's VERSION held as its own is.
-    # Both lists into the one pipe: the first loop's paths went out bare in
-    # front of the second's JSON, which jq refused, and a session of a project
-    # of several repositories started with no scope at all.
-    worksq="$({ for r in ${AERIE_WORKS:-}; do printf '%s\n' "$WORKSPACE/$r"; done
-               for r in ${AERIE_WORK_DIRS:-}; do printf '%s\n' "$r"; done; } | jq -R . | jq -s .)"
+    # ...and this session's tree of each of its project's other repositories
+    # is no wall at all: it is its to write, its VERSION held as its own is.
+    # Where that is a worktree, the repository's own folder is its owner's
+    # checkout and stays walled (bb-agent-hook, wall_rule).
+    worksq="$({ if [ -n "${AERIE_WORK_DIRS:-}" ]; then for r in $AERIE_WORK_DIRS; do printf '%s\n' "$r"; done
+               else for r in ${AERIE_WORKS:-}; do printf '%s\n' "$WORKSPACE/$r"; done; fi; } | jq -R . | jq -s .)"
     if walls_around "$proj" "$here" | jq -R . \
          | jq -s --arg ws "$WORKSPACE" --arg here "$here" --argjson reads "${readsq:-[]}" \
                --argjson works "${worksq:-[]}" --argjson workdirs "$(for r in ${AERIE_WORK_DIRS:-}; do printf '%s\n' "$r"; done | jq -R . | jq -s .)" \

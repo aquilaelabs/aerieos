@@ -379,6 +379,8 @@ class Edits(unittest.TestCase):
                 self.assertNotIn(f"{ws}/.claude/u_0123abcd", listed)
                 self.assertNotIn(tree, listed)
                 self.assertFalse(any(tree.startswith(d + "/") for d in listed), (tree, listed))
+                for w in works.split():
+                    self.assertTrue(HOOK.wall(f"{ws}/{w}/f.py", tree), "a sibling's own folder is its owner's checkout to a session given a worktree of it")
                 if tree != f"{ws}/web":
                     self.assertIn(f"{ws}/web", listed, "the space's own folder is another tree to a worktree")
                     self.assertIn(f"{ws}/.worktrees/web/u_0123abcd", listed, "the first agent's worktree is another tree to a second agent's")
@@ -386,7 +388,7 @@ class Edits(unittest.TestCase):
                 # the session's own is not: one rule, read twice.
                 for d in listed:
                     self.assertTrue(HOOK.wall(f"{d}/f.py", tree), (tree, d))
-                for own in [tree, f"{ws}/.claude/u_0123abcd", *workdirs.split(), *(f"{ws}/{w}" for w in works.split())]:
+                for own in [tree, f"{ws}/.claude/u_0123abcd", *workdirs.split()]:
                     self.assertEqual(HOOK.wall(f"{own}/f.py", tree), "", (tree, own))
         # ...and bb-tty writes Claude's deny list from it, not from a list of its own.
         with open(os.path.join(DASH, "bb-tty"), encoding="utf-8") as f:
