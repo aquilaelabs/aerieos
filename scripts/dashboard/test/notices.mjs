@@ -177,6 +177,20 @@ await section("the page's history", async () => {
   ok(/since \d.*, still so/.test(read[0][1][0].text) && read[0][1][0].go === 'Git view' && /over at .*, after 4 days · came back once/.test(read[1][1][0].text) && read[1][1][0].over,
      `...one that goes on says since when, one that is over how long it was (${read[0][1][0].text} | ${read[1][1][0].text})`);
   ok(read[0][1][1].go === 'Its log' && read[1][1][0].go === 'Storage page' && read.at(-1)[1].at(-1).go === '', `...each leads to what it is about, and one about a space that is gone leads nowhere (${read.flatMap(([, r]) => r.map(x => x.go || '-')).join(', ')})`);
+  // Waiting for its read the page is itself but for the history's rows: what
+  // is to do is on show with its presses, and stays the very row it was as
+  // the history lands beside it.
+  const held = [];
+  await page.route('**/api/notices', r => { held.push(r); });
+  const wait = await page.evaluate(() => { noticesData = null; drawPanes(); window.__todo = document.querySelector('.noticestab .ntneeds .bnote');
+    return { find: !!document.getElementById('ntFind'), dismiss: !!window.__todo?.querySelector('[data-bdismiss]')?.onclick,
+      rows: document.querySelectorAll('.noticestab .ntrow').length, waits: !!document.querySelector('.noticestab [data-sect="notices:history"] .skel') }; });
+  await page.unroute('**/api/notices');
+  for (const r of held) await r.continue().catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll('.noticestab .ntrow').length === 6, null, { timeout: 15000 });
+  const kept = await page.evaluate(() => window.__todo?.isConnected && !document.querySelector('.noticestab .skel'));
+  ok(wait.find && wait.dismiss && wait.waits && !wait.rows && kept,
+     `before its history is read the page says what is to do, its Dismiss working, and the history lands beside it (${JSON.stringify({ ...wait, kept })})`);
   const chips = await page.$$eval('.noticestab [data-ntchip]', bs => bs.map(b => b.textContent.replace(/\s+/g, ' ').trim()));
   ok(chips.join('; ').replace(/ /g, '') === 'All6;Problems4;Requests1;Jobs1;Putaway1', `the chips say what each holds, a failed job among the problems too (${chips.join('; ')})`);
   // Searched: every word, in what it says and the line under it.

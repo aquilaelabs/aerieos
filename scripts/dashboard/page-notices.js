@@ -210,15 +210,11 @@ function noticeRow(n){
 function renderNoticesInto(i){
   const d = docSurface(i, "notices");
   if (!d) return;
-  if (noticesData === null){
-    // Its template: the History section and its name are the
-    // page's own; what was kept is on its way.
-    d.setBar(`<span class="dim">${skv(4)}</span>`);
-    drawHTML(d.list, skTpl(docSection("notices", "history", "History", "", skRows(5))));
-    if (!readBusy("notices")) loadNotices();
-    return;
-  }
-  const all = noticesData, rows = noticesShown(), waiting = noticesWaitingRows(), blocking = needsRows("needs"), todo = needsRows("todo");
+  // Before the first read the page is itself but for the history's rows: what
+  // needs you and what is to do are the status read's, and so on show at once.
+  const wait = noticesData === null;
+  if (wait && !readBusy("notices")) loadNotices();
+  const all = noticesData || [], rows = noticesShown(), waiting = noticesWaitingRows(), blocking = needsRows("needs"), todo = needsRows("todo");
   const hidden = bellHidden(), found = noticesFind.trim();
   // Only the rows on show are built, a page at a time (pageLimit).
   const lim = pageLimit(d.list, "ntList", rows.length);
@@ -245,7 +241,8 @@ function renderNoticesInto(i){
     + (todo.length || hidden ? docSection("notices", "todo", "To do", todo.length ? String(todo.length) : "",
         (todo.length ? `<div class="ntneeds later">${todo.join("")}</div>` : `<div class="hint">nothing to do</div>`)
         + (hidden ? `<div class="bfootbar"><span>${hidden} put away</span><button type="button" data-brestore>Show again</button></div>` : "")) : "")
-    + docSection("notices", "history", "History", String(rows.length),
+    + docSection("notices", "history", "History", wait ? "" : String(rows.length),
+                 wait ? skTpl(skRows(5)) :
                  // The chips overlap (a job that failed is a problem too), so All is what is kept.
                  chipBar(groups, noticesChip, "data-ntchip", all.length)
                  + (rows.length ? `<div class="ntlist">${rows.slice(0, lim).map((n, k) => {
@@ -254,21 +251,24 @@ function renderNoticesInto(i){
                    : `<div class="hint">${found ? `nothing in the history says ${esc(found)}` : all.length ? "none of this kind"
                        : "nothing yet: what breaks, what you are asked and how your jobs end are kept here"}</div>`),
                  {prime: !needs});
+  // The history landing beside rows already on show fades in by itself: they
+  // do not fade again with it.
+  const landing = !wait && !!(needs || todo.length) && !!d.list.querySelector(".skt");
+  wireNoticesBar(d.el, i);
   // Rows the redraw puts elsewhere (one arriving on top, one whose state
-  // sorts it anew) slide there, and a new one fades in (reflow).
-  if (reflow(d.list, ".ntrow[data-nt], .ntask[data-ask]", e => e.dataset.nt ? `nt:${e.dataset.nt}` : `ask:${e.dataset.ask}`, () => patch(d.list, html))){
-    const list = d.list.querySelector(".ntlist");
-    if (list) paginate(list, ":scope > .ntrow", {key: "ntList", noun: "entries", total: rows.length, more: () => renderNoticesInto(i)});
-  }
-  wireNotices(d.el, i);
+  // sorts it anew) slide there, and a new one fades in (reflow). Nothing
+  // moved, nothing is wired again: a status read that brings nothing new
+  // writes nothing.
+  if (!reflow(d.list, ".ntrow[data-nt], .ntask[data-ask]", e => e.dataset.nt ? `nt:${e.dataset.nt}` : `ask:${e.dataset.ask}`, () => patch(d.list, html, landing))) return;
+  const list = d.list.querySelector(".ntlist");
+  if (list) paginate(list, ":scope > .ntrow", {key: "ntList", noun: "entries", total: rows.length, more: () => renderNoticesInto(i)});
+  if (landing && list) fadeIn(list);
+  wireNotices(d.el);
 }
 
-function wireNotices(root, i){
-  wireSections(root);
-  // ...and the presses on what is broken and what can wait, as the bell and
-  // Home wire them.
-  wireNeeds(root);
-  wireNoticeGo(root);
+// The band's own presses, wired at every draw: Clear comes and goes with what
+// the chip shows and the search, with no row moved.
+function wireNoticesBar(root, i){
   const box = root.querySelector("#ntFind");
   if (box) onTyping(box, () => { noticesFind = box.value; readMoved("notices"); renderNoticesInto(i); });
   const clear = root.querySelector("#ntClear");
@@ -278,6 +278,14 @@ function wireNotices(root, i){
     if (!await askYes(chip ? `Clear ${n === 1 ? "the entry" : `the ${n} entries`} under ${chip.label}?` : "Clear your whole history? What needs you stays.")) return;
     return noticesAct({action: "clear", kind}, chip ? chip.is : () => true);
   };
+}
+
+function wireNotices(root){
+  wireSections(root);
+  // ...and the presses on what is broken and what can wait, as the bell and
+  // Home wire them.
+  wireNeeds(root);
+  wireNoticeGo(root);
   root.querySelectorAll("[data-ntchip]").forEach(b => b.onclick = () =>
     chipMove(() => document.querySelector(".pane .doc.on"), ".ntrow", () => { noticesChip = b.dataset.ntchip; readMoved("notices"); drawPanes(); }));
   root.querySelectorAll("[data-ntdel]").forEach(b => b.onclick = () =>
