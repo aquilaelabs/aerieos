@@ -190,6 +190,25 @@ def links_led(watch, machine=(0,), stores=()):
     machine's own arrangement: neither is judged here."""
     if not isinstance(watch, dict):
         return [], []
+    judged, named, ok = _places(watch, machine, stores)
+    refused, held = [], []
+    for p in (watch.get("paths") or [])[:256]:
+        name = os.path.normpath(str(p))
+        if not name.startswith("/") or judged(name):
+            continue
+        real, made = led(name, machine)
+        real = named(real)
+        kind = judged(real) if made and real != name else ""
+        if kind:
+            (held if ok.get(name) == real else refused).append([name, real, kind])
+    return refused, held
+
+
+def _places(watch, machine, stores):
+    """What links_led judges a path by, of one job's `watch`: (a path's kind,
+    "system", "store", "other" or "" for the space's own and for a share; a
+    path under where the workspace really is, by the workspace's own name;
+    what a person has acknowledged, path by path)."""
     ws = str(watch.get("workspace") or "")
     ws = os.path.normpath(ws) if ws.startswith("/") else ""
     ws_real = led(ws, machine)[0] if ws else ""
@@ -222,17 +241,49 @@ def links_led(watch, machine=(0,), stores=()):
             return "other"
         return ""
 
-    refused, held = [], []
-    for p in (watch.get("paths") or [])[:256]:
-        name = os.path.normpath(str(p))
-        if not name.startswith("/") or judged(name):
-            continue
-        real, made = led(name, machine)
-        real = named(real)
-        kind = judged(real) if made and real != name else ""
-        if kind:
-            (held if ok.get(name) == real else refused).append([name, real, kind])
-    return refused, held
+    return judged, named, ok
+
+
+def bind_place(d, watch, machine=(0,), stores=()):
+    """Where the bind directory `d` really is as this is asked, or None where
+    that is somewhere no person has acknowledged: what the folder is then
+    made at, so a folder swapped for a link after links_led looked is judged
+    again where it now leads."""
+    judged, named, ok = _places(watch if isinstance(watch, dict) else {}, machine, stores)
+    name = os.path.normpath(d)
+    real, made = led(name, machine)
+    if made and named(real) != name and not judged(name) and judged(named(real)) and ok.get(name) != named(real):
+        return None
+    return real
+
+
+@contextlib.contextmanager
+def bind_folder(real):
+    """The folder `real` (a path with no link in it, bind_place's) made where
+    it is missing, as (whether it was there, a descriptor on what holds it,
+    its own name there). One part at a time and through no link at any of
+    them: root makes and gives nothing where a link put there meanwhile
+    leads. Raises OSError as os.makedirs does."""
+    flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    had, name, holds, at = True, ".", None, os.open("/", flags)
+    try:
+        for name in [p for p in real.split("/") if p]:
+            if holds is not None:
+                os.close(holds)
+            holds, at = at, None
+            try:
+                at = os.open(name, flags, dir_fd=holds)
+            except FileNotFoundError:
+                had = False
+                os.mkdir(name, 0o777, dir_fd=holds)
+                at = os.open(name, flags, dir_fd=holds)
+            except NotADirectoryError:
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), real) from None
+        yield had, (at if holds is None else holds), name
+    finally:
+        for fd in (holds, at):
+            if fd is not None:
+                os.close(fd)
 
 
 class WorkMixin:
@@ -320,25 +371,29 @@ class WorkMixin:
                 # or a tree an administrator just chowned on request, and
                 # handing it to the agent's account on every rebuild broke
                 # the containers that owned it.
-                had = os.path.isdir(d)
-                os.makedirs(d, exist_ok=True)
-                # ...to the account the container runs as, where its env
-                # names one (an app's Runs as) and this agent may give it:
-                # the job account's folder was one the app could not write.
-                runs = runs_as(spec) if os.geteuid() == 0 else None
-                if not had and (runs or who):
-                    with contextlib.suppress(OSError):
-                        os.chown(d, *(runs or (who["user"], who["group"])))
-                # One there already that this agent made for its job account
-                # before it knew whose it was (that account owns it) is
-                # handed on too, on the controller's own machine alone, where
-                # that account is AerieOS's own and owns no person's files;
-                # elsewhere it is a person's account, and their folder.
-                elif by_root and had and runs and who and (runs[0], runs[1]) != (who["user"], who["group"]):
-                    with contextlib.suppress(OSError):
-                        if os.stat(d).st_uid == who["user"]:
-                            os.chown(d, *runs)
-                            job.say(f"bind directory {d} given to {runs[0]}:{runs[1]}, the account the container runs as\n")
+                place = bind_place(d, watch, stores=mine)
+                if place is None:
+                    job.say(f"bind directory {d} is a link out of the space nobody has acknowledged: left as it is\n")
+                    continue
+                with bind_folder(place) as (had, holds, last):
+                    # ...to the account the container runs as, where its env
+                    # names one (an app's Runs as) and this agent may give it:
+                    # the job account's folder was one the app could not write.
+                    runs = runs_as(spec) if os.geteuid() == 0 else None
+                    give = lambda uid, gid: os.chown(last, uid, gid, dir_fd=holds, follow_symlinks=False)  # noqa: E731, B023
+                    if not had and (runs or who):
+                        with contextlib.suppress(OSError):
+                            give(*(runs or (who["user"], who["group"])))
+                    # One there already that this agent made for its job account
+                    # before it knew whose it was (that account owns it) is
+                    # handed on too, on the controller's own machine alone, where
+                    # that account is AerieOS's own and owns no person's files;
+                    # elsewhere it is a person's account, and their folder.
+                    elif by_root and had and runs and who and (runs[0], runs[1]) != (who["user"], who["group"]):
+                        with contextlib.suppress(OSError):
+                            if os.stat(last, dir_fd=holds, follow_symlinks=False).st_uid == who["user"]:
+                                give(*runs)
+                                job.say(f"bind directory {d} given to {runs[0]}:{runs[1]}, the account the container runs as\n")
                 job.say(f"bind directory {d}" + (" (already there, left as it is)" if had else "") + "\n")
             except OSError as e:
                 # A bind source this machine cannot make. Whether that ends

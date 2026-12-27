@@ -256,6 +256,50 @@ class OnTheNode(Places):
         self.assertEqual((got, len(job.execs)), (("failed", 77), 2), "built and stopped, never started")
         self.assertEqual((job.outputs[-1]["failed_at"], job.outputs[-1]["steps_done"]), ("links", 2))
 
+    def test_a_missing_folder_is_made_and_given_by_the_folder_itself(self):
+        d = os.path.join(self.tree, "a", "b")
+        given = []
+        with mock.patch.object(work.os, "chown", lambda name, u, g, **k: given.append((name, u, g, k["follow_symlinks"], os.stat(name, dir_fd=k["dir_fd"]).st_ino))):
+            got, job = self.run_it([UP], [d], dirs=[d])
+            self.assertEqual(got, ("succeeded", 0))
+            self.assertEqual(given, [("b", 1234, 1234, False, os.stat(d).st_ino)], "the last one alone, through no link")
+            self.assertIn(f"bind directory {d}\n", job.said)
+            # One that is there is left as it is.
+            self.assertIn(f"bind directory {d} (already there, left as it is)\n", self.run_it([UP], [d], dirs=[d])[1].said)
+            self.assertEqual(len(given), 1)
+
+    def test_a_folder_swapped_for_a_link_after_it_was_judged_is_not_followed(self):
+        # Between the look at the compose's paths and the making of one: a
+        # session's account may write in its tree at any moment.
+        d, new = os.path.join(self.tree, "late"), os.path.join(self.sys, "new")
+        look = work.links_led
+
+        def then_swap(watch, **k):
+            got = look(watch, **k)
+            if not os.path.islink(d):
+                os.symlink(new, d)
+            return got
+        with mock.patch.object(work, "links_led", then_swap):
+            got, job = self.run_it([STOP], [d], dirs=[d])
+        self.assertEqual(got, ("succeeded", 0))
+        self.assertFalse(os.path.exists(new), "nothing made where it leads")
+        self.assertIn(f"bind directory {d} is a link out of the space nobody has acknowledged: left as it is\n", job.said)
+        # ...and one swapped later still, once its place was settled, is met as a link and gone no further.
+        place = os.path.join(self.tree, "x", "y")
+        os.makedirs(os.path.join(self.sys, "z"))
+        os.symlink(os.path.join(self.sys, "z"), os.path.join(self.tree, "x"))
+        with self.assertRaises(OSError), work.bind_folder(place):
+            pass
+        self.assertEqual(os.listdir(os.path.join(self.sys, "z")), [])
+
+    def test_a_file_where_a_folder_should_be_is_said_so(self):
+        d = os.path.join(self.tree, "notes.txt")
+        with open(d, "w") as f:
+            f.write("x")
+        got, job = self.run_it([UP], [d], dirs=[d])
+        self.assertEqual(got, ("failed", 73))
+        self.assertIn("something that is no folder is at that path", job.said[-1])
+
     def test_a_job_that_carries_nothing_to_follow_runs_as_it_did(self):
         job = Job()
         got = Box(self.tmp).compose(job, {"name": "web", "files": {}, "plan": [UP]})

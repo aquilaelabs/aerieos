@@ -121,10 +121,16 @@ class ComposeHere(unittest.TestCase):
             os.makedirs(d)
         owner[ours], owner[theirs] = WHO["user"], 4321
         real_stat, given = os.stat, []
-        fake_stat = lambda p, *a, **k: type("S", (), {"st_uid": owner.get(p, real_stat(p).st_uid), "st_mode": real_stat(p).st_mode})()  # noqa: E731
+        # A folder is asked of and given by its own name in the one that
+        # holds it, through a descriptor: its whole path, read back from that.
+        whole = lambda p, k: os.path.join(os.readlink(f"/proc/self/fd/{k['dir_fd']}"), p) if k.get("dir_fd") is not None else p  # noqa: E731
+
+        def fake_stat(p, *a, **k):
+            s = real_stat(whole(p, k))
+            return type("S", (), {"st_uid": owner.get(whole(p, k), s.st_uid), "st_mode": s.st_mode})()
         spec = dict(SPEC, dirs=[new] + ([ours, theirs] if made_before else []),
                     files={**SPEC["files"], "instance.env": "PUID=1000\nPGID=1000\n"})
-        with mock.patch.object(work.os, "geteuid", lambda: 0), mock.patch.object(work.os, "chown", lambda p, u, g: given.append((p, u, g))), \
+        with mock.patch.object(work.os, "geteuid", lambda: 0), mock.patch.object(work.os, "chown", lambda p, u, g, **k: given.append((whole(p, k), u, g))), \
                 mock.patch.object(work.os, "stat", fake_stat), mock.patch.object(work, "fs_holds", lambda who: contextlib.nullcontext()):
             box, job = Box(self.tmp, by_root), Job()
             self.assertEqual(box.compose(job, spec), ("succeeded", 0))
