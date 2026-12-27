@@ -618,7 +618,7 @@ function unsavedHere(){
   // A space's settings open in the dialog or on the space's page (a
   // notebook's own view counts them itself).
   try {
-    if ((rnHost ? rnMode === "project" : !$("rnmodal")?.hidden) && rnDirty().length) said.push("a space's settings being edited");
+    if ((rnHost ? rnMode === "project" : !$("rnmodal")?.hidden) && rnDirty().length) said.push(`${rnUnsaved()} in ${rnMode === "project" ? projectName(rnFor) : projLabel(rnFor)}`);
   } catch { /* no form filled yet */ }
   // A message half typed: to a session's console, in the chat, in a report.
   const typed = [...Object.values(consDraft), ...Object.values(chatDraft), $("reportText")?.value]

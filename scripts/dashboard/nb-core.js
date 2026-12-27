@@ -862,7 +862,7 @@ const NB_UNSAVED = [
   ["briefing:rules", () => "an edited rule"],
   ["design", () => "an unsaved design"],
   ["wiki", () => "a wiki page being edited"],
-  ["settings", () => "settings being edited"],
+  ["settings", () => rnUnsaved()],
   ["signing", () => "a staged signing key change"],
   ["artifacts", n => `${n} staged version bump${n === 1 ? "" : "s"}`],
   ["permissions:push", () => "a staged push policy"],

@@ -136,6 +136,21 @@ function rnDialChoices(p, f, modes, dflt){
   return [["inherit", `as the space (${word})`], ...modes];
 }
 
+// What the form draws of a saved value that it cannot draw as it is stored,
+// read here by the baseline (rnPrefsOf) and by the fill alike: compared as
+// stored, a field nobody touched read as a change and leaving Settings asked.
+//
+// Reads: each space by its key, one written as one of its repositories too.
+const rnReadKeys = l => [...new Set((l || []).map(r => reposOf(r) || r))];
+// Also reaches: a row's nodes in one order.
+const rnReachSaid = l => (l || []).filter(e => e.addr).map(e => ({addr: e.addr, nodes: [...(e.nodes || [])].sort()}));
+// The agent Start opens: the one picked while this space has it on, else the
+// first it has.
+function rnStartAgent(id, off){
+  const on = agentsLive().filter(a => !(off || []).includes(a.id)), want = id || agentFirst()?.id || "";
+  return on.some(a => a.id === want) ? want : on[0]?.id || want;
+}
+
 // A project's settings as the form holds them, from its row: what the form
 // opens on, and what a section's Save compares with what is saved now.
 function rnPrefsOf(p){
@@ -143,12 +158,12 @@ function rnPrefsOf(p){
                nodes: (p?.prefs?.nodes || []).join(","),
                hosts: (p?.prefs?.hosts || []).join(","),
                hosts_off: (p?.prefs?.hosts_off || []).join(","),
-               reads: (p?.prefs?.reads || []).join(","),
+               reads: rnReadKeys(p?.prefs?.reads).join(","),
                tc_off: (p?.prefs?.tc_off || []).join(","), packs_on: (p?.prefs?.packs_on || []).join(","),
                agents_off: (p?.prefs?.agents_off || []).join(","),
-               agent_default: p?.prefs?.agent_default || agentFirst()?.id || "",
+               agent_default: rnStartAgent(p?.prefs?.agent_default, p?.prefs?.agents_off),
                sees: (p?.prefs?.sees || []).join(", "),
-               reaches: JSON.stringify(p?.prefs?.reaches || []),
+               reaches: JSON.stringify(rnReachSaid(p?.prefs?.reaches)),
                gate: Object.keys(GATE_IDS).map(k => rnDialVal(p, "gate." + k, "auto")).join(","),
                tests_in: p?.prefs?.tests_in || "node", test_node: rnDialVal(p, "test_node", ""),
                test_change: rnDialVal(p, "test_change", "wait"),
@@ -166,6 +181,9 @@ function rnFillPrefs(p){
   const nm = $("rnNodesMore");
   if (nm) delete nm.dataset.drawn;
   rnMore = null;
+  // ...nor the test node picked there: thrown away on the way out of the
+  // view, it was the first thing the next open of the same space held.
+  if ($("rnTestNode")) delete $("rnTestNode").dataset.proj;
   rnPrefWas = rnPrefsOf(p);
   // The simple fields (RN_FIELDS), each element set to its value; a dial is
   // drawn with its choices in rnFillPrefsRest. A select with no value of
@@ -251,10 +269,14 @@ function rnFillNode(){
     // The node this project was on, when it has since been un-enrolled: kept,
     // selected and marked "(removed)" in italics, so the person sees where it
     // used to run. Offered on this project's picker
-    // only, never on another's.
+    // only, never on another's. One saved that is not offered for any other
+    // reason (not on show to this account) is kept by its name the same way,
+    // never drawn as none.
     const row = (state?.projects || []).find(p => p.name === rnFor);
-    const gone = row?.node_removed && rnPrefWas.node && !pick.some(n => n.id === rnPrefWas.node)
-      ? `<option value="${esc(rnPrefWas.node)}" class="removed" selected>${esc(row.node_name || rnPrefWas.node)} (removed)</option>` : "";
+    const kept = !!rnPrefWas.node && nodesList !== null && !pick.some(n => n.id === rnPrefWas.node), removed = kept && !!row?.node_removed;
+    const gone = kept
+      ? `<option value="${esc(rnPrefWas.node)}"${removed ? ` class="removed"` : ""} selected>${
+          esc(row?.node_name || nodesList.find(n => n.id === rnPrefWas.node)?.name || rnPrefWas.node)}${removed ? " (removed)" : ""}</option>` : "";
     drawHTML(sel, `<option value="">none: no builds, tests or sessions until one is picked</option>`
       + gone
       + pick.map(n => `<option value="${esc(n.id)}"${n.id === rnPrefWas.node ? " selected" : ""}>${
@@ -262,7 +284,7 @@ function rnFillNode(){
           tools(n).length ? " · " + esc(tools(n).slice(0, 4).join(", ")) : ""})</option>`).join(""));
     sel.value = gone ? rnPrefWas.node : pick.some(n => n.id === rnPrefWas.node) ? rnPrefWas.node : "";
     // The closed picker is italic while the removed node is the one shown.
-    sel.classList.toggle("removed", !!gone && sel.value === rnPrefWas.node);
+    sel.classList.toggle("removed", removed && sel.value === rnPrefWas.node);
     // ...and the field shows for it even when no other node is enrolled.
     if (gone) wrap.hidden = $("rnSeesField").hidden = $("rnReachField").hidden = false;
     rnFillNodesMore();
@@ -374,9 +396,7 @@ function rnReachSave(list){
 }
 
 // What the section's Save sends: the saved rows, in the stored shape.
-function rnReachNow(){
-  return rnReachDraft.filter(e => e.addr).map(e => ({addr: e.addr, nodes: [...e.nodes].sort()}));
-}
+function rnReachNow(){ return rnReachSaid(rnReachDraft); }
 
 // What a link of this repository is doing, or why its last one stopped,
 // said in its Repository section, where Link was pressed: the job is the
@@ -663,9 +683,10 @@ async function rnSkillRead(b){
 // The rows of the two lists a space's toolchains and skills are switched in.
 function rnToolRows(attr){ return document.querySelectorAll(`#rnTools input[${attr}], #rnSkills input[${attr}]`); }
 
-// A list setting read off the Toolchains rows, in its saved order. A saved
-// name with no row (a pack since removed, a toolchain gone from the node)
-// stays as saved: the form cannot draw it, and not drawing it is no change
+// A list setting read off its rows (toolchains and packs, the spaces read,
+// the agents and the hosting nodes left off), in its saved order. A saved
+// name with no row (a pack since removed, a toolchain gone from the node, a
+// space deleted) stays as saved: the form cannot draw it, and not drawing it is no change
 // (the group opened marked unsaved). A drawn one stays while its row
 // still says so, and one newly said goes on the end.
 function rnRowsList(saved, inputs, says){
@@ -695,7 +716,7 @@ function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default
   const sel = $("rnAgentDefault");
   const offer = () => {
     const off2 = new Set([...box.querySelectorAll("input:not(:checked)")].map(i => i.value));
-    const cur = sel.value || dflt || agentFirst()?.id;
+    const cur = sel.value || dflt;
     const on = agentsLive().filter(a => !off2.has(a.id));
     drawHTML(sel, on.map(a => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(a.name)}</option>`).join(""));
     if (!sel.value) sel.value = on[0]?.id || "";
@@ -722,7 +743,7 @@ function rnFillReads(){
   // What it reads is projects: every other one, by its name, the
   // value its key, which is what a read names; a read written as one of its
   // repositories ticks it too.
-  const was = new Set(rnPrefWas.reads.split(",").filter(Boolean).map(r => reposOf(r) || r));
+  const was = new Set(rnPrefWas.reads.split(",").filter(Boolean));
   const own = reposOf(rnFor);
   const others = projectList().filter(c => c.key !== own).sort((a, b) => a.name.localeCompare(b.name));
   wrap.hidden = !others.length;
@@ -763,6 +784,10 @@ function rnFillTestNode(p){
   if (!sel || !f) return;
   const names = new Map([...($("rnNode")?.options || [])].map(o => [o.value, o.textContent]));
   const ids = [...new Set([p?.prefs?.node, ...(p?.prefs?.nodes || [])].filter(Boolean))];
+  // The one saved, still where the tests run when the node has since been
+  // taken off the space: listed saying so, never drawn as another.
+  const saved = rnDialVal(p, "test_node", ""), off = saved && saved !== "inherit" && !ids.includes(saved);
+  if (off) ids.push(saved);
   // Filled again while the dialog is open (the nodes landing, a poll): a
   // pick made since stays, as long as it is this project's and still offered;
   // the saved value otherwise.
@@ -773,11 +798,9 @@ function rnFillTestNode(p){
   // A repository may set its own apart from its space's, as a dial.
   const inh = rnDialMode(p) === "inherit", sv = p?.prefs?.project_dials?.test_node || "";
   drawHTML(sel, (inh ? `<option value="inherit">as the space (${esc(sv ? named(sv) : "the session's own node")})</option>` : "")
-    + `<option value="">the session's own node</option>` + ids.map(id => `<option value="${esc(id)}">${esc(named(id))}</option>`).join(""));
+    + `<option value="">the session's own node</option>` + ids.map(id => `<option value="${esc(id)}">${esc(named(id))}${off && id === saved ? ", no longer one of its nodes" : ""}</option>`).join(""));
   sel.dataset.proj = `${rnMode}:${p?.name || ""}`;
-  const saved = inh ? rnDialVal(p, "test_node", "") : (p?.prefs?.test_node || "");
-  sel.value = picked !== null && (picked === "" || picked === "inherit" || ids.includes(picked)) && picked !== saved ? picked
-    : saved === "inherit" || ids.includes(saved) ? saved : "";
+  sel.value = picked !== null && (picked === "" || picked === "inherit" || ids.includes(picked)) ? picked : saved;
   f.hidden = true;
 }
 // Tests run, one choice: the test node (the space's, as the space,
@@ -908,7 +931,11 @@ function rnVmCapsOf(p){
 }
 function rnVmCapsNow(){
   const n = id => Math.max(0, Math.round(+$(id).value || 0));
-  return JSON.stringify({count: n("rnVmCount"), vcpus: n("rnVmCpus"), mem_mb: n("rnVmMem") * 1024, disk_gb: n("rnVmDisk")});
+  // A saved memory that is no whole number of GB is drawn rounded, and is
+  // itself until the number drawn is another.
+  const was = JSON.parse(rnPrefWas.vm_caps || "{}").mem_mb, gb = n("rnVmMem");
+  return JSON.stringify({count: n("rnVmCount"), vcpus: n("rnVmCpus"), mem_mb: was !== undefined && Math.round(was / 1024) === gb ? was : gb * 1024,
+                         disk_gb: n("rnVmDisk")});
 }
 function rnVmCapsSet(s){
   const c = JSON.parse(s || "{}");
@@ -2464,8 +2491,10 @@ function rnEnc(){
   // The node pickers are drawn once the node list has arrived: until then
   // they say nothing, and reading them as a change woke the Where it runs
   // bar on every open under load (the gate, 10 Oct).
-  const drawn = nodesList !== null;
-  const node = drawn ? $("rnNode").value : rnPrefWas.node;
+  const node = nodesList !== null ? $("rnNode").value : rnPrefWas.node;
+  // The rows beside the node write on their own press (rnMoreSave), so the
+  // two lists are as saved until another node is picked over them.
+  const drawn = node !== rnPrefWas.node;
   return {node, nodes: !drawn ? rnPrefWas.nodes
             : (node ? [node, ...rnMoreIds().filter(id => !rnHostIds().has(id))] : []).join(","),
           // The ticked rows marked Hosting only are prefs.hosts, the rest
@@ -2474,16 +2503,16 @@ function rnEnc(){
           // The space's hosting nodes this repository keeps its containers
           // off: the rows unticked.
           hosts_off: $("rnHostsOwn")?.hidden !== false ? rnPrefWas.hosts_off
-            : [...$("rnHostsOwnBox").querySelectorAll("input:not(:checked)")].map(i => i.value).join(","),
-          reads: [...$("rnReads").querySelectorAll("input:checked")].map(i => i.value).join(","),
+            : rnRowsList(rnPrefWas.hosts_off, $("rnHostsOwnBox").querySelectorAll("input"), i => !i.checked),
+          reads: rnRowsList(rnPrefWas.reads, $("rnReads").querySelectorAll("input"), i => i.checked),
           // The rows are drawn once the node's toolchains have arrived;
           // until then the saved values stand, so an open is no change.
           tc_off: rnToolsList === null ? rnPrefWas.tc_off
             : rnRowsList(rnPrefWas.tc_off, rnToolRows("data-shipped"), i => !i.checked),
           packs_on: rnToolsList === null ? rnPrefWas.packs_on
             : rnRowsList(rnPrefWas.packs_on, rnToolRows("data-pack"), i => i.checked),
-          agents_off: [...$("rnAgents").querySelectorAll("input:not(:checked)")].map(i => i.value).join(","),
-          agent_default: $("rnAgentDefault")?.value || agentFirst()?.id || "",
+          agents_off: rnRowsList(rnPrefWas.agents_off, $("rnAgents").querySelectorAll("input"), i => !i.checked),
+          agent_default: $("rnAgentDefault")?.value || rnPrefWas.agent_default,
           sees: $("rnSees").value.split(",").map(x => x.trim()).filter(Boolean).join(", "),
           reaches: JSON.stringify(rnReachNow()),
           gate: gateKey(rnGateNow()),
@@ -2498,7 +2527,8 @@ function rnEnc(){
 function rnSectChanges(sect, enc = rnEnc()){
   const said = [], start = [];
   for (const [k, [s, label]] of Object.entries(RN_WAS)){
-    if (s !== sect || String(enc[k] ?? "") === String(rnPrefWas[k] ?? "")) continue;
+    // The space's, drawn dead on a repository's view, is no change of that view's.
+    if (s !== sect || (rnSpaceOn && RN_GROUP.has(k)) || String(enc[k] ?? "") === String(rnPrefWas[k] ?? "")) continue;
     if (!said.includes(label)) said.push(label);
     if (RN_AT_START.has(k) && !start.includes(label)) start.push(label);
   }
@@ -2520,6 +2550,12 @@ function rnSectChanges(sect, enc = rnEnc()){
 }
 
 const rnDirty = () => RN_SECTS.filter(s => rnSectChanges(s).said.length);
+// What is changed on the form and not saved, by the names its fields go by,
+// for a question that would drop it to say; "" with nothing changed.
+function rnUnsaved(){
+  const enc = rnEnc(), said = [...new Set(RN_SECTS.flatMap(s => rnSectChanges(s, enc).said))];
+  return said.length ? `settings you changed (${said.join(", ")})` : "";
+}
 
 // The bars, put in once and then kept in step with what is typed: dead
 // rather than gone while there is nothing to save, so nothing moves under a
@@ -2726,7 +2762,9 @@ async function rnSubmit(sect, end = false){
       // ...and from a repository's view never the space's: they are drawn
       // there dead, and the repository's narrowed hosting list sent as the
       // space's would have cut the space's own.
-      const only = new Set(mine.filter(k => !(rnSpaceOn && RN_GROUP.has(k))));
+      // ...nor a test node nobody moved: one taken off the space since is
+      // kept, and naming it again is refused, the rest of the save with it.
+      const only = new Set(mine.filter(k => !(rnSpaceOn && RN_GROUP.has(k)) && !(k === "test_node" && enc[k] === rnPrefWas[k])));
       const pick = o => Object.fromEntries(Object.entries(o).filter(([k]) => only.has(k)));
       const j = await postJSON("/api/prefs", {project: name, restart: restartNow,
                               // The project's own door writes the project's defaults;

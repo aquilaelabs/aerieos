@@ -710,6 +710,74 @@ await section("a project's settings live in its notebook", async () => {
      '...and picking another view puts the form back where the dialog keeps it');
 });
 
+// Leaving Settings asks only for what somebody changed. The form was
+// compared with the values as stored, and a list saved in another order than
+// its rows are drawn in, or naming what has no row now, read as a change on
+// every open: the notebook asked to throw away settings nobody had touched.
+await section("settings nobody touched are left without a question", async () => {
+  // As it is met: a space reading two others, saved in the order they were
+  // ticked and not the order of their names.
+  await post('/api/prefs', { project: 'alpha', reads: ['gamma', 'beta'] });
+  await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.reads?.map(projectName).join() === 'gamma,beta', { timeout: 20000 });
+  const leave = async v => { page.dialogs.length = 0;
+    await page.evaluate(v => document.querySelector(`.nb .nbtabs [data-v="${v}"]`).click(), v);
+    await page.waitForFunction(v => !document.querySelector(`.nb .nbview[data-view="${v}"]`).hidden, v, { timeout: 5000 }).catch(() => {});
+    return { asked: page.dialogs.slice(), view: await page.evaluate(() => [...document.querySelectorAll('.nb .nbview')].find(x => !x.hidden)?.dataset.view) }; };
+  const open = async () => { await page.evaluate(() => openProjectSettings('alpha'));
+    await page.waitForSelector('.nb .nbview[data-view="settings"]:not([hidden]) .nbsettings .snav [data-spick="people"]', { timeout: 15000 }); await settled(page); };
+  await open();
+  const said = await page.evaluate(() => rnUnsaved());
+  const left = await leave('roadmap');
+  ok(!said && !left.asked.length && left.view === 'roadmap',
+     `Settings opened and left with nothing touched asks nothing, whatever order its Reads were saved in (${JSON.stringify({ said, ...left })})`);
+  // Every field whose rows are drawn from a list that moves, each holding
+  // what it cannot draw as stored; on the notebook's view and on the space's
+  // own page alike.
+  await open();
+  const odd = await page.evaluate(() => {
+    const p = state.projects.find(x => x.name === 'alpha'), was = JSON.stringify(p.prefs), nodes = nodesList, host = rnHost, out = {};
+    const first = nodesList.find(n => n.kind !== 'local');
+    nodesList = [...nodesList, { ...first, id: 'n_hostonly', name: 'host-only', config: { ...first.config, host_only: true } }];
+    const live = agentsLive().map(a => a.id), [beta, gamma] = ['beta', 'gamma'].map(reposOf);
+    Object.assign(p.prefs, { node: first.id, nodes: [first.id, 'n_hostonly', 'n_gone'], hosts: [], hosts_off: ['n_b', 'n_a'], reads: [gamma, 'a-space-gone', beta],
+      agents_off: ['an-agent-gone', ...live.slice(1).reverse()], agent_default: 'an-agent-gone', test_node: 'n_taken_off',
+      vm_caps: { count: 4, vcpus: 8, mem_mb: 15000, disk_gb: 200 }, reaches: [{ addr: '192.168.1.9', nodes: ['n_z', 'n_a'] }],
+      tc_off: ['gone-tool'], packs_on: ['gone-pack'] });
+    for (const mode of ['all', 'project']){
+      settingsOut(); settingsInto('alpha', host, mode);
+      const enc = rnEnc();
+      out[mode] = Object.keys(RN_WAS).filter(k => String(enc[k] ?? '') !== String(rnPrefWas[k] ?? '')).map(k => `${k}: ${rnPrefWas[k]} drawn as ${enc[k]}`);
+    }
+    // One of them changed is that one alone, what has no row kept with it.
+    [...$('rnReads').querySelectorAll('input')].find(i => i.value === beta).checked = false;
+    out.changed = rnUnsaved(); out.reads = rnEnc().reads === `${gamma},a-space-gone`;
+    out.test = $('rnTestNode').selectedOptions[0]?.textContent;
+    p.prefs = JSON.parse(was); nodesList = nodes; settingsOut();
+    return out;
+  });
+  ok(!odd.all.length && !odd.project.length,
+     `...nor do a space, an agent or a node that is gone, a node made hosting only, or a memory that is no whole GB (${JSON.stringify([odd.all, odd.project])})`);
+  ok(odd.changed === 'settings you changed (Reads)' && odd.reads && /no longer one of its nodes/.test(odd.test),
+     `...one field changed is that one alone, and its save keeps what the form has no row for (${JSON.stringify([odd.changed, odd.reads, odd.test])})`);
+  // A change is asked about by name; a no stays on it, a yes drops it, and
+  // the form opened again holds what is saved.
+  await page.evaluate(() => { getNotebook('alpha').view('roadmap'); });
+  await open();
+  await rnSect(page, 'build');
+  await page.fill('#rnBuildCmd', 'make typed');
+  page.answers.push(-1);
+  const stay = await leave('roadmap');
+  const typed = await page.evaluate(() => $('rnBuildCmd').value);
+  ok(stay.asked.length === 1 && /settings you changed \(Build\) would be thrown away/.test(stay.asked[0]) && stay.view === 'settings' && typed === 'make typed',
+     `...a change is asked about by its name, and a no keeps it (${JSON.stringify(stay)})`);
+  const go = await leave('roadmap');
+  await open();
+  const fresh = await page.evaluate(() => ({ build: $('rnBuildCmd').value, said: rnUnsaved() }));
+  ok(go.asked.length === 1 && go.view === 'roadmap' && !fresh.build && !fresh.said, `...a yes drops it, and Settings opened again holds what is saved (${JSON.stringify(fresh)})`);
+  await leave('roadmap');
+  await post('/api/prefs', { project: 'alpha', reads: [] });
+});
+
 // ---- a project's daily snapshots ------------------------------------------
 // In the project's settings: how many days are kept, and a Snapshots fold
 // listing each day with Restore; a restore of one file puts it back, and the
