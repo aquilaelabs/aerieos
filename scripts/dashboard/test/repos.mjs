@@ -327,6 +327,8 @@ await section("Before a move, what it changes", async () => {
   const gammaNodes = prefsFile()[gammaWas]?.nodes || [];
   await post('/api/prefs', { project: 'gamma', nodes: [nid] });
   const p2 = await post('/api/repos', { action: 'create', name: 'Node check' });
+  // Made on the install's one node; taken off it, as a space a person set so.
+  await post('/api/prefs', { project: p2.key, scope: 'project', node: '', nodes: [] });
   const plan = await post('/api/repos', { action: 'move-check', name: 'gamma', to: p2.key });
   ok(plan.status === 200 && plan.nodes.some(n => n.id === nid && n.as === 'nodes' && n.have === false) && plan.to === 'Node check'
      && Array.isArray(plan.lose) && Array.isArray(plan.things),

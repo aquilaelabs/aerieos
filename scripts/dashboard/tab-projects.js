@@ -350,6 +350,7 @@ async function newProjectByName(){
   if (!got) return;
   const j = await postJSON("/api/repos", {action: "create", name: got});
   if (j.error){ notify(j.error, true); return; }
+  if (j.note) notify(j.note, true);
   pjEditing.delete(j.key);
   await refresh();
   showNewCard(j.key);

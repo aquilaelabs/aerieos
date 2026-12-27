@@ -6673,7 +6673,7 @@ ROUTES = (
     Route("POST", "exact", "/api/v1/tty-grant", "_tty_grant", ("handler", "admin", "write", "terminal", "vms-write", "claude", "terminal-any", "own"), session=True),
     Route("POST", "prefix", "/api/lock", "_lock", ("handler", "space", "admin")),
     Route("POST", "prefix", "/api/archive", "_archive", ("handler", "space")),
-    Route("POST", "prefix", "/api/repos", "_repos", ("handler", "admin", "create", "space", "unlocked", "node:node")),
+    Route("POST", "prefix", "/api/repos", "_repos", ("handler", "admin", "create", "node", "space", "unlocked", "node:node")),
     # NOT /api/pin, which is the command pin and has been since long before
     # this: startswith() means a route added above it silently takes every
     # path it prefixes, and both handlers were called _pin, so the later
@@ -14864,6 +14864,17 @@ class Handler(BaseHTTPRequestHandler):
             if users.uid_of(me):
                 users.take_on(me["name"], got["key"])
                 membership.on_create(got["key"], me["name"])
+            # New space on the Spaces page asks a name alone, so the only
+            # node there is becomes the space's as it is made: left with none,
+            # the first card of a new install said to go and pick the one it
+            # had. Where there are several the person picks. Given as the
+            # dialog that asks for a node gives it (create_from_dialog), the
+            # account read again: the space went on its list just now.
+            nid, limited = "" if NODES_DOWN else nodes.only_node(), roles.nodes_for(me, "newprojects", "write")
+            if nid and (nid in limited if limited is not None else not users.may(self._who(), "node", got["key"])):
+                bad = prefs.set_prefs(got["key"], workspace=WORKSPACE, node=nid).get("error")
+                if bad:
+                    got = dict(got, note=f"{got['name']} is made; its node is not set: {bad}")
             return self._json(got)
         if act == "rename":
             key = field(req, "key")

@@ -513,6 +513,14 @@ def first_up(nids):
     return nids[0], ""
 
 
+def only_node():
+    """The one node a space could be on, "" with none or several: not the
+    controller's container, never one retired or for hosting alone, as the
+    page's own pick (primaryNodes)."""
+    got = [n["id"] for n in node_list() if n["kind"] != LOCAL and n["state"] != "retired" and not (n.get("config") or {}).get("host_only")]
+    return got[0] if len(got) == 1 else ""
+
+
 def node_for():
     """The node the Containers page opens on when nobody has picked one, and
     nothing more: not a default that work falls to. A project's containers

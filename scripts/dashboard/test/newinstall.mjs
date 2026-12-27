@@ -114,11 +114,13 @@ try {
   const broken = () => page.evaluate(() => {
     const seen = e => e.offsetWidth > 0 && getComputedStyle(e).visibility !== 'hidden';
     const leaves = [...document.querySelectorAll('body *')].filter(e => !e.children.length && seen(e) && !e.closest('.xterm, pre, code, textarea'));
+    const where = e => { const p = []; for (let x = e; x && x !== document.body && p.length < 5; x = x.parentElement) p.unshift(`${x.tagName.toLowerCase()}${x.id ? '#' + x.id : ''}${typeof x.className === 'string' && x.className ? '.' + x.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}`); return p.join(' > '); };
     const out = [];
     for (const e of leaves){
       const t = e.textContent || '';
       if (/renderer failed/.test(t)) out.push('failed: ' + e.parentElement.textContent.trim().slice(0, 160));
-      else if (/\bundefined\b|\[object Object\]|\bNaN\b/.test(t)) out.push('said: ' + t.trim().slice(0, 120));
+      // ...with where it stands: the words alone never led to what drew them.
+      else if (/\bundefined\b|\[object Object\]|\bNaN\b/.test(t)) out.push(`said: ${t.trim().slice(0, 120)} (${where(e)})`);
     }
     for (const e of document.querySelectorAll('[title], [aria-label], [placeholder]'))
       for (const a of ['title', 'aria-label', 'placeholder'])
@@ -235,6 +237,18 @@ try {
     ok(!bad.length && !!card, `the Spaces page draws the first space's card with no agent on the install (${bad.join('; ').slice(0, 400)}; ${JSON.stringify(card).slice(0, 300)})`);
     ok(!!card && !card.buttons.some(b => /^Start agent$|^Manage agent$/.test(b)),
        `and the card offers no Start for an agent that is not there (${card?.buttons.join(', ')})`);
+    // New space on the Spaces page asks a name alone: the only node there is
+    // is the space's as it is made, or its card says to go and pick one.
+    const byName = await api('/api/repos', { action: 'create', name: 'By its name' });
+    await page.evaluate(() => refresh());
+    await page.waitForFunction(k => (state.projects || []).some(p => p.name === k), byName.body?.key, { timeout: patience(30000) }).catch(() => {});
+    const on = await page.evaluate(async k => ({ space: (state.projects || []).find(p => p.name === k)?.prefs?.node,
+      nodes: (await (await fetch('/api/v1/nodes')).json()).nodes.filter(n => n.kind !== 'local').map(n => n.id),
+      card: document.querySelector(`.pcard[data-pkey="${CSS.escape(k)}"]`)?.textContent.replace(/\s+/g, ' ') || '' }), byName.body?.key);
+    ok(on.nodes.length === 1 && on.space === on.nodes[0] && !/no node to run/.test(on.card),
+       `a space made by its name alone is on the install's one node (${JSON.stringify(on).slice(0, 300)})`);
+    await api('/api/repos', { action: 'delete', key: byName.body?.key });
+    await page.evaluate(() => refresh());
     // What a person does first in it: a roadmap item, a bug, a file. Each
     // puts the first row in a view, and a row is where a view names the
     // space's agent.
