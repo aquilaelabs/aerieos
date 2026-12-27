@@ -63,11 +63,11 @@ function ask({title = "", text = "", choices = [{label: "Yes", value: true}], ca
       ${paras.map(p => `<div class="field"><p class="asksaid">${esc(p).replace(/\n/g, "<br>")}</p></div>`).join("")}
       ${parts.map(p => `<div class="field askpart"><label>${esc(p.head)}</label><ul class="asksaid">${
         p.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul></div>`).join("")}
-      ${field ? `<div class="field">${field.label ? `<label for="${id}F">${esc(field.label)}</label>` : ""}
-        ${field.area ? `<textarea id="${id}F" data-afield rows="4" spellcheck="false" autocomplete="off" autocapitalize="off"
-          aria-label="${esc(field.label || head)}">${esc(field.value || "")}</textarea>`
-        : `<input id="${id}F" data-afield value="${esc(field.value || "")}" spellcheck="false" autocomplete="off"
-          aria-label="${esc(field.label || head)}">`}</div>` : ""}
+      ${field?.area ? `<div class="field">${formField(`${id}F`, field.label || head, `<textarea id="${id}F" data-afield rows="4"
+          spellcheck="false" autocomplete="off" autocapitalize="off">${esc(field.value || "")}</textarea>`)}</div>`
+      : field ? `<div class="field">${field.label ? `<label for="${id}F">${esc(field.label)}</label>` : ""}
+        <input id="${id}F" data-afield value="${esc(field.value || "")}" spellcheck="false" autocomplete="off"
+          aria-label="${esc(field.label || head)}"></div>` : ""}
       <div class="foot"><span class="sp"></span>${danger ? cancelBtn + verbs : verbs + cancelBtn}</div>
     </div>`);
     document.body.appendChild(m);
