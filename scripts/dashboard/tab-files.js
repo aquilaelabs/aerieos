@@ -160,8 +160,8 @@ function renderFilesInto(i){
   if (fl === null){
     // As it waits, the page it will be: the places, the bar and the rows.
     drawHTML(d.list, skTpl(`<div class="fxpage"><div class="fxcols"><nav class="fxplaces"><div class="fxphead">Places</div>${
-      [GHOST, GHOST, GHOST].map(g => `<span class="fxplace">${FL_ICON.place}<span class="fxpname">${g}</span></span>`).join("")}</nav>
-      <div class="fxmain"><div class="flbar"><nav class="fxcrumbs"><span class="fxhere">${GHOST}</span></nav></div>${skRows(6)}</div></div></div>`));
+      [7, 5, 6].map(w => `<span class="fxplace">${FL_ICON.place}<span class="fxpname">${skv(w)}</span></span>`).join("")}</nav>
+      <div class="fxmain"><div class="flbar"><nav class="fxcrumbs"><span class="fxhere">${skv(7)}</span></nav></div>${skRows(6)}</div></div></div>`));
     if (!readRev("files") && !readBusy("files")) loadFiles();
     return;
   }

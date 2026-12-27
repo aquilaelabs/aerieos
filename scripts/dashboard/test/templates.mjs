@@ -221,6 +221,11 @@ const settled = async (page, sel) => {
   return was;
 };
 
+// A value of the program's own, drawn as a word (the Files page's places
+// read [object Object] while its first read was out).
+const rawWords = sel => [...document.querySelectorAll(sel)].filter(e => e.checkVisibility())
+  .flatMap(e => e.textContent.match(/\[object \w+\]|\bundefined\b|\bNaN\b/g) || []).slice(0, 4).join(', ');
+
 const browser = await launch();
 for (const [W, H] of [[1280, 1000], [393, 852]]){
   const page = await newPage(browser, W < 900 ? { viewport: { width: W, height: H }, isMobile: true, hasTouch: true }
@@ -251,12 +256,27 @@ for (const [W, H] of [[1280, 1000], [393, 852]]){
     await sleep(300);
     const tpl = await page.evaluate(outline, '.pane .doc.on');
     const wall = await page.evaluate(onTheWall, '.pane .doc.on');
+    const raw = await page.evaluate(rawWords, '.pane .doc.on');
     await release();
+    ok(!raw, `${name}'s placeholder says no value of the program's own ${where}${raw ? `: ${raw}` : ''}`);
     ok(!wall, `${name}'s placeholder bars keep their card's inset ${where}${wall ? `: ${wall}` : ''}`);
     // A `phone:KEY` skips KEY at phone width alone.
     const skips = (skip || []).flatMap(k => k.startsWith('phone:') ? (W < 900 ? [k.slice(6)] : []) : [k]);
     const why = err || differ(got, tpl, skips);
     ok(!why, `${name} waits as itself ${where}${why ? `: ${why}` : ''}`);
+  }
+  // The Files page lands on what the fixture's node has to browse, nothing,
+  // so its places are not compared: only that they wait as bars.
+  {
+    await page.evaluate(() => { location.hash = '#/machines/files'; });
+    await page.waitForSelector('.pane .doc.on .filestab', { timeout: 15000 });
+    await settled(page, '.pane .doc.on');
+    const release = await hold(page);
+    await page.evaluate(() => { fl = null; renderFilesInto(0); });
+    const wait = await page.evaluate(() => { const d = document.querySelector('.pane .doc.on .filestab'); return { places: d.querySelectorAll('.fxplace .skv').length, here: !!d.querySelector('.fxhere .skv') }; });
+    const raw = await page.evaluate(rawWords, '.pane .doc.on');
+    await release();
+    ok(!raw && wait.places === 3 && wait.here, `the Files page waits as bars in its places and its path ${where} (${raw || JSON.stringify(wait)})`);
   }
   const [shown, waiting] = W < 900 ? ['beta', 'delta'] : ['beta', 'gamma'];
   for (const v of VIEWS){
