@@ -4808,6 +4808,13 @@ cmd_lint() {
     local root="${1:-$PWD}" rc=0 skipped=0
     [ -d "$root" ] || die "no such directory: ${root}"
     cd "$root"
+    # AerieOS's own source is linted by the linter it carries: the installed
+    # one is a release's, and held a tree to that release's lists (what is
+    # written where, what a file may say) rather than to its own.
+    if [ -f scripts/aerie ] && [ -f scripts/lib/lint-checks.py ] && [ -f config/templates/briefing.md ] \
+        && ! [ scripts/aerie -ef "$0" ] && [ -z "${AERIE_LINT_OWN:-}" ]; then
+        AERIE_LINT_OWN=1 exec bash scripts/aerie lint
+    fi
 
     section() { printf '== %s ==\n' "$1"; }
     need() { # need TOOL: false (and say so) when it is not installed
