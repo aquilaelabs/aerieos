@@ -5,10 +5,54 @@
 ### Added
 
 - A rule's check can be held to its files: one that begins touched: is run by aerie tests preflight only when the change touches the rule's files, so a slow check is paid by the changes it is about (aerie rules add NAME ... --files GLOBS --check "touched: CMD") (affc602)
+- A phone can paste into a terminal: hold a word, and the bar that opens has Paste beside Copy and Done. Where the browser does not hand over the clipboard, a field takes the text instead (e12ad1c)
+
+### Changed
+
+- Text selected in a terminal is copied as you let go: a drag, a double click on a word or a triple click on a line at a desk. The view stays where it is, scrolled back or not, and the highlight stays until you click (e12ad1c)
+- The phone app's Machines page has Pause new work and Take work again, in the dashboard's words, and a paused machine reads paused (79a757b)
 
 ### Fixed
 
 - aerie tests preflight judged an edit made while it ran: the unit tier read the tree at the gate's start and lint, voice and spelling at its end. A gate now copies the tree once as it starts and runs everything from that copy (affc602)
+- At a desk, text dragged over in a terminal that was scrolled back lost its highlight uncopied, and the terminal jumped to its end (e12ad1c)
+- The keys over a terminal (Esc, the arrows, PgUp and PgDn) did nothing for a coding agent's session that was scrolled back, and on a phone the first press after holding a word was lost (e12ad1c)
+- A terminal's Links list held only the newest links: it now holds those on the lines you have scrolled back to (e12ad1c)
+- Closing a VM's screen asked to end a session and said that anything running in it is terminated. It only ever closed the picture: a screen, a VM's console and a log now close on the press, and a shell in a container or a pod says that what you started in it ends and the container or the pod goes on (2321cec)
+- An account given Accounts and roles Write through a role of its own could set the password of a space's owner, or of anybody holding more than it on one space, and sign in as them; and it could sign out an owner's or an administrator's devices (1dae3f8)
+- Schedules Write given through a role of its own let its holder run, change or remove any space's schedule, and remove or write over one that runs as root (e80350c)
+- A session could have a container read files out of AerieOS's own stores on its node, through its compose file's env_file, build, secrets or configs, with nobody asked (ef4ce6e)
+- A container's missing folders were made on its node through a link put in their place at the last moment, outside the space's own files (e79033f)
+- On a machine that is the controller too, a session could have git on the controller write, remove or read files outside its repository through a link in its .git folder (6ab1241)
+- A session given worktrees could edit another repository's own folder in its space, which is its owner's checkout, and a coding agent other than Claude could edit the house rules' record (1123d03)
+- An account that must set up two-factor sign-in could change the rest of its Profile first, the password its network shares take among it (fd16a45)
+- Each two-factor sign-in over FTP counted as one wrong password against the account, however right it was (49226f0)
+- A coding agent that keeps its sign-in in two files left the second one readable on its node, and there after a sign-out (3d086b9)
+- In a space of several repositories, a house rule of the same name in two of them was told to a session for the first alone (d89cb0b)
+- A build that a coding agent ran in the background could be refused as one in the foreground, where the agent sends its arguments as text (de2fdc7)
+- A Gemini conversation showed each tool call as raw data: it shows the command, the file or the search (7de3196)
+- An array moved here whose second parity was unassigned read as degraded and could not be taken over (130ea01)
+- aerie version and aerie changelog waited for the whole tree to be sent back to the node before they answered a look, a minute and more on a busy one (3ab2d8f)
+- A session in a space of several repositories carried the repository's number in its name, not the space's (0824f69)
+- aerie -p SPACE roadmap refs was refused on a space this one only reads (7f8f151)
+- aerie tests preflight ran a rule's check on its copy of the tree, and an aerie command inside that check read the live one (69c2846)
+- On AerieOS's own source, aerie lint judged the tree by the installed release's lists (8c02cbb)
+- A saved configuration could ask for two gigabytes of memory to be opened, on a first run before anybody has signed in: it may ask for 256 MB (e12d6ac)
+- A container's image sent twice at once from its build node was written into one file (a956319)
+- Whether a node's VMs may reach its LAN is set from the VMs page by whoever may change that node: only an administrator was shown it (61d2eec)
+- A link in a pack's terms, a draft or a signed release is a web address or no link (61d2eec)
+- The phone app: a session's terminal opens on Android 8 and 9 where the dashboard has its own certificate (1f3f9d4)
+- The phone app shows each of your sessions on a space, a second one of the same coding agent as Claude 2, and Restart goes on with the conversation that session is in (9cbefb9)
+- The phone app: pressing a notification while a terminal was open closed the terminal and lost the way back (2c39e9d)
+- The phone app: switching to another dashboard kept the Machines tab and the coding agents of the one before (a9292dd)
+- The phone app: a coding agent that runs on the space's model router is offered the router's models, and Start no longer asks for a model or an effort where there is one answer (7a0d5d4)
+- The phone app: typing the pairing code into the notification could end the app where the node was slow to answer (e752e50)
+
+### Upgrading
+
+- A session given worktrees is refused an edit in its space's other repositories' own folders, where it was let through before: it edits its own tree of each (aerie work names them) (1123d03)
+- Running, changing or removing a space's schedule from the Schedules page needs Containers Write on that space beside Schedules Write (e80350c)
+- A container whose compose file reads out of one of AerieOS's own stores (env_file, build, secrets or configs) asks a person once at its next build by a session (ef4ce6e)
 
 ## 0.9.0-dev.7955: 2026-12-26
 
