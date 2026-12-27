@@ -123,6 +123,12 @@ def with_flow(**change):
     return m
 
 
+def with_also(files):
+    m = with_flow()
+    m["agent"]["signin"]["also"] = files
+    return dict(m, framework="8.12")
+
+
 def at_2_2(m):
     """The same manifest, saying the framework version that holds how a
     flow ends and a link of several beginnings."""
@@ -135,6 +141,13 @@ class TheFlowAsData(unittest.TestCase):
         self.assertEqual(flow, {"url": "https://accounts.heron.example/o/oauth2/", "prompt": "paste the authorization code", "code_after": "",
                                 "refused": "code was not accepted",
                                 "answers": [{"when": "Select login method", "send": ""}], "kept": KEPT, "logout": []})
+
+    def test_the_other_files_a_sign_in_is_kept_in_are_named_under_the_home(self):
+        got, errors = toolpacks.validate(with_also([".heron/cli/oauth-token-old"]))
+        self.assertEqual((errors, got["pack_agent"]["signin"]["also"]), ([], [".heron/cli/oauth-token-old"]))
+        # A sign-out removes them: none is outside the agent's own folder.
+        for also in ([KEPT], ["../.ssh/id_ed25519"], ["/etc/passwd"], "x", [1], [f".heron/{n}" for n in range(5)], [".ssh/id_ed25519"], [".other/token"]):
+            self.assertTrue(any("signin.also" in e for e in toolpacks.validate(with_also(also))[1]), also)
 
     def test_a_manifest_with_a_flow_needs_no_newer_format_than_its_hooks_do(self):
         # What an earlier build leaves out without the rest meaning anything
@@ -443,6 +456,18 @@ class OnTheNode(unittest.TestCase):
         self.assertIn("signed out of Heron on node one", got.stdout)
         self.assertEqual(self.run_flow("out", "heron").returncode, 0, "signed out already is signed out")
 
+    def test_a_sign_out_removes_the_other_files_it_is_kept_in_too(self):
+        self.write_packs(with_also([".heron/old-token"]))
+        for rel in (KEPT, ".heron/old-token"):
+            p = os.path.join(self.home, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write("{}")
+        got = self.run_flow("out", "heron")
+        self.assertEqual(got.returncode, 0, got.stdout + got.stderr)
+        for rel in (KEPT, ".heron/old-token"):
+            self.assertFalse(os.path.lexists(os.path.join(self.home, rel)), rel)
+
     def listed(self):
         p = subprocess.run([sys.executable, "-I", LIST], env={"AERIE_USERS_DIR": os.path.join(self.d, "users"), "PATH": os.environ["PATH"],
                                                              "AERIE_AGENTS_JSON": self.packs}, capture_output=True, text=True, check=True)
@@ -478,6 +503,7 @@ class SealedAndWatched(unittest.TestCase):
         with open(rows) as f:
             doc = json.load(f)
         doc["agents"].append({"id": "sly", "signin": {"flow": {"kept": "../../etc/shadow", "url": "https://x.example/"}}})
+        doc["agents"].append({"id": "twice", "signin": {"also": [".t/old", "../../etc/shadow", "/etc/x", ".t/new"], "flow": {"kept": ".t/new", "url": "https://x.example/"}}})
         with open(rows, "w") as f:
             json.dump(doc, f)
         self.node = agentpkg.load("packsignin")
@@ -487,6 +513,7 @@ class SealedAndWatched(unittest.TestCase):
         got = self.node.agent_signins()
         self.assertEqual(got["heron"], {"kept": KEPT, "provider": "Heron Labs"})
         self.assertNotIn("sly", got, "never a path out of the home")
+        self.assertEqual(got.pop("twice"), {"kept": ".t/new", "provider": "", "also": [".t/old"]})
         # The ones this release carries are rows of the same file.
         self.assertEqual(sorted(set(got) - {"heron"}), sorted(a.id for a in agents.rows() if a.signs_in))
 

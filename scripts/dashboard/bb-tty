@@ -2137,6 +2137,8 @@ agent_trust() {
             agent_first_run "$agent" "$wd" || true
             [ -z "${AGENT_MORE_DIRS:-}" ] || cmd+=("$AGENT_MORE_DIRS" "$wd")
         done
+        # ...or by a setting of its own that lets it work past its tree.
+        [ -z "${AERIE_WORK_DIRS:-}" ] || [ -z "${AGENT_ELSEWHERE_FLAG:-}" ] || cmd+=("$AGENT_ELSEWHERE_FLAG" "$AGENT_ELSEWHERE")
     elif ! claude_first_run "$dir"; then
         echo "WARNING: could not record ${dir} as trusted in ${HOME}/.claude.json." >&2
         echo "Claude Code ignores a workspace's own permission rules until it is," >&2

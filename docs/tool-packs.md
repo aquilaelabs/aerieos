@@ -871,7 +871,14 @@ account's MCP servers, read by name only) and `skills` (framework 7.11:
 `dir`, the folder under the account's home its program reads agent skills
 from, one inside its own folder or `.agents/skills`, the folder agents
 share; a space's skills are bound there for its sessions,
-[Agent skills](#agent-skills)). In `hooks`: `home_env` and
+[Agent skills](#agent-skills)) and `elsewhere` (framework 8.12, for a
+program given its own tree alone: a setting of its own that lets it work
+past it, which a session of a space of several repositories starts with.
+`flag` is the option its settings go after and `json` up to 8 of them by
+name, each true, false, a number or a plain word:
+`{"flag": "--settings", "json": {"allowOutside": true}}`. AerieOS's own
+walls still hold: its edits stay in the space's trees that are its own).
+In `hooks`: `home_env` and
 `home` (its own home, which `file`, `signed_in.file`, `resume.store` and
 `trust.file` are then under: the folder the variable names when it is set,
 else `home` under the account's), `keep` (`others` for a file a person's
@@ -881,8 +888,10 @@ searched for `under` a folder).
 
 Every word is held to plain characters when the manifest is read and quoted
 again where it is written: nothing a manifest says is ever a line of shell.
-A key AerieOS does not know is refused by name, since half an adapter read
-would start an agent wrong.
+A key of `launch` AerieOS does not know is refused by name, since half of it
+read would start an agent wrong. One beside it is passed over and named where
+the manifest is checked, so a word a later release brings leaves the pack to
+the releases before it.
 
 ### What only AerieOS's own may say
 
@@ -973,6 +982,11 @@ person the link and a field for the code, which is what a phone can use:
 | `forget` | In `logout`'s place, for a program with no sign-out command whose sign-in sits in a file of its settings: `{"keys": ["user"], "like": "token"}` takes those top-level keys, and any key that carries the word, out of the kept file (or the JSON file `file` names) and leaves the rest; the kept file is not removed (framework 2.2). |
 | `who` | Where who is signed in is read, for the row that names them: `email` and `plan` are each the keys to follow in the kept file (`["account", "email"]`), a token met on the way opened to what it says of its holder; `file` names another JSON file under the home that says it, beside the kept one; `key` the keys to an API key, and `key_named` what the account is called then; `named` what it is called when the file names nobody. Left out, the address a token in the kept file names, else the provider's account (framework 2.2). |
 | `ends` | `exit` for a program that ends itself once signed in (`kite login` that returns): the flow waits for it, and it is signed in when it exits clean. Left out, the flow ends when the kept file arrives and the program is ended then, which is for one that stays up on its own screens (framework 2.2). |
+
+A program that keeps the same sign-in in other files as well names them
+beside the flow, in `signin.also` (framework 8.12): up to four, under the
+account's home and in the agent's own folder. Each is removed once `kept` is
+sealed, as often as the program writes it, and on a sign-out.
 
 Every agent signs in this way: one pair of node jobs (`agent-login`,
 `agent-logout`) is told which agent, and one driver on the node runs that
@@ -1080,6 +1094,7 @@ uses is never wrong.
 | 7.10 | A toolchain or a tool pack that shows itself working (`use`: up to four real uses of it, each the files it starts from, the words it runs and what it prints, [Showing that it works](#showing-that-it-works)), run in an empty folder of a session after the install by the walk that proves an entry, where its `verify` says only that the tool is there. And a Docker app that says how to tell it is working (`check`: the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing, [Docker apps in the catalog](#docker-apps-in-the-catalog)). | Takes the entry and leaves both out: nothing of an install reads either. | the release after 0.9.0-dev.7385 |
 | 7.11 | Agent skills (`skills`: the folders a pack carries that each hold a `SKILL.md`, by name, [Agent skills](#agent-skills)), which a session of any coding agent finds among its own skills on a space with the pack switched on; and where a coding agent reads skills from (`agent.skills.dir`). | Takes the entry and leaves the skills out: its sessions are given none. | the release after 0.9.0-dev.7467 |
 | 8.11 | A pack that is its agent skills alone (`"kind": "skills"`): it names no verb and installs nothing but its own files. A toolchain or a tool pack that carries skills beside its tools stays in the format it was written in. | Says the pack needs a later AerieOS, and adds nothing. | the release after 0.9.0-dev.7467 |
+| 8.12 | A coding agent whose program is given its own tree alone and has a setting that lets it work past it (`agent.elsewhere`), which a session of a space of several repositories starts with, as Gemini's does. And one that keeps the same sign-in in a second file as well (`agent.signin.also`), which is removed once the first is sealed and on a sign-out. | Takes the entry and leaves both out: that agent asks its person before it opens a file of the space's other repositories, and the second file stays beside the sealed one. | the release after 0.9.0-dev.7955 |
 
 ### What an entry is
 

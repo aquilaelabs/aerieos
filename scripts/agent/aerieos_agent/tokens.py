@@ -381,6 +381,21 @@ class TokensMixin:
         log(f"tokens: {acct}'s {agent} sign-in sealed")
         return True
 
+    def _second_gone(self, acct, agent, home, kept, rel, pw):
+        """A sign-in its program writes a second time, in the clear, in a
+        file of its own beside the one that is sealed: shredded, once the
+        sealed one stands as the link to its opened copy, which is what the
+        program reads. Never where that is not so (nothing here to seal
+        with yet, or signed out): it may then be the only one."""
+        with held_folder(home, kept) as (fd, name):
+            if not stat.S_ISLNK(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+                return
+        if not plain(home, rel, pw.pw_uid):
+            return
+        with held_folder(home, rel) as (fd, name):
+            _shred_at(fd, name, _stamp(os.stat(name, dir_fd=fd, follow_symlinks=False)))
+        log_once(f"second-{acct}-{agent}", f"tokens: {acct}'s {agent} keeps its sign-in in a second file as well, in the clear: removed as it is written")
+
     def _seal_changed(self, acct, agent, of, home, pw, anyway=False):
         """An opened copy sealed again when it is not the one last sealed (a
         refresh written into it), or `anyway`. The stamp is kept only once
@@ -444,6 +459,10 @@ class TokensMixin:
         except (KeyError, OSError):
             return
         odir = os.path.join(OPEN_DIR, acct)
+        for agent, row in agent_signins().items():
+            for rel in row.get("also") or ():
+                with contextlib.suppress(OSError):
+                    self._second_gone(acct, agent, home, row["kept"], rel, pw)
         for agent, rel in files():
             of = os.path.join(odir, agent + ".json")
             with contextlib.suppress(OSError):

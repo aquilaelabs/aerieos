@@ -301,6 +301,39 @@ class PlainFile(Case):
         self.opens()
         self.assertEqual((self.linked(), self.opened(), self.sealed()), (True, NEWER, (NEWER, False)))
 
+    def test_a_second_file_its_program_keeps_the_sign_in_in_goes_once_it_is_sealed(self):
+        # A program may write the same sign-in twice, the second for its own
+        # earlier releases to read: sealed, the other lay in the clear.
+        second = os.path.join(self.home, ".claude", "legacy-token")
+        with mock.patch.object(tok, "agent_signins", lambda: {"claude": {"kept": REL, "provider": "x", "also": [".claude/legacy-token"]}}):
+            for data in (FIRST, NEWER):                       # and again at each refresh
+                self.wrote_plain(data)
+                with open(second, "wb") as f:
+                    f.write(data)
+                self.node._pass_account(ACCT, self.home, 1000)
+                self.node._pass_account(ACCT, self.home, 1010)
+                self.assertTrue(os.path.islink(self.hf))
+                self.assertFalse(os.path.lexists(second))
+                with open(self.of, "rb") as f:
+                    self.assertEqual(f.read(), data, "the one its program reads is as it was")
+            # Where the first is not sealed, the second may be the only one: left.
+            os.unlink(self.hf)
+            with open(second, "wb") as f:
+                f.write(FIRST)
+            self.node._pass_account(ACCT, self.home, 1020)
+            self.assertTrue(os.path.exists(second))
+            # ...and a link at its name is nobody's file to overwrite.
+            os.unlink(second)
+            target = os.path.join(self.d, "theirs")
+            with open(target, "wb") as f:
+                f.write(FIRST)
+            os.symlink(target, second)
+            self.wrote_plain(NEWEST)
+            self.node._pass_account(ACCT, self.home, 1030)
+            self.node._pass_account(ACCT, self.home, 1040)
+            with open(target, "rb") as f:
+                self.assertEqual(f.read(), FIRST)
+
     def test_one_written_again_while_it_is_sealed_is_left_for_the_next_look(self):
         self.signed_in()
         self.wrote_plain(NEWER)

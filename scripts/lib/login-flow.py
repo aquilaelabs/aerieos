@@ -340,8 +340,10 @@ def sign_out(agent, a):
             return got
     # ...and the file its sign-in is kept in, which is the sign-in: a link to
     # a sealed copy goes the same way (the node's agent forgets the seal).
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(os.path.join(home, flow["kept"]))
+    # Any other file it keeps the same sign-in in goes with it.
+    for rel in (flow["kept"], *(a["signin"].get("also") or [])):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(os.path.join(home, rel))
     say(f"signed out of {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
     return 0
 

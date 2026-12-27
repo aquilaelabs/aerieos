@@ -96,6 +96,21 @@ class Refused(unittest.TestCase):
         self.assertIs(got["pack_agent"]["launch"]["resume"]["same_tree"], True)
         self.assertTrue(any("same_tree" in e for e in self.errors(resume={"args": ["--resume", "{id}"], "same_tree": "yes", "store": store})))
 
+    def test_a_setting_that_lets_it_past_its_own_tree_is_plain_and_beside_launch(self):
+        m = json.loads(json.dumps(DUNLIN))
+        good = {"flag": "--settings", "json": {"allowOutside": True, "mode": "ask", "most": 3}}
+        m["agent"]["elsewhere"] = good
+        m["framework"] = "8.11"
+        self.assertTrue(any("8.12" in e and "elsewhere" in e for e in toolpacks.validate(m)[1]), toolpacks.validate(m)[1])
+        m["framework"] = "8.12"
+        got, errors = toolpacks.validate(m)
+        self.assertEqual((errors, got["pack_agent"]["elsewhere"]), ([], good))
+        for bad in ({"flag": "--settings", "json": {}}, {"flag": "settings", "json": {"a": True}}, {"flag": "--settings", "json": {"a": "$(id)"}},
+                    {"flag": "--settings", "json": {"a'b": True}}, {"flag": "--settings", "json": {"a": {"b": 1}}}, ["--settings", "x"],
+                    {"flag": "--settings", "json": {"a": True}, "more": 1}):
+            m["agent"]["elsewhere"] = bad
+            self.assertTrue(any("agent.elsewhere" in e for e in toolpacks.validate(m)[1]), bad)
+
     def test_the_kept_manifest_is_taken_at_format_6_and_refused_at_5(self):
         got, errors = toolpacks.validate(DUNLIN)
         self.assertEqual(errors, [])
@@ -188,6 +203,11 @@ class Launched(unittest.TestCase):
         out = subprocess.run(["bash", "-c", script, "launcher"], capture_output=True, text=True, check=True, env={"PATH": os.environ["PATH"]}).stdout.split("\n")
         self.assertEqual(out[:6], ["--model", "dunlin-2", "--set", 'effort="high"', "--set", 'instructions="the \\"briefing\\"\\n"'])
         self.assertIn(f"env off {self.d}/cache/dunlin", out)
+        self.assertIn("AGENT_ELSEWHERE_FLAG=''\n", self.h.agent_facts("dunlin"))
+        with mock.patch.object(self.h, "_launch", lambda a, real=self.h._launch: ({**real(a)[0], "elsewhere": {"flag": "--settings", "json": {"allowOutside": True, "mode": "ask"}}}, real(a)[1])):
+            said = subprocess.run(["bash", "-c", self.h.agent_facts("dunlin") + 'printf "%s|%s" "$AGENT_ELSEWHERE_FLAG" "$AGENT_ELSEWHERE"'],
+                                  capture_output=True, text=True, check=True).stdout
+        self.assertEqual(said, '--settings|{"allowOutside":true,"mode":"ask"}')
         facts = self.h.agent_facts("dunlin")
         for line in ("AGENT_BRIEF_HOW=arg-json", "AGENT_RESUME_FLAG=--resume", "AGENT_TRUST_HOW=toml-table",
                      "AGENT_MORE_DIRS=--add-dir", "AGENT_FIRST_FLAG=-i", "AGENT_EFFORTS='low high'", "AGENT_BASE=(dunlin --no-update-check)"):

@@ -349,6 +349,28 @@ def _view(v, errors):
     return out
 
 
+# A setting of the agent's own, by name, and a plain value of one.
+SETTING = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,60}$")
+
+
+def _elsewhere(v, errors):
+    """What a session of a space of several repositories starts with, for a
+    program that is given its own tree alone and has a setting that lets it
+    work past it: the option its settings go after and the settings, a JSON
+    object of plain values the launcher writes on its command line. Beside
+    `launch` and not in it: a release from before the word passes it over
+    there, where it refuses a launch it cannot read whole."""
+    flag, js = (v.get("flag"), v.get("json")) if isinstance(v, dict) and set(v) <= {"flag", "json"} else (None, None)
+    ok = isinstance(flag, str) and flag.startswith("-") and ARG.fullmatch(flag) and isinstance(js, dict) and 1 <= len(js) <= 8
+    ok = ok and all(isinstance(k, str) and SETTING.fullmatch(k) and (isinstance(x, (bool, int)) or isinstance(x, str) and ARG.fullmatch(x))
+                    for k, x in js.items())
+    if not ok:
+        errors.append('agent.elsewhere is the option its own settings go after and up to 8 of them by name, each true, false, '
+                      'a number or a plain word: {"flag": "--settings", "json": {"allowOutside": true}}')
+        return None
+    return {"flag": flag, "json": dict(js)}
+
+
 def launch_checked(raw, command, errors, official=False, model_from="list"):
     """An adapter's `launch` held to its shape and cut down to what the
     launcher's writer reads, or None with the reasons added to `errors`.
@@ -514,6 +536,10 @@ def beside_checked(a, errors, official=False):
                           "one inside its own folder, e.g. .foo/skills, or .agents/skills, the folder agents share")
         else:
             out["skills"] = {"dir": k["dir"]}
+    if a.get("elsewhere") is not None:
+        got = _elsewhere(a["elsewhere"], errors)
+        if got:
+            out["elsewhere"] = got
     return out if len(errors) == bad else None
 
 

@@ -304,17 +304,22 @@ def agent_signins(bundle=""):
     """{agent: {"kept": file under the home, "provider": whose account,
     "who": where who is signed in is read}} for the agents whose manifest
     describes a sign-in's flow: the file each keeps its sign-in in, which
-    is sealed and watched. A path that is not a plain one under the home is
-    no row."""
+    is sealed and watched, and "also" the others it keeps the same sign-in
+    in. A path that is not a plain one under the home is no row."""
+    def under(p):
+        return isinstance(p, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", p) and not p.startswith("/") \
+            and not any(x in ("", ".", "..") for x in p.split("/"))
     got = {}
     for r in agent_rows(bundle):
         si = r.get("signin") if isinstance(r.get("signin"), dict) else {}
         flow = si.get("flow") if isinstance(si.get("flow"), dict) else {}
         kept = flow.get("kept")
-        if not (isinstance(kept, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", kept) and not kept.startswith("/")
-                and not any(p in ("", ".", "..") for p in kept.split("/"))):
+        if not under(kept):
             continue
         got[r["id"]] = {"kept": kept, "provider": str(r.get("provider") or "")[:60]}
+        also = [p for p in (si.get("also") if isinstance(si.get("also"), list) else [])[:4] if under(p) and p != kept]
+        if also:
+            got[r["id"]]["also"] = also
         who = _who(flow.get("who"))
         if who:
             got[r["id"]]["who"] = who

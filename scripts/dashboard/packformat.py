@@ -60,7 +60,7 @@ import re
 FORMAT = 8
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 11
+MINOR = 12
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -100,6 +100,10 @@ ADDED = {
     (7, 11): "agent skills (skills: the folders a pack carries that each hold a SKILL.md, by name, which a session of any "
              "coding agent finds among its own skills on a space with the pack switched on, kept out of the space's "
              "tree); and where a coding agent reads skills from (agent.skills.dir, a folder under the account's home)",
+    (8, 12): "a coding agent whose program is given its own tree alone and has a setting that lets it work past it "
+             "(agent.elsewhere: the option its settings go after and the settings), which a session of a space of "
+             "several repositories starts with; and one that keeps the same sign-in in a second file as well "
+             "(agent.signin.also), removed once the first is sealed and on a sign-out",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -1069,7 +1073,7 @@ KEYS = {
             "matchers": OWN,
         },
         "signin": {
-            "login": None, "file": None, "env": None,
+            "login": None, "file": None, "env": None, "also": None,
             "flow": {"answers": [{"when": None, "send": None}], "url": None, "prompt": None, "code_after": None, "refused": None,
                      "kept": None, "logout": None, "ends": None,
                      "who": {"file": None, "email": None, "plan": None, "key": None, "key_named": None, "named": None},
@@ -1084,7 +1088,7 @@ KEYS = {
         "page": {"guards": None, "plugins": None, "extras": None},
         "mcp": {"file": None, "key": None, "table": None},
         "plugins": {"installed": None, "enabled": {"file": None, "key": None}},
-        "skills": {"dir": None},
+        "skills": {"dir": None}, "elsewhere": {"flag": None, "json": OWN},
         # What one of AerieOS's own agents said before pack format 7, with
         # a recipe and jobs of its own: known, so not named, and refused
         # whole by toolpacks.validate in the one sentence it has for that.

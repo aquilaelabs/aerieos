@@ -1225,6 +1225,8 @@ def agent_facts(agent):
         ("AGENT_TRUST_HOW", str(part("trust").get("how") or "")),
         # The word that hands it another folder to work in, with the folder.
         ("AGENT_MORE_DIRS", str((L.get("more_dirs") or [""])[0])),
+        ("AGENT_ELSEWHERE_FLAG", str((a.get("elsewhere") or {}).get("flag") or "")),
+        ("AGENT_ELSEWHERE", json.dumps((a.get("elsewhere") or {}).get("json") or {}, separators=(",", ":"))),
         # The word a conversation picked by its id is resumed after: none
         # for an agent that goes on only with its newest.
         ("AGENT_RESUME_FLAG", str((resume.get("args") or [""])[0])),

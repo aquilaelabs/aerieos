@@ -54,7 +54,7 @@
 // PB-TABLE-BEGIN
 const PB_TABLE = {
   "format": 7,
-  "framework": "7.11",
+  "framework": "7.12",
   "pointer": 1,
   "pointer_max": 262144,
   "kinds": [["toolchain", "Toolchain"], ["pack", "Tool pack"], ["skills", "Skills pack"], ["agent", "Agent"], ["app", "Docker app"]],
@@ -182,13 +182,13 @@ const PB_TABLE = {
     "agent.hooks.document", "agent.hooks.payload", "agent.hooks.answers", "agent.hooks.matchers", "agent.hooks.log", "agent.hooks.background",
     "agent.hooks.events.recall", "agent.hooks.events.asking", "agent.hooks.events.start", "agent.hooks.tools.grep",
     "agent.hooks.plan", "agent.hooks.prompt_fires", "agent.hooks.home_env", "agent.hooks.home", "agent.hooks.keep",
-    "agent.efforts", "agent.model_from", "agent.state_from", "agent.title", "agent.pasted", "agent.log", "agent.page", "agent.mcp", "agent.plugins", "agent.skills"
+    "agent.efforts", "agent.model_from", "agent.state_from", "agent.title", "agent.pasted", "agent.log", "agent.page", "agent.mcp", "agent.plugins", "agent.skills", "agent.elsewhere"
   ],
   "blank": {
-    "tool": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.11"},
-    "app": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.11", "compose": "compose.yml"}
+    "tool": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.12"},
+    "app": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.12", "compose": "compose.yml"}
   },
-  "skillsSays": {"format": 8, "framework": "8.11"},
+  "skillsSays": {"format": 8, "framework": "8.12"},
   "carried": ["name", "label", "about", "maker", "icon", "platforms", "format", "framework"]
 };
 // PB-TABLE-END

@@ -155,10 +155,11 @@ def row_of(name, adapter):
     row = {"id": str(name), "name": str(a.get("name") or name), "product": str(a.get("product") or name),
            "command": str(a.get("command") or name), "provider": str(a.get("provider") or ""),
            "hooks": a.get("hooks") if isinstance(a.get("hooks"), dict) else {}, "launch": launch,
-           "signin": {"login": list(a.get("login") or []), **({"flow": si["flow"]} if isinstance(si.get("flow"), dict) and si["flow"] else {})},
+           "signin": {"login": list(a.get("login") or []), **({"flow": si["flow"]} if isinstance(si.get("flow"), dict) and si["flow"] else {}),
+                      **({"also": list(si["also"])} if si.get("also") else {})},
            "transcripts": {k: str(tr.get(k) or "") for k in ("dir", "file", "session_key")},
            "models": list(a.get("models") or [])}
-    for k in ("allow", "efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins", "skills"):
+    for k in ("allow", "efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins", "skills", "elsewhere"):
         if a.get(k) not in (None, "", [], {}):
             row[k] = a[k]
     return row
