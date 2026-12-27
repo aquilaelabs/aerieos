@@ -7872,15 +7872,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _two_factor_gate(self, path):
-        """True, with the answer written, when a role of this account
-        requires a second factor it has not set up: it reaches the
-        setup page, its Profile's read and actions, and nothing else."""
+    def _owes_second_factor(self):
+        """Whether a role of this account requires a second factor it has
+        not set up."""
         who = self._who() or {}
         uid = users.uid_of(who)
         if who.get("session") or not uid or mfa.enabled(uid):
             return False
-        if not roles.two_factor_required(users.get(who["name"]) or {}):
+        return bool(roles.two_factor_required(users.get(who["name"]) or {}))
+
+    def _two_factor_gate(self, path):
+        """True, with the answer written, when a role of this account
+        requires a second factor it has not set up: it reaches the
+        setup page, its Profile's read and its two-factor actions
+        (_profile), and nothing else."""
+        if not self._owes_second_factor():
             return False
         if path in ("/login/setup", "/api/profile", "/api/meta", "/logout", "/favicon.ico", "/favicon.svg"):
             return False
@@ -12808,6 +12814,11 @@ class Handler(BaseHTTPRequestHandler):
         if req is None:
             # The nodes a sign-in may be made on, as _signin_node holds it.
             return self._json(*profiletab.view(me, self._node_scope(("nodes", "install", "configure"))))
+        # An account that owes its second factor sets that up and changes
+        # nothing else: a share password set here opened its shares, which
+        # ask for no second factor of their own.
+        if not field(req, "action").startswith("2fa-") and self._owes_second_factor():
+            return self._json({"error": "a role of yours requires two-factor sign-in: set it up first", "two_factor_setup": True}, 403)
         payload, status, renamed = profiletab.verb(me, field(req, "action"), req, origin=self._origin())
         return self._json(payload, status, cookie=make_token(renamed, (self._who() or {}).get("lid", "")) if renamed else None)
 

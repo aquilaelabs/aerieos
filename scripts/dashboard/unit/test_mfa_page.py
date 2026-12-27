@@ -31,6 +31,32 @@ class Asker:
         pass
 
 
+class OwesASecondFactor(unittest.TestCase):
+    """An account whose role requires a second factor it has not set up sets
+    that up on its Profile and changes nothing else there: a share password
+    set first opened its shares, which ask for no second factor."""
+
+    def press(self, action, owes=True):
+        h = mock.Mock(spec=server.Handler)
+        h._account.return_value = ({"name": "ann", "uid": "u_1"}, "u_1")
+        h._who.return_value = {"name": "ann", "uid": "u_1"}
+        h._owes_second_factor.side_effect = lambda: server.Handler._owes_second_factor(h)
+        h._json.side_effect = lambda body, code=200, cookie=None: (code, body)
+        with mock.patch.object(server.mfa, "enabled", lambda uid: not owes), \
+                mock.patch.object(server.roles, "two_factor_required", lambda u: True), \
+                mock.patch.object(server.users, "get", lambda n: {"name": n}), \
+                mock.patch.object(server.profiletab, "verb", lambda me, act, req, origin="": ({"did": act}, 200, None)):
+            return server.Handler._profile(h, {"action": action, "password": "x"})
+
+    def test_it_sets_the_factor_up_and_nothing_else(self):
+        for act in ("2fa-totp-begin", "2fa-totp-confirm", "2fa-passkey-add"):
+            self.assertEqual(self.press(act), (200, {"did": act}))
+        for act in ("smb-password", "save", "password", "reach-set", "device-signout", ""):
+            code, body = self.press(act)
+            self.assertEqual((code, body.get("two_factor_setup")), (403, True), act)
+        self.assertEqual(self.press("smb-password", owes=False)[0], 200, "once it has one, its Profile is its own")
+
+
 class MfaPage(unittest.TestCase):
     def page(self, tls):
         a = Asker(tls)
