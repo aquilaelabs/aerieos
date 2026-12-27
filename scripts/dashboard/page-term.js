@@ -264,11 +264,13 @@ const TERM_COLOR_NAMES = [["background", "Ground"], ["foreground", "Text"], ["cu
   ["brightBlue", "Bright blue"], ["brightMagenta", "Bright magenta"], ["brightCyan", "Bright cyan"], ["brightWhite", "Bright white"]];
 
 // A scheme's whole palette: the base, the preset over it, and this
-// person's own changes to that preset over both.
+// person's own changes to that preset over both. The dashboard's is read off
+// the page as it is now (schemeMoved draws again when that changes), and on
+// its light half has the colors Light has for a light ground.
 function termPalette(scheme, mine){
-  const css = getComputedStyle(document.documentElement);
+  const root = document.documentElement, css = getComputedStyle(root);
   const preset = scheme === "dashboard"
-    ? {background: css.getPropertyValue("--bg").trim(), foreground: css.getPropertyValue("--ink").trim(),
+    ? {...(root.dataset.mode === "light" ? TERM_SCHEMES.light : {}), background: css.getPropertyValue("--bg").trim(), foreground: css.getPropertyValue("--ink").trim(),
        cursor: css.getPropertyValue("--accent").trim()}
     : TERM_SCHEMES[scheme] || TERM_SCHEMES.default;
   return {...TERM_BASE, ...preset, ...(mine || {})};
@@ -315,6 +317,15 @@ function termRestyle(rec){
   Object.assign(rec.term.options, look);
   rec.el.style.background = look.theme.background || "";
   termFit(rec);
+}
+
+// The page's scheme or its half switched (page-gear.js): what a script draws
+// in the page's colors, drawn again in the new ones there and then. Every
+// open terminal, and Profile, whose Your terminal shows them.
+function schemeMoved(){
+  for (const rec of TERMS.values()) termRestyle(rec);
+  readMoved("profile");
+  if (shown("profile")) drawPanes();
 }
 
 // A slot just drawn (or drawn again): its terminal made once, and kept

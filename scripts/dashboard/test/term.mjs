@@ -222,6 +222,48 @@ await section("The look is the person's", async () => {
      `the look on Profile is a setting: a pick stages with Save and Revert, writing nothing until Save (${JSON.stringify({ asleep, staged, unwritten, back, wrote, after })})`);
 });
 
+// The dashboard's scheme is the page's own colors: another theme picked, or
+// its light half, reaches the open terminals and Profile's swatches and
+// preview on the press, and a field changed after it stages that field and
+// none of the theme's colors as this person's.
+await section("The dashboard's scheme follows the page's", async () => {
+  const save = term => page.evaluate(async term => { await postJSON('/api/users', { action: 'prefs', prefs: { term } }); await refresh(); pfTermStaged = null; readMoved('profile'); drawPanes(); }, term);
+  await save({ size: 16, cursor: 'block', blink: true, scheme: 'dashboard' });
+  await page.waitForFunction(() => document.querySelector('#pfTerm_scheme')?.value === 'dashboard', null, { timeout: 10000 }).catch(() => {});
+  const look = () => page.evaluate(() => { const css = getComputedStyle(document.documentElement), v = k => css.getPropertyValue(k).trim(), sw = k => document.querySelector(`[data-pftcolor="${k}"]`)?.value;
+    const probe = document.createElement('i'); probe.style.color = v('--bg'); document.body.appendChild(probe); const bg = getComputedStyle(probe).color; probe.remove();
+    const th = [...TERMS.values()].find(r => r.t.arg === 'sh:7:alpha' && r.term).term.options.theme;
+    return { page: [v('--bg'), v('--ink'), v('--accent')].join(' '), swatches: ['background', 'foreground', 'cursor'].map(sw).join(' '), preview: document.querySelector('.termprev').style.backgroundColor === bg,
+      open: [th.background, th.foreground, th.cursor].join(' '), selection: th.selectionBackground, white: th.white }; });
+  const follows = l => l.swatches === l.page && l.open === l.page && l.preview;
+  const first = await look();
+  // Read in the same turn as the press: nothing waits for the next read.
+  await page.evaluate(() => applyTheme('plum'));
+  const plum = await look();
+  await page.evaluate(() => applyMode('light', { save: false }));
+  const light = await look();
+  ok(follows(first) && follows(plum) && follows(light) && new Set([first.page, plum.page, light.page]).size === 3,
+     `a theme picked, and its light half, reach the open terminal, the swatches and the preview on the press (${JSON.stringify([first, plum, light])})`);
+  ok(light.selection === '#c8d7f0' && light.white === '#6e7781' && plum.selection === '#5a5a5a',
+     `...and on the light half the selection and the pale colors are the ones that read on a light ground (${light.selection}, ${light.white})`);
+  await page.evaluate(() => applyMode('dark', { save: false }));
+  // The page left as the last theme drew it, as an older draw could be.
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'moss'; });
+  await page.selectOption('#pfTerm_cursor', 'bar');
+  await page.waitForFunction(() => !!pfTermStaged, null, { timeout: 5000 }).catch(() => {});
+  const staged = await page.evaluate(() => ({ cursor: pfTermStaged?.cursor, colors: pfTermStaged?.colors, said: document.querySelector('[data-pftsave]').closest('.ffoot')?.querySelector('.state')?.textContent }));
+  ok(staged.cursor === 'bar' && !Object.keys(staged.colors || {}).length && !/yours/.test(staged.said),
+     `...and a field changed stages that field, no color of a theme's as the person's own (${JSON.stringify(staged)})`);
+  // A color picked is theirs still, over whichever theme.
+  await page.evaluate(() => { const i = document.querySelector('[data-pftcolor="cursor"]'); i.value = '#123456'; i.dispatchEvent(new Event('change', { bubbles: true })); applyTheme('ember'); });
+  const own = await page.evaluate(() => ({ colors: pfTermStaged?.colors, cursor: document.querySelector('[data-pftcolor="cursor"]').value, bg: document.querySelector('[data-pftcolor="background"]').value,
+    page: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() }));
+  ok(JSON.stringify(own.colors) === '{"dashboard":{"cursor":"#123456"}}' && own.cursor === '#123456' && own.bg === own.page,
+     `...where one picked is kept over every theme, the rest following it (${JSON.stringify(own)})`);
+  await page.evaluate(() => { applyTheme('default'); applyMode('dark'); });
+  await save({ size: 13, cursor: 'block', blink: true, scheme: 'default' });
+});
+
 // On a phone (step 11): a finger dragged down scrolls back through a
 // shell's history, by the line, in tmux's copy mode; a press held on a word
 // selects it, with grips and Copy; Copy puts it on the clipboard.

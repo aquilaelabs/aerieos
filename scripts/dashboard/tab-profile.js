@@ -312,11 +312,11 @@ const termLookKey = t => JSON.stringify([String(t?.size ?? 13), t?.cursor || "bl
   Object.entries(t?.colors || {}).filter(([, v]) => Object.keys(v || {}).length).sort().map(([k, v]) => [k, Object.entries(v).sort()])]);
 function profileTerminal(){
   const look = pfTermStaged || state?.term_look || {}, scheme = look.scheme || "default";
-  const mine = (look.colors || {})[scheme] || {}, pal = termPalette(scheme, mine);
+  const mine = (look.colors || {})[scheme] || {}, pal = termPalette(scheme, mine), base = termPalette(scheme);
   // Under the preset, each of its colors with its own swatch:
   // a change is this person's to that preset, Reset takes it away.
   const swatch = ([k, name]) => `<label class="tcolor${k in mine ? " mine" : ""}">
-      <input type="color" data-pftcolor="${k}" value="${esc(pal[k] || "#000000")}" aria-label="${esc(name)}">
+      <input type="color" data-pftcolor="${k}" data-base="${esc(base[k] || "#000000")}" value="${esc(pal[k] || "#000000")}" aria-label="${esc(name)}">
       <span>${esc(name)}</span></label>`;
   // A setting, as every one is: the fields change the preview as they
   // change, and Save writes the look, Revert putting the saved one back;
@@ -335,16 +335,20 @@ function profileTerminal(){
     foot: [n ? `<button type="button" class="lead" data-pftreset>Reset to the preset</button>` : "",
            ...saveVerbs({save: "data-pftsave", revert: "data-pftrevert", dead: !staged})]});
 }
-// The look as the fields say it now, the colors changed of the scheme picked.
+// The look as the fields say it now, the colors changed of the scheme picked:
+// a swatch is this person's when it is another color than the preset's it was
+// drawn beside (data-base). Against the preset as it is now, a page still
+// showing the last theme's colors gave them to the person as their own, and
+// the terminal followed no theme after.
 function termLookPicked(root){
   const term = {}, was = pfTermStaged || state?.term_look || {};
   root.querySelectorAll("[data-pfterm]").forEach(x => {
     const k = x.dataset.pfterm;
     term[k] = k === "blink" ? x.checked : k === "size" ? Number(x.value) : x.value;
   });
-  const colors = {...(was.colors || {})}, base = termPalette(term.scheme, {});
+  const colors = {...(was.colors || {})};
   const mine = {};
-  root.querySelectorAll("[data-pftcolor]").forEach(i => { if (i.value.toLowerCase() !== String(base[i.dataset.pftcolor]).toLowerCase()) mine[i.dataset.pftcolor] = i.value; });
+  root.querySelectorAll("[data-pftcolor]").forEach(i => { if (i.value.toLowerCase() !== i.dataset.base.toLowerCase()) mine[i.dataset.pftcolor] = i.value; });
   // The swatches are the scheme's that was showing: a new scheme brings its own.
   if (term.scheme === (was.scheme || "default")){
     if (Object.keys(mine).length) colors[term.scheme] = mine; else delete colors[term.scheme];

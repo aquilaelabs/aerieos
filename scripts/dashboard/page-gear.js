@@ -50,6 +50,7 @@ function applyMode(id, {save = true} = {}){
   }
   if (half === "light") root.dataset.mode = "light";
   else delete root.dataset.mode;
+  schemeMoved();
   if (!save) return;
   try{ localStorage.setItem("bb.mode", use); localStorage.setItem("bb.mode.who", state?.me || ""); }catch(e){ /* private mode */ }
   modeSaved = use;

@@ -214,7 +214,9 @@ light half the brighter rooms, pale panels with wide round corners and the
 hazard marking's orange. Dark is the page read in a dim room beside a
 terminal; Light is the same scheme with the page near white, the ink dark
 and the accent pulled down to read on it; System follows the device as it
-changes. The switch is applied on the press like a scheme, kept in the
+changes. A terminal whose Colors are the dashboard's scheme (Profile, Your
+terminal) takes the scheme's ground, text and accent with it, on the press.
+The switch is applied on the press like a scheme, kept in the
 browser so the first paint is right, and on the account so a browser that
 has never seen it starts the same way. A scheme is nine custom properties:
 every rule in the stylesheet draws from them, and the button and accent families are mixed
