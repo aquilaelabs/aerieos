@@ -1762,13 +1762,21 @@ def _c_tunnel(c, out):
                          "addr": str(t["addr"]), "up": bool(t.get("up"))}
 
 
+# How many rows of a node's store are kept, by each of the fields that list
+# them (its folders, each one's version, how it was checked, its receipt): the
+# shipped toolchains and the agents are 34, and a catalog's packs come on top.
+# Forty of them were kept once, and the forty-first read as installed with no
+# version.
+STORE_ROWS = 200
+
+
 def _c_toolchain_versions(c, out):
     # {name: version} from `aerie toolchains versions` on the node: the controller's
     # own generator, run there. Whitelisted like store_dirs, and for the same
     # reason: a value the agent reports and this drops is a value that does
     # not exist.
     pv = c.get("toolchain_versions") if isinstance(c.get("toolchain_versions"), dict) else {}
-    out["toolchain_versions"] = {str(k)[:40]: str(v)[:40] for k, v in list(pv.items())[:40]}
+    out["toolchain_versions"] = {str(k)[:40]: str(v)[:40] for k, v in list(pv.items())[:STORE_ROWS]}
 
 
 def _c_agents_legacy(c, out):
@@ -1806,7 +1814,7 @@ def _c_toolchain_verified(c, out):
     # none, and where the publisher said it.
     tv = c.get("toolchain_verified") if isinstance(c.get("toolchain_verified"), dict) else {}
     out["toolchain_verified"] = {str(k)[:40]: {"algo": str(v.get("algo") or "")[:8], "where": str(v.get("where") or "")[:200]}
-                                 for k, v in list(tv.items())[:80] if isinstance(v, dict)
+                                 for k, v in list(tv.items())[:STORE_ROWS] if isinstance(v, dict)
                                  and str(v.get("algo") or "") in ("sha1", "sha256", "sha512", "gpg", "none")}
 
 
@@ -1823,7 +1831,7 @@ def _c_toolchain_receipts(c, out):
     # network), and for online the entry's own sentence, as `why`.
     tr = c.get("toolchain_receipts") if isinstance(c.get("toolchain_receipts"), dict) else {}
     out["toolchain_receipts"] = {}
-    for k, v in list(tr.items())[:80]:
+    for k, v in list(tr.items())[:STORE_ROWS]:
         if not isinstance(v, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(v.get("tree") or "")):
             continue
         with contextlib.suppress(TypeError, ValueError):
@@ -1855,7 +1863,7 @@ def _c_store_dirs(c, out):
     # that has not said, and the Installed page reads the two apart.
     sd = c.get("store_dirs") if isinstance(c.get("store_dirs"), dict) else None
     if sd is not None:
-        out["store_dirs"] = {k: [str(x)[:60] for x in (sd.get(k) or [])[:64]]
+        out["store_dirs"] = {k: [str(x)[:60] for x in (sd.get(k) or [])[:STORE_ROWS]]
                              for k in ("top", "android", "incomplete", "roots")}
         # ...and the versions under android's families, kept only
         # when the agent lists them (a node with a toolchain store): the
