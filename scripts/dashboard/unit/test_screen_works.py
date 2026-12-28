@@ -188,6 +188,30 @@ class OnTheController(unittest.TestCase):
             server.guards_heard("web", "u_00000001", "codex", 1)
         self.assertEqual(turns.unguarded(), [])
 
+    def test_turns_close_behind_one_another_are_each_counted(self):
+        """The next prompt comes before the last turn's stop has been waited for."""
+        self.beat(1000, False)
+        for at in (1025, 1100):
+            self.beat(at, True)
+            self.beat(at + 25, True)
+            self.beat(at + 50, False)
+        self.assertEqual(turns.unguarded(), [])
+        self.beat(1190, False)
+        self.assertEqual(turns.unguarded(), [("n_1", NAME, 1025)])
+
+    def test_a_long_turn_that_stops_to_ask_is_one_turn(self):
+        self.beat(1000, False)
+        server.AGENT_STATE[self.key] = {"state": "working", "at": 1020}
+        for at in (1025, 1400, 1800, 2300):
+            self.beat(at, True)
+            self.beat(at + 300, True)
+            self.beat(at + 325, False)
+        self.beat(2700, False)
+        self.assertEqual(turns.unguarded(), [], "its hooks said it began, and not yet that it is over")
+        self.stretch(1020 + server.TURN_LONGEST_S)
+        self.stretch(2020 + server.TURN_LONGEST_S)
+        self.assertEqual(len(turns.unguarded()), 1, "one that never ended does not cover for good")
+
     def test_one_whose_hooks_are_not_heard_reads_as_its_screen_says(self):
         self.said("waiting", 900)
         self.beat(1000, False)

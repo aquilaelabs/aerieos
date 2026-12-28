@@ -3442,10 +3442,22 @@ def _seen_working(rows):
     return present, working, screen
 
 
+# How long a turn whose end was never said is taken to go on: past it, hooks
+# that went quiet in the middle of one are not covered by its beginning.
+TURN_LONGEST_S = 2 * 3600
+
+
+def _in_turn(name):
+    """Whether the hooks of the session called this on its node last said that
+    a turn began."""
+    said = AGENT_STATE.get((tmux_owner(name), tmux_base(name))) or {}
+    return said.get("state") == "working" and time.time() - said["at"] < TURN_LONGEST_S
+
+
 def guards_watch(nid, rows):
     """A node's heartbeat, for the guard that went quiet (turns.watch)."""
     present, working, screen = _seen_working(rows)
-    turns.watch(nid, present, working, unsure=screen)
+    turns.watch(nid, present, working, unsure=screen, inside={k for k in screen if _in_turn(k)})
 
 
 def guards_heard(project, uid, agent, slot):

@@ -160,10 +160,24 @@ def heard_at(key):
         return int(_heard.get(key, 0))
 
 
-def watch(node, present, heart, now=None, unsure=()):
+def _judge(k, w, unsure, inside):
+    """A stretch of work that is over: heard, missed, or, where it was read
+    off the title or is the second missed running, a session without its
+    guards. Called with the lock held."""
+    if inside or _heard.get(k, 0) >= w["began"] - STRETCH_GRACE:
+        w["missed"] = 0
+    elif unsure and not w["missed"]:
+        w["missed"] = w["began"]
+    elif not w["quiet"]:
+        w["quiet"] = w["missed"] or w["began"]
+
+
+def watch(node, present, heart, now=None, unsure=(), inside=()):
     """A heartbeat of `node`: `present` the coding agents' sessions there (by
     tmux name), `heart` the ones working, `unsure` those whose work is read
-    off their screens.
+    off their screens, and `inside` those of them in a turn their hooks said
+    had begun and have not said is over: one screen may rest and go on many
+    times in it, at each question it asks.
 
     THE GUARD THAT WENT QUIET. A session's hooks speak to the
     controller at every turn: the prompt's before it starts, a stop's when it
@@ -190,7 +204,13 @@ def watch(node, present, heart, now=None, unsure=()):
         for k in present:
             w = _watch.setdefault((node, k), {"idle": False, "began": 0, "ended": 0, "quiet": 0, "missed": 0})
             if k in heart:
-                if w["began"]:
+                if w["began"] and w["ended"] and k in unsure:
+                    # At work again: its screen had been still for a while, so
+                    # this is another turn, and its prompt's hook would have
+                    # been heard by now with the last one's stop.
+                    _judge(k, w, True, k in inside)
+                    w["began"], w["ended"] = now, 0
+                elif w["began"]:
                     w["ended"] = 0                     # at work again before the last stretch was judged: one stretch
                 elif w["idle"]:
                     w["began"] = now
@@ -198,12 +218,7 @@ def watch(node, present, heart, now=None, unsure=()):
             if w["began"] and not w["ended"]:
                 w["ended"] = now
             if w["began"] and w["ended"] and now - w["ended"] >= END_GRACE:
-                if _heard.get(k, 0) >= w["began"] - STRETCH_GRACE:
-                    w["missed"] = 0
-                elif k in unsure and not w["missed"]:
-                    w["missed"] = w["began"]
-                elif not w["quiet"]:
-                    w["quiet"] = w["missed"] or w["began"]
+                _judge(k, w, k in unsure, k in inside)
                 w["began"] = w["ended"] = 0
             w["idle"] = True
 
