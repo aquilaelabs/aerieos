@@ -425,6 +425,19 @@ class WorkMixin:
                 job.say(f"could not make {d}: {why}{hint}\n")
                 job.outputs.append({"kind": "compose", "steps_done": 0, "failed_at": "preparing"})
                 return "failed", 73
+        # What a container kept outside its own data folder, brought in before
+        # anything builds or starts (carry.BRING): beside the plan and not a
+        # step of it, since the controller counts those.
+        bring = [str(a) for a in (spec.get("bring") or [])][:64]
+        if bring and any(isinstance(s, dict) and s.get("name") == "starting" for s in (spec.get("plan") or [])[:8]):
+            job.step("checking where its data is")
+            as_root = by_root
+            st_, code = job.exec({"argv": [sys.executable or "python3", "-c", carry.PROGRAMS["bring"], name, *bring], "cwd": cdir,
+                                  "env": root_docker_env() if as_root else {k: v for k, v in os.environ.items() if k not in ("HOME", "USER", "LOGNAME")},
+                                  "timeout": 7200, **({"docker": True} if as_root else {})}, own=True)
+            if st_ != "succeeded":
+                job.outputs.append({"kind": "compose", "steps_done": 0, "failed_at": "preparing"})
+                return st_, code
         done = 0
         for stp in (spec.get("plan") or [])[:8]:
             if job.canceled:

@@ -611,9 +611,13 @@ def _plan_spec(project, instance, action, extra=None):
     make, _cannot = devapp.missing_dirs(project, cfg, instance)
     make = list(make) + devapp.present_dirs(project, cfg)
     d = devapp.dev_data_dir(project, instance, make=False)
+    strays = devapp.data_strays(project, instance, cfg)
     return {"project": project, "instance": instance, "action": action,
             "name": devapp._pname(project, instance), "files": files,
             "dirs": sorted(set(list(make) + ([d] if d else []))),
+            # What this instance kept while its data folder was left unset,
+            # to be brought into it before it starts (carry.BRING).
+            "bring": [relocate.HELPER, *(d for pair in strays for d in pair)] if strays else [],
             # What the node follows before it builds or starts: a path of
             # the compose file that is a link only it can see (link_watch).
             "links": devapp.link_watch(project, cfg, instance),

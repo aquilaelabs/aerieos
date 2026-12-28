@@ -2667,19 +2667,16 @@ def dev_data_dir(project, instance=MAIN, make=True):
 
     On an agent node the directory is the AGENT's to make: it travels in the
     plan's `dirs` and the agent makes it before the first step, so the path
-    is answered whether or not the node has an ssh address. An agent that
-    reports docker but no sshd (a node that is itself a container) has no
-    address and used to get no data directory at all, so its up ran with the
-    bind unplanned (found running this suite inside a dev instance, 15 Sep).
+    is answered whether or not the node has an ssh address.
     """
-    name = _pname(project, instance)
-    if not sandbox_daemon():
-        if not _agent_docker():
+    # An agent node first, whatever its address reads as: one whose machine
+    # runs an SSH server has an ssh:// one, the folder was asked for over it
+    # with a key this controller does not hold, and the refusal left the
+    # variable blank: ${AERIE_DEV_DATA}/kept was bound as /kept.
+    if not _agent_docker():
+        if not sandbox_daemon() or (make and not _devdata_run("mkdir", _pname(project, instance))):
             return None
-        return posixpath.join(appdata_root(), name)
-    if make and not _devdata_run("mkdir", name):
-        return None
-    return posixpath.join(appdata_root(), name)
+    return posixpath.join(appdata_root(), _pname(project, instance))
 
 
 def appdata_root(node_id=None):
@@ -2817,22 +2814,28 @@ def _build_env(project, instance=MAIN, said=None):
     if t:
         out["AERIE_BUILD_TAG"] = str(t)
     # ...each under the name a compose file written before reads it by, too.
-    return product.mirror(out | _node_env(project, instance))
+    return product.mirror(out | _node_env(project, instance, data=False))
 
 
-def _node_env(project, instance=MAIN):
+def _node_env(project, instance=MAIN, data=True):
     """What a compose is handed about the node its instance runs on: the
     docker group's id there (AERIE_DOCKER_GID), for a compose that runs a
-    service as a member of it to reach the daemon's socket. Every compose
-    call has it, `config` too: a file that requires it (${AERIE_DOCKER_GID:?})
-    could not be read at all without it. Under the name a compose file
-    written before reads it by, too."""
+    service as a member of it to reach the daemon's socket, and its own data
+    folder there (AERIE_DEV_DATA), but for a reading that asks how it was
+    bound without one (`data`, data_strays). Every compose
+    call has them, `config` too: a file that requires one (${AERIE_DOCKER_GID:?})
+    could not be read at all without it, and the row named a bind of its own
+    folder as one at the root of the machine. Under the names a compose file
+    written before reads them by, too."""
     out = {}
     with contextlib.suppress(Exception):
         nid = _instance_node(project, instance) if instance else ""
         g = (node_reported(nid) or {}).get("docker_gid") if nid and node_reported else None
         if isinstance(g, int):
             out["AERIE_DOCKER_GID"] = str(g)
+        if data and nid:
+            with on_node(nid):
+                out |= _dev_data_env(project, instance)
     return product.mirror(out)
 
 
@@ -4061,7 +4064,7 @@ def insisted_vars(project, instance=MAIN):
     return out[:32]
 
 
-def _config(project, instance=MAIN, env_extra=None):
+def _config(project, instance=MAIN, env_extra=None, data=True):
     """The compose file as compose itself resolves it: variables substituted,
     relative paths made absolute against the project directory.
 
@@ -4076,7 +4079,7 @@ def _config(project, instance=MAIN, env_extra=None):
     than making it cheap to ask carelessly: state() does that for one row, and
     overview() for the listing it draws.
     """
-    r = _run(_compose(project, instance, "config", "--format", "json"), timeout=30, env_extra=_node_env(project, instance) | (env_extra or {}))
+    r = _run(_compose(project, instance, "config", "--format", "json"), timeout=30, env_extra=_node_env(project, instance, data) | (env_extra or {}))
     _cfg_err.said, _cfg_err.unset = "", []
     if r["code"] != 0:
         # What compose said, kept for the caller that shows it (the
@@ -4092,6 +4095,30 @@ def _config(project, instance=MAIN, env_extra=None):
     except ValueError:
         return None
     return d if isinstance(d, dict) else None
+
+
+@_on_instance
+def data_strays(project, instance, cfg):
+    """[(as it was bound, as it is), ...]: each bind of this compose file
+    that its data folder moves, so an instance that ran with the folder
+    left unset has what it kept brought in before it starts on its own
+    (the node's carry.BRING, which looks whether a container of it has the
+    first bound). `cfg` is the file as it resolves now."""
+    files = [f for f in (compose_file(project, instance), override_file(project, instance)) if f is not None]
+    text = ""
+    for f in files:
+        with contextlib.suppress(OSError):
+            text += f.read_text(encoding="utf-8", errors="replace")
+    if cfg is None or not any(k in text for k in _dev_data_env(project, instance)):
+        return []
+    said = _cfg_err.said, _cfg_err.unset
+    was = _config(project, instance, data=False)
+    _cfg_err.said, _cfg_err.unset = said
+    binds = lambda c: {(n, v.get("target")): str(v.get("source") or "")  # noqa: E731
+                       for n, sv in _services(c).items() for v in sv.get("volumes") or []
+                       if isinstance(v, dict) and v.get("type") == "bind"}
+    had, has = binds(was), binds(cfg)
+    return sorted({(had[k], src) for k, src in has.items() if had.get(k) and had[k] != src})
 
 
 def _services(cfg):
@@ -4204,10 +4231,13 @@ def missing_dirs(project, cfg, instance=MAIN):
     mine = sorted((m for m in _mount_roots() if m != "/"), key=len, reverse=True)
     under = lambda p, roots: any(p == r or p.startswith(r + "/") for r in roots)
     remote = sandbox_daemon()
+    # What is in its own data folder is docker's to make as the container
+    # starts: the node makes the folder, and one of these may be a file.
+    own = _node_stores(project, instance)[1]
     make, cannot = set(), set()
     for _, sv in sorted(_services(cfg).items()):
         for src in _binds(sv, project):
-            if Path(src).exists():
+            if Path(src).exists() or under(src, own):
                 continue
             if src in done and not under(src, mine):
                 continue                    # made over there, and unlookable here

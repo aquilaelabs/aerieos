@@ -82,7 +82,7 @@ class BuiltCommit(unittest.TestCase):
         devapp._VERSIONED.discard("alpha")
         self.addCleanup(devapp._VERSIONED.discard, "alpha")
         with mock.patch.object(devapp, "WORKSPACE", self.tmp / "ws"), mock.patch.object(devapp, "VERSION_AGAIN_S", 0), \
-                mock.patch.object(devapp, "_node_env", lambda p, i=None: {}), \
+                mock.patch.object(devapp, "_node_env", lambda p, i=None, data=True: {}), \
                 mock.patch.object(devapp, "_read_rec", lambda p, i=None: {}):
             with mock.patch.dict(sys.modules, {"version": Raises}):
                 said = []

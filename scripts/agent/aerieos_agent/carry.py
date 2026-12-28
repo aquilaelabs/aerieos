@@ -162,4 +162,52 @@ except BaseException:
 print("renamed", flush=True)
 """
 
-PROGRAMS = {"pack": PACK, "unpack": UNPACK, "rename": RENAME}
+# A container that ran with its data folder left unset (AERIE_DEV_DATA was
+# blank on a node whose machine runs an SSH server, up to 0.9.0-dev.8042) had
+# ${AERIE_DEV_DATA}/kept bound as /kept: what it wrote there copied to its own
+# folder before it starts on that one, once, and the first left as it was. Only
+# a folder one of its own containers has bound now is taken, only into one
+# that is empty, and never out of a folder of the machine's own, which holds
+# more than this container's. Arguments: the compose project, the helper
+# image, then each folder as it was bound and as it is now.
+BRING = r"""
+import os, subprocess, sys
+pname, helper, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+MACHINE = {"bin", "boot", "dev", "etc", "home", "lib", "lib32", "lib64", "media", "mnt", "opt", "proc", "root",
+           "run", "sbin", "srv", "sys", "tmp", "usr", "var"}
+ids = subprocess.run(["docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + pname],
+                     check=True, capture_output=True, text=True).stdout.split()
+bound = set(subprocess.run(["docker", "inspect", "--format", '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Source}}{{end}}{{end}}', *ids],
+                           check=True, capture_output=True, text=True).stdout.split("\n")) if ids else set()
+def holds(d):
+    try:
+        return bool(os.listdir(d))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+stopped = False
+for was, now in zip(rest[::2], rest[1::2]):
+    if was not in bound or was == now:
+        continue
+    if holds(now):
+        print(f"{now} holds data already, so what is in {was} is left there", flush=True)
+        continue
+    if was.split("/")[1] in MACHINE or os.path.islink(was) or os.path.ismount(was) or not os.path.isdir(was):
+        sys.exit(f"this container has kept its data in {was} on this machine, not in its own folder ({now}). "
+                 "That is not a folder of this container's alone, so nothing was copied and nothing was started: "
+                 "copy what is its own to the second, then try again")
+    if not stopped:
+        print("stopping it while its data is copied", flush=True)
+        subprocess.run(["docker", "stop", *ids], check=True, capture_output=True)
+        stopped = True
+    print(f"copying what it kept in {was} to its own folder, {now}", flush=True)
+    r = subprocess.run(["docker", "run", "--rm", "-v", was + ":/was:ro", "-v", now + ":/now", helper, "sh", "-c",
+                        'cp -a /was/. /now/ || { find /now -mindepth 1 -delete; exit 1; }'], check=False)
+    if r.returncode != 0:
+        subprocess.run(["docker", "start", *ids], check=False, capture_output=True)
+        sys.exit(f"{was} could not be copied to {now}, so nothing was changed")
+    print(f"{was} is left as it was: remove it once the container has what it had", flush=True)
+"""
+
+PROGRAMS = {"pack": PACK, "unpack": UNPACK, "rename": RENAME, "bring": BRING}
