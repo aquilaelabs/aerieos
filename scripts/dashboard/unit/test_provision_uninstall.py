@@ -66,6 +66,22 @@ class AccountGoes(unittest.TestCase):
         self.assertFalse(self.goes("no-such-account-here")[0])
 
 
+class Whose(unittest.TestCase):
+    def test_every_account_it_made_is_asked_about_once(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        src = core()
+        a = src.index("uninstall_accounts() {")
+        fn = src[a:src.index("\n}\n", a) + 3].replace("/etc/aerieos", d)
+        ask = lambda *names: subprocess.run(["bash", "-c", "set -euo pipefail\n" + fn + '\nuninstall_accounts "$@"', "x", *names],  # noqa: E731
+                                            capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(ask("builder", "bb"), ["builder", "bb"], "a machine from before any list")
+        with open(os.path.join(d, "made-accounts"), "w") as f:
+            f.write("bb\nbbsession\n")
+        self.assertEqual(ask("builder", "bb"), ["builder", "bb", "bbsession"], "the one an earlier enrollment made")
+        self.assertEqual(ask("", "bb"), ["bb", "bbsession"], "a node with no session account")
+
+
 class Uninstall(unittest.TestCase):
     def test_no_process_is_ended_before_the_account_is_known_to_go(self):
         # Pkill -u ran before the kept-accounts check, so the person's

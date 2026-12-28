@@ -2279,7 +2279,8 @@ else
                 '        export AERIE_NODE="$(hostname)"'
             [ -z "$prof_ctl" ] || printf "        export AERIE_CONTROLLER='%s'\n" "$prof_ctl"
             [ -z "$prof_ctl" ] || [ -z "$CTL_KEY" ] || printf "        export AERIE_CONTROLLER_PIN='%s'\n" "$CTL_KEY"
-            [ -z "$prof_store" ] || printf '        [ -d '\''%s/.bb/current/scripts'\'' ] \\\n            && PATH='\''%s/.bb/current/scripts'\'':"$PATH"\n' "$prof_store" "$prof_store"
+            [ -z "$prof_store" ] || printf '        [ -d '\''%s/.bb/current/scripts'\'' ] \\\n            && PATH='\''%s/.bb/current/scripts'\'':"$PATH"\n        export SDK_ROOT='\''%s'\'' AERIE_SDK_SCOPE='\''%s'\''\n' \
+                "$prof_store" "$prof_store" "$prof_store" "$(basename "$prof_store")"
             printf '%s\n' '        PATH="$HOME/.local/bin:$PATH"' '        ;;' 'esac'
         } > "$SESSION_PROFILE"
     fi
@@ -2982,6 +2983,12 @@ account_goes() {
     return 0
 }
 
+# The accounts an uninstall is about, each once: those named, and every one
+# this script wrote down as its own (account_goes says which of them go).
+uninstall_accounts() {
+    { printf '%s\n' "$@"; cat /etc/aerieos/made-accounts 2>/dev/null || true; } | awk 'NF && !seen[$0]++'
+}
+
 # The users the agent made for the accounts (bbu- and an account's eight hex
 # digits, a name nothing else gives a user), each with its processes, its
 # Samba entry and, under /home, its home, and then the group they shared
@@ -3049,7 +3056,7 @@ shares_config_go() {
 # Without them a node can be enrolled again, here or on another
 # controller, with its stores and its mounts as they were.
 cmd_uninstall() {
-    local yes=0 stores=0 configured=0 doors=0 a p u f mounts="" session_user="" store_dirs=""
+    local yes=0 stores=0 configured=0 doors=0 a p u f mounts="" session_user="" store_dirs="" accounts=""
     for a in "$@"; do
         case "$a" in
             --yes) yes=1 ;;
@@ -3064,6 +3071,10 @@ cmd_uninstall() {
     # none had builder, while one enrolled with --session-user none has
     # none at all, and its machine's own builder is not ours.
     session_user="$(python3 -c 'import json; d = json.load(open("/etc/aerieos/node.json")); print(d["session_user"] if "session_user" in d else "builder")' 2>/dev/null || true)"
+    # ...and its job account, and any other this script made here: where a
+    # second enrollment moved the sessions to another account the first stayed
+    # behind, and the next one took a new name.
+    accounts="$(uninstall_accounts "$DOCKER_USER" "$session_user")"
     store_dirs="$(python3 -c 'import json; print(" ".join(sorted(set(str(v) for v in (json.load(open("/etc/aerieos/node.json")).get("stores") or {}).values() if str(v).startswith("/")))))' 2>/dev/null || true)"
     for p in $(ours); do
         case "$p" in
@@ -3074,7 +3085,7 @@ cmd_uninstall() {
     say "uninstall AerieOS from this machine"
     printf '   goes:  the agent and its unit, the session firewall rules and the sessions'"'"' own networks,\n'
     printf '          the account%s %s with their homes (those AerieOS made), each person'"'"'s own user, /etc/aerieos, and this tool,\n' \
-        "${session_user:+s}" "${DOCKER_USER}${session_user:+ and ${session_user}}"
+        "$([ "$(printf '%s\n' "$accounts" | wc -l)" -lt 2 ] || printf s)" "$(printf '%s\n' "$accounts" | paste -sd, - | sed 's/,/, /g; s/\(.*\), /\1 and /')"
     printf '          and the serving of the shares AerieOS made (their folders stay)\n'
     [ "$stores" = 1 ] && printf '   also:  the stores on this disk (%s), /workspace, /var/lib/aerieos\n' "${store_dirs:- none}"
     [ "$configured" = 1 ] && printf '   also:  the mounts AerieOS used (%s), the runners, the GPU display\n' "${mounts:- none}"
@@ -3167,12 +3178,12 @@ cmd_uninstall() {
     # was here before AerieOS is somebody's own, and may be the very shell
     # running this uninstall.
     say "ending the accounts' processes"
-    for u in "$session_user" "$DOCKER_USER"; do
+    for u in $accounts; do
         account_goes "$u" || continue
         pkill -TERM -u "$u" 2>/dev/null || true
     done
     sleep 2
-    for u in "$session_user" "$DOCKER_USER"; do
+    for u in $accounts; do
         account_goes "$u" && pkill -KILL -u "$u" 2>/dev/null || true
     done
     if [ "$configured" = 1 ]; then
@@ -3211,7 +3222,7 @@ cmd_uninstall() {
     say "removing the accounts and their homes"
     shares_config_go
     account_users_go
-    for u in "$session_user" "$DOCKER_USER"; do
+    for u in $accounts; do
         account_goes "$u" say || continue
         case "$(getent passwd "$u" | cut -d: -f6)" in
             /home/*) userdel -r "$u" >/dev/null 2>&1 || userdel "$u" >/dev/null 2>&1 || true ;;
