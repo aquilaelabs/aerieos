@@ -145,6 +145,12 @@ function findingsRulesHtml(rows, limit = Infinity){
   // `limit`: the first so many rules alone, a list built a page at a time
   // (pageLimit).
   let html = "";
+  // A message is drawn as it was written but for a link in Markdown, which
+  // is how Trivy writes one: its words, leading where a rule's link may.
+  const said = m => String(m).split(/(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/i).map((p, i) => {
+    const [, words, to] = i % 2 ? p.match(/^\[([^\]]+)\]\((.+)\)$/) || [] : [];
+    return to ? `<a href="${esc(fxLink(to))}" target="_blank" rel="noopener">${esc(words)}</a>` : esc(p);
+  }).join("");
   for (const rid of order.slice(0, limit)){
     const hits = rules[rid];
     const f = hits[0];
@@ -162,7 +168,7 @@ function findingsRulesHtml(rows, limit = Infinity){
             href="https://nvd.nist.gov/vuln/detail/${esc(c)}">${esc(c)}</a>`).join("")}
         ${hits.length > 1 ? `<div>${hits.map(h => `<div class="loc">${esc(h.path)}:${esc(h.line)}</div>`).join("")}</div>` : ""}
         ${f.message && f.message !== f.desc
-            ? `<div class="msg">${esc(f.message)}</div>` : ""}
+            ? `<div class="msg">${said(f.message)}</div>` : ""}
       </div>
     </details>`;
   }
