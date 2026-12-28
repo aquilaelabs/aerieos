@@ -19,6 +19,7 @@
 - After Remove on the Scanners page, the Analysis page went on listing what that node had found until it was loaded again (86eae1d)
 - Remove on an Installed row asked whether to Uninstall, and taking a pack of your own off said it left the catalog, where it never was. An install's notice names the tool once, by its name and not its id (4813c5d)
 - aerie toolchains install typed at a node, in the shell of the account its sessions run as, put the toolchain into that account's home, where nothing used it. It goes into the node's own store, and a shell that does not know the store or may not write it is refused (ad5b539)
+- On a machine enrolled since its toolchains have a folder of their own, a login as the account its sessions run as found no aerie until its storage was changed once (fbcb0ea)
 - Uninstalling a node left an account AerieOS had made there where its sessions had since moved to another, and the next enrollment took a new name beside it (ccd664d)
 - A VM just made read as made while it booted, and starting it failed with Domain is already active: it reads as starting, and a start of one that runs is done (f2c0640)
 
