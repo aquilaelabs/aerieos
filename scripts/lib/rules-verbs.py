@@ -63,7 +63,7 @@ RULE_FLAGS = ("--files", "--words", "--doc", "--check", "--refuse", "--replaces"
 
 
 def rule_words(words, usage):
-    said, flags, i, plain = [], {}, 0, False
+    said, flags, i, plain, last = [], {}, 0, False, ""
     while i < len(words):
         w = words[i]
         if not plain and w == "--":
@@ -74,9 +74,15 @@ def rule_words(words, usage):
                 sys.exit(f"{SAY} ERROR: aerie rules does not take {w}; it takes {', '.join(RULE_FLAGS)}\n{usage}")
             if i + 1 >= len(words):
                 sys.exit(f"{SAY} ERROR: {w} needs its value after it\n{usage}")
-            flags[w[2:]] = words[i + 1]
+            if said and not flags:
+                last = w
+            flags[w[2:]], last = words[i + 1], last and w
             i += 2
             continue
+        # The rule's words said already and one more behind a flag's value: a
+        # list written with spaces, whose second word went into the rule.
+        if last and not plain:
+            sys.exit(f"{SAY} ERROR: {last} takes one value, and {w} came after it: quote a list, {last} \"{flags[last[2:]]} {w}\"\n{usage}")
         said.append(w)
         i += 1
     return " ".join(said), flags

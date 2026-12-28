@@ -52,6 +52,13 @@ class Words(unittest.TestCase):
         self.assertEqual(self.run_it(["run", "them", "--files", "test/", "--why", "speed"])[0],
                          ("run them", {"files": "test/", "why": "speed"}))
 
+    def test_a_list_not_quoted_is_refused_and_not_put_in_the_rule(self):
+        got, why = self.run_it(["the", "rule", "--files", "a", "b", "--words", "w"])
+        self.assertIsNone(got)
+        self.assertIn('--files takes one value, and b came after it: quote a list, --files "a b"', why)
+        self.assertEqual(self.run_it(["the", "rule", "--files", "a b", "--words", "w"])[0], ("the rule", {"files": "a b", "words": "w"}))
+        self.assertEqual(self.run_it(["--files", "a", "the", "rule"])[0], ("the rule", {"files": "a"}), "the rule after its flags")
+
     def test_after_two_dashes_every_word_is_the_rules(self):
         self.assertEqual(self.run_it(["--", "--weird", "rule"])[0], ("--weird rule", {}))
 
