@@ -1026,6 +1026,27 @@ def sdk_versions(state):
     return got
 
 
+def sdk_versions_moved(state, names):
+    """The listing with `names` alone asked again: what a job that installed
+    or removed them says before its end, a third of a second a name where
+    the whole listing starts every tool there is (eight seconds on a quiet
+    node, far longer on one that has just booted). The rest is the last
+    listing's, and the census that follows the job reads it all. With no
+    listing to lay them over, or no names, the whole one is read."""
+    names = [n for n in (re.sub(r"[^A-Za-z0-9:._-]", "", n) for n in names or [] if isinstance(n, str))
+             if n and not n.startswith("-")][:40]
+    last = _READ.get("versions") or _listing_kept(state)
+    if not names or not last:
+        return sdk_versions(state)
+    with _READING:
+        got = _sdk_versions_now(state, names)
+    new = {k: v for k, v in last.items() if k not in names}
+    new.update(got)
+    _READ["versions"] = dict(new)
+    _listing_keep(state, new)
+    return new
+
+
 LISTING_KEPT = os.path.join(os.path.dirname(NODE_JSON), "toolchains-listed.json")
 _OWED = [False]
 _LISTED = [None]
@@ -1059,8 +1080,8 @@ def _listing_keep(state, got):
         log(f"toolchains: the listing could not be kept ({e}); the next start reads the store before it says hello")
 
 
-def _sdk_versions_now(state):
-    """The store's own listing, run.
+def _sdk_versions_now(state, names=()):
+    """The store's own listing, run: all of it, or the rows of `names` alone.
 
     The SAME generator the controller runs for its own list, so the two
     describe one store the same way. Before this, a node's versions came
@@ -1100,7 +1121,7 @@ def _sdk_versions_now(state):
         if not os.path.isfile(bb):
             continue
         try:
-            p = subprocess.run(["bash", bb, "toolchains", "versions"], capture_output=True,
+            p = subprocess.run(["bash", bb, "toolchains", "versions", *names], capture_output=True,
                                text=True, timeout=120, check=False, env=env, cwd="/", **who)
         except (OSError, subprocess.SubprocessError):
             return {}

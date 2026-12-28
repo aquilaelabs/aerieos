@@ -360,16 +360,18 @@ class JobTypes(unittest.TestCase):
         self.assertEqual(me.sessnet.containers_at, 0.0)
         self.assertEqual(job.ended, ("succeeded", 0, ""))
 
-    def test_a_toolchain_job_renews_the_session_half_and_says_hello(self):
+    def test_a_toolchain_job_renews_the_session_half_and_says_what_the_store_holds(self):
         for action in ("install", "remove", "", None):
             with self.subTest(action=action):
-                spec = {"action": action}
+                spec = {"action": action, "names": ["jdk"]}
                 job, _, calls = run("toolchain", spec)
                 self.assertEqual(work(calls), [("agent.toolchain", (job, spec), {}),
                                                # What an earlier release left of an agent the store now holds goes.
                                                ("agent.legacy_sweep", (), {}),
                                                ("agent.session_renew", (), {}),
-                                               ("agent.hello", (), {})])
+                                               # The store's part of the census, which the controller
+                                               # heard: no whole census is waited for (test_toolchain_census_waits).
+                                               ("agent.store_said", (["jdk"],), {})])
 
     def test_a_toolchain_check_moves_nothing(self):
         spec = {"action": "check"}

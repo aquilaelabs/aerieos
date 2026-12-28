@@ -6696,7 +6696,12 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
 # The census keys a node may send alone, between hellos (the agent's
 # statewatch): what changes on a machine by itself, with no job to ask for
 # a hello after it. A new one goes here and in the agent's PARTS.
-PART_KEYS = frozenset(("vms", "vms_other", "array"))
+# ...and what a job that changed the toolchain store says of it before its
+# end (the agent's census.store_part): the store's keys alone, so the job
+# does not wait for the whole census to say what landed.
+STORE_KEYS = frozenset(("toolchains", "store_dirs", "sysdeps", "images",
+                        "toolchain_versions", "toolchain_verified", "toolchain_receipts"))
+PART_KEYS = frozenset(("vms", "vms_other", "array")) | STORE_KEYS
 
 
 def part(nid, said):
@@ -6705,10 +6710,13 @@ def part(nid, said):
     cleaners and laid over the record its last hello left, the rest of
     which stands. Only PART_KEYS are taken; the whole census is hello's.
     Nothing is written, and no page told, when what it says is what the
-    record says already."""
+    record says already. `heard` is each key of what was said that is taken
+    alone, changed or not: an agent that sent the store's keys reads there
+    whether this controller takes them, or say hello instead."""
     if not isinstance(said, dict):
         return {"error": "part is the census keys that changed, by name"}
     c = _finite({k: v for k, v in said.items() if k in PART_KEYS})
+    heard = sorted(c)
     new = {}
     for keys, clean in CENSUS:
         if not any(k in c for k in keys) or not all(k in PART_KEYS for k in keys):
@@ -6732,11 +6740,11 @@ def part(nid, said):
         # Before its first hello there is no census to lay it over; that
         # hello is on its way and carries the same.
         if not rep.get("at"):
-            return {"ok": True, "took": []}
+            return {"ok": True, "took": [], "heard": heard}
         new = {k: v for k, v in new.items() if rep.get(k) != v}
         ctr = bool(dig) and dig != rep.get("ctr_digest")
         if not new and not ctr:
-            return {"ok": True, "took": []}
+            return {"ok": True, "took": [], "heard": heard}
         rep.update(new)
         if ctr:
             rep["ctr_digest"] = dig
@@ -6744,7 +6752,7 @@ def part(nid, said):
         _exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), nid))
     if new:
         _bump()
-    return {"ok": True, "took": sorted([*new, *(["ctr_digest"] if ctr else [])])}
+    return {"ok": True, "took": sorted([*new, *(["ctr_digest"] if ctr else [])]), "heard": heard}
 
 
 def store_merge(census, free, totals):

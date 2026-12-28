@@ -933,7 +933,11 @@ class WorkMixin:
                 job.say(f"== bb-sandbox {verb} {action} {pkg}\n")
                 if self._sh(job, [SANDBOX_BIN, verb, action, *([pkg] if pkg else [])], timeout=2400):
                     bad += 1
-        self.hello()
+        # The machine's own two are the whole census's to read (the driver,
+        # the card, what a container is given); what the store holds is said
+        # by the job's end (jobs.py), read after this job has let go of it.
+        if own:
+            self.hello()
         if bad:
             job.say(f"{bad} of {len(names) + len(own)} did not {action}\n")
             return "failed", 1

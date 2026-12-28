@@ -422,12 +422,16 @@ class Job(threading.Thread):
                     # the store now holds goes, so the store's is what runs.
                     self.agent.legacy_sweep()
                     self.agent.session_renew()
-                    # The census before the end: the controller says which
-                    # names landed from what the store holds, and read from
-                    # the census of before the job, a toolchain that had
-                    # just landed read as failed until the next hello
-                    # (Build-Tools, installed, said failed).
-                    self.agent.hello()
+                    # What the store holds now, said before the end: the
+                    # controller says which names landed from it, and read
+                    # from the census of before the job, a toolchain that
+                    # had just landed read as failed until the next hello
+                    # (Build-Tools, installed, said failed). The store's
+                    # part alone, the rest of the census following beside
+                    # the loop; the whole census here where the controller
+                    # takes no part of the store alone.
+                    if not self.agent.store_said(spec.get("names")):
+                        self.agent.hello()
             elif kind in ("agent-login", "agent-logout"):
                 # A coding agent's sign-in and sign-out: one pair of jobs
                 # for every agent, the spec naming which, and only one this

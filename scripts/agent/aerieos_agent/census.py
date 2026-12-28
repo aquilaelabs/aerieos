@@ -32,7 +32,7 @@ from .stores import _stores, console_said, noexec, store_dirs, tc_root
 from .controller import KEY_PIN
 from .base import CHANNEL
 from .backends import _have, net_backend, pkg_backend
-from .toolchains import _toolchains, pack_steps, sdk_images, sdk_receipts, sdk_verified, sdk_versions, sysdeps_now
+from .toolchains import _toolchains, pack_steps, sdk_images, sdk_receipts, sdk_verified, sdk_versions, sdk_versions_moved, sysdeps_now
 from .gpu import (
     _gpu_card,
     _gpu_container,
@@ -320,6 +320,23 @@ def channel_now(state):
         if CHANNEL.get("why"):
             out["why"] = str(CHANNEL["why"])[:120]
     return out
+
+
+def store_part(state, names):
+    """The census's keys that are read off the toolchain store, and nothing
+    else: what a job that installed or removed `names` there changed, read in
+    a couple of seconds and said before the job's end (Agent.store_said). The
+    whole census asks the machine everything (docker, its disks, its VMs,
+    its network), a minute on a busy node, and a job that had finished its
+    work read as running for all of it. The controller takes these keys
+    alone (nodes.STORE_KEYS, which a test holds to this)."""
+    return {"toolchains": _toolchains(state),
+            "store_dirs": store_dirs(state),
+            "sysdeps": sysdeps_now(state),
+            "images": sdk_images(state),
+            "toolchain_versions": sdk_versions_moved(state, names),
+            "toolchain_verified": sdk_verified(state),
+            "toolchain_receipts": sdk_receipts(state)}
 
 
 def census(state):

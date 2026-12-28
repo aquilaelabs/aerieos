@@ -187,7 +187,7 @@ class Part(unittest.TestCase):
     def test_a_part_is_laid_over_the_census_and_the_rest_stands(self):
         rev = nodes._rev[0]
         r = nodes.part(self.nid, {"vms": [dict(VM, state="shut off", ip="")]})
-        self.assertEqual(r, {"ok": True, "took": ["vms"]})
+        self.assertEqual(r, {"ok": True, "took": ["vms"], "heard": ["vms"]})
         rep = nodes.node(self.nid)["reported"]
         self.assertEqual((rep["vms"][0]["state"], rep["vms"][0]["ip"]), ("shut off", ""))
         self.assertEqual((rep["cpu"], rep["hostname"]), (2, "box"))
@@ -198,6 +198,33 @@ class Part(unittest.TestCase):
         rev = nodes._rev[0]
         self.assertEqual(nodes.part(self.nid, {"vms": [dict(VM, state="shut off")]})["took"], [])
         self.assertEqual(nodes._rev[0], rev)
+
+    def test_what_a_toolchain_job_changed_in_the_store_is_taken_alone_and_said_heard(self):
+        """The store's keys, said by a job before its end: laid over the
+        census, the rest standing, and named in `heard` changed or not, which
+        is how the agent knows this controller takes them."""
+        store = {"toolchains": {"java": "21.0.4"}, "store_dirs": {"top": ["jdk", "gemini"], "android": []},
+                 "sysdeps": {"family": "apt", "unmet": {}}, "images": [],
+                 "toolchain_versions": {"jdk": "21.0.4", "gemini": "2931b46a"},
+                 "toolchain_verified": {}, "toolchain_receipts": {}}
+        self.assertEqual(set(store), set(nodes.STORE_KEYS))
+        r = nodes.part(self.nid, store)
+        self.assertEqual(r["heard"], sorted(store))
+        self.assertIn("toolchain_versions", r["took"])
+        rep = nodes.node(self.nid)["reported"]
+        self.assertEqual((rep["toolchain_versions"]["gemini"], rep["store_dirs"]["top"], rep["hostname"]),
+                         ("2931b46a", ["jdk", "gemini"], "box"))
+        again = nodes.part(self.nid, store)
+        self.assertEqual((again["took"], again["heard"]), ([], sorted(store)), "the same again is heard and writes nothing")
+
+    def test_the_agent_s_store_part_is_those_keys(self):
+        census = agent.module("census")
+        for name in ("_toolchains", "store_dirs", "sysdeps_now", "sdk_images", "sdk_verified", "sdk_receipts"):
+            setattr(census, name, lambda state: {})
+        asked = []
+        census.sdk_versions_moved = lambda state, names: asked.append(names) or {}
+        self.assertEqual(set(census.store_part({}, ["gemini"])), set(nodes.STORE_KEYS))
+        self.assertEqual(asked, [["gemini"]], "the versions asked again are the job's names alone")
 
     def test_only_the_keys_that_change_by_themselves_are_taken(self):
         r = nodes.part(self.nid, {"cpu": 64, "hostname": "other", "features": {"vmhost": {"installed": True}}})

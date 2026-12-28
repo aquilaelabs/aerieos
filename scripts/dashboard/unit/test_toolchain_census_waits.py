@@ -62,6 +62,28 @@ class Readings(unittest.TestCase):
             tc.sdk_versions({})
             self.assertFalse(tc.listing_owed(), "the store is read before the hello, as with none")
 
+    def test_a_job_s_names_are_asked_again_alone_and_laid_over_the_listing(self):
+        """What a job installed or removed is said before its end from the
+        last listing with its names alone asked again: the whole listing
+        starts every tool there is."""
+        asked = []
+        rows = {"gemini": "2931b46a"}
+        tc._sdk_versions_now = lambda state, names=(): asked.append(list(names)) or (
+            {"jdk": "21.0.4", "gemini": "61363381", "go": "1.27"} if not names else {n: rows[n] for n in names if n in rows})
+        self.assertEqual(tc.sdk_versions({})["gemini"], "61363381")
+        got = tc.sdk_versions_moved({}, ["gemini", "--help", 7, "go"])
+        self.assertEqual(asked, [[], ["gemini", "go"]], "the job's names, and nothing that is not a name")
+        self.assertEqual(got, {"jdk": "21.0.4", "gemini": "2931b46a"}, "the new one, the rest as listed, and what left is gone")
+        self.assertEqual(tc.sdk_versions({}), {"jdk": "21.0.4", "gemini": "61363381", "go": "1.27"}, "the next census reads it all")
+        tc._READ.clear()
+        self.assertEqual(tc._listing_kept({}), {"jdk": "21.0.4", "gemini": "61363381", "go": "1.27"})
+
+    def test_with_no_listing_to_lay_them_over_the_whole_one_is_read(self):
+        asked = []
+        tc._sdk_versions_now = lambda state, names=(): asked.append(list(names)) or {"jdk": "21"}
+        self.assertEqual(tc.sdk_versions_moved({}, ["jdk"]), {"jdk": "21"})
+        self.assertEqual(asked, [[]])
+
     def test_a_job_waits_for_a_reading_under_way(self):
         inside, go, order = threading.Event(), threading.Event(), []
 
@@ -113,6 +135,96 @@ class Readings(unittest.TestCase):
             jobs.log = was
         self.assertEqual(seen, [1], "the store is marked as changing while the job's own work runs")
         self.assertEqual(tc._CHANGING[0], 0, "and given back however the job ends")
+
+    def ended(self, heard):
+        """A toolchain job that installed something, to its end: what the
+        agent was asked for after the work."""
+        said = []
+
+        class Ctl:
+            def call(self, verb, body=None, timeout=30):
+                return 200, {}
+
+        class Agent:
+            ctl = Ctl()
+
+            def toolchain(self, job, spec):
+                return "succeeded", 0
+
+            def legacy_sweep(self):
+                pass
+
+            def session_renew(self):
+                pass
+
+            def store_said(self, names):
+                said.append(("store", names, tc._CHANGING[0]))
+                return heard
+
+            def hello(self, taken=None):
+                said.append(("hello",))
+        j = jobs.Job(Agent(), {"id": "j_2", "type": "toolchain", "spec": {"action": "install", "names": ["gemini"]}})
+        j.report = lambda *a, **k: None
+        was = jobs.log
+        jobs.log = lambda *a, **k: None
+        try:
+            with contextlib.suppress(Exception):
+                j.run()
+        finally:
+            jobs.log = was
+        return said
+
+    def test_a_job_that_changed_the_store_says_the_store_alone_before_its_end(self):
+        """The whole census, a minute on a busy node, was taken before the
+        job could end: its log was finished and its row still running."""
+        self.assertEqual(self.ended(True), [("store", ["gemini"], 0)],
+                         "the store's part, read after the job let go of the store, and no census waited for")
+
+    def test_a_controller_that_takes_no_part_of_the_store_is_said_hello_as_before(self):
+        self.assertEqual(self.ended(False), [("store", ["gemini"], 0), ("hello",)])
+
+
+class StoreSaid(unittest.TestCase):
+    """Agent.store_said: the store's part read, the whole census asked for
+    beside the loop, then the part to the controller, and whether it heard
+    it."""
+    def said(self, status, answer, part=None):
+        mod = agent.module("agent")
+        calls = []
+        was = mod.store_part
+        self.addCleanup(lambda: setattr(mod, "store_part", was))
+        mod.store_part = part or (lambda state, names: calls.append(("read", names)) or {"toolchain_versions": {"gemini": "2931b46a"}})
+
+        class Ctl:
+            def call(self, verb, body=None, timeout=30):
+                calls.append((verb, body))
+                return status, answer
+
+        class Node:
+            state, ctl = {}, Ctl()
+
+            def hello_again(self, why):
+                calls.append(("again",))
+        return mod.Agent.store_said(Node(), ["gemini"]), calls
+
+    def test_heard_is_true_and_the_census_is_asked_for_before_the_part_is_sent(self):
+        ok, calls = self.said(200, {"ok": True, "took": [], "heard": ["store_dirs", "toolchain_versions"]})
+        self.assertTrue(ok)
+        self.assertEqual(calls, [("read", ["gemini"]), ("again",),
+                                 ("part", {"part": {"toolchain_versions": {"gemini": "2931b46a"}}})])
+
+    def test_a_controller_from_before_or_one_that_did_not_answer_is_false(self):
+        for status, answer in ((200, {"ok": True, "took": []}), (404, {}), (0, None), (200, {"error": "no such node"})):
+            self.assertFalse(self.said(status, answer)[0], (status, answer))
+
+    def test_a_store_that_could_not_be_read_is_false_and_nothing_is_sent(self):
+        def broken(state, names):
+            raise OSError("the share went away")
+        was = agent.module("agent").log
+        agent.module("agent").log = lambda *a, **k: None
+        self.addCleanup(lambda: setattr(agent.module("agent"), "log", was))
+        ok, calls = self.said(200, {"heard": ["toolchain_versions"]}, part=broken)
+        self.assertEqual((ok, calls), (False, [("again",)]))
 
 
 if __name__ == "__main__":

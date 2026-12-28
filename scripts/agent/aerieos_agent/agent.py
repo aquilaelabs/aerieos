@@ -22,7 +22,7 @@ from .stores import STATE_LOCK, console_said, load_state, pin_release, pin_spare
 from .toolchains import listing_owed, share_images, tc_replace
 from .sessnet import SessionNet, session_net_kept
 from .runners import RunnersMixin, runner_dirs
-from .census import Sampler, census
+from .census import Sampler, census, store_part
 from .jobs import Job
 from .ftp import FtpServers
 from .wssync import WorkspaceSync
@@ -969,6 +969,29 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
                 self.census_again = True     # ...said as it lands, and one more after it
         log(f"hello again: {why}")
         self.hello_at = 0
+
+    def store_said(self, names):
+        """After a job that changed the toolchain store: the store's part of
+        the census said alone, before the job's end, and the whole census
+        asked for beside the loop. True when the controller has it. The
+        whole census was taken here, twice, before the job could end: over a
+        minute on a busy node with the log finished and the row still
+        running. A controller from before it took these keys alone does not
+        say it heard them, and False has the job say hello as it did."""
+        try:
+            part = store_part(self.state, names)
+        except Exception as e:                                   # noqa: BLE001 (the hello says it then)
+            log(f"the store's part of the census could not be read: {type(e).__name__}: {e}")
+            part = None
+        # Asked for once the part is read, so the census it starts does not
+        # hold the store's readings while this one waits for them, and before
+        # the part is sent: a census on its way from before the job is let go
+        # as it lands, where it would put the old store back over the part.
+        self.hello_again("a toolchain job changed the store")
+        if part is None:
+            return False
+        st, r = self.ctl.call("part", {"part": part}, timeout=30)
+        return st == 200 and isinstance(r, dict) and "toolchain_versions" in (r.get("heard") or [])
 
     def running(self):
         with self.lock:
