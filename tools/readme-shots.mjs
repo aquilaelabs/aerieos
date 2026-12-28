@@ -20,7 +20,8 @@
 // card shows, all of them when unset; the account's tab strip is cut to its
 // one workspace shell, so the account's own layout is untouched and no new
 // terminal is left running. README_SHOT_PROJECT names the project the
-// notebook picture opens (the first one shown otherwise), README_SHOT_VIEW
+// notebook picture opens (the first one shown otherwise) and the terminal
+// picture lists the folder of, README_SHOT_VIEW
 // the view it opens on (roadmap otherwise), README_SHOT_OPEN the number of a
 // roadmap item to show unfolded, with its steps.
 // README_SHOT_HOST is the host the terminal picture's prompt names (the
@@ -192,7 +193,9 @@ const shoot = async (page, file, { keep = false } = {}) => {
   console.log(file, 'theme:', await page.evaluate(() => document.documentElement.dataset.theme || '(default)'), 'addresses left: 0');
 };
 const desk = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
-{ const { ctx, page } = await open({ viewport: { width: 1440, height: 1160 }, deviceScaleFactor: 1 });
+// Home is taller than the rest, to show its cards whole: README_SHOT_HOME_HEIGHT where an instance's Home is shorter or longer than that.
+const HOME_H = Math.min(2400, Math.max(600, +process.env.README_SHOT_HOME_HEIGHT || 1160));
+{ const { ctx, page } = await open({ viewport: { width: 1440, height: HOME_H }, deviceScaleFactor: 1 });
   // Its containers tile asks the nodes: the picture waits for their answer.
   await page.waitForFunction(() => !document.body.textContent.includes('asking the nodes'), null, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(3000); await shoot(page, 'dashboard.png'); await ctx.close(); }
@@ -228,7 +231,7 @@ if (process.env.README_SHOT_SCREEN){
 { const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'dash');
   await page.waitForTimeout(1200); await shoot(page, 'phone-dashboard.png'); await ctx.close(); }
 { const { ctx, page, opened } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'terminal');
-  const typed = await shell(page, 'ls /workspace/droid'); await shoot(page, 'phone-terminal.png');
+  const typed = await shell(page, `ls /workspace/${/^[A-Za-z0-9._-]{1,60}$/.test(process.env.README_SHOT_PROJECT || '') ? process.env.README_SHOT_PROJECT : 'droid'}`); await shoot(page, 'phone-terminal.png');
   if (typed && !opened) await unshell(page);
   if (opened) await page.evaluate(async () => { const t = tabs.find(x => x.kind === 'term'); if (t) await endSession(sessionOf(t.arg)); });
   await ctx.close(); }
