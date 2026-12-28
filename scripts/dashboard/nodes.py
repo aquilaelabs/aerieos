@@ -6575,6 +6575,9 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
         beat = {k: rep[k] for k in ("sessions", "published", "sync", "sync_drain", "sync_clean") if k in rep}
         rep = _census(census)
         rep["at"] = census_at
+        # ...and which build of the controller read it: another keeps what
+        # that one dropped (reread).
+        ag["read_by"] = str(bundle_digest() or "")
         # A pool marked with the id this controller's restored state keeps
         # is its own from before, never another install's.
         st = rep.get("os_stick")
@@ -6983,6 +6986,7 @@ def heartbeat(nid, sample, addr, running=0):
     if n.get("live") is False:
         _revived(nid)
     relay_look(nid)
+    reread(nid, ag)
     with contextlib.suppress(Exception):
         auto_update(nid)
     if moved:
@@ -7710,6 +7714,21 @@ SIGNIN_JOBS = frozenset((agents.LOGIN_JOB, agents.LOGOUT_JOB))
 # gate, cleared when the agent is told; in memory because it is a nudge, not
 # a fact worth surviving a restart.
 _hello_wanted = {}
+
+
+_reread = set()
+
+
+def reread(nid, ag):
+    """A node's census asked for once where another build of this controller
+    read the one kept: what an agent reports and that build did not keep was
+    gone until the next ten-minute hello, and a press that needs it was
+    refused with "update its agent" though the agent was the newest."""
+    if nid in _reread:
+        return
+    _reread.add(nid)
+    if ag.get("read_by") != str(bundle_digest() or ""):
+        ask_hello(nid)
 
 
 def ask_hello(node_id):
