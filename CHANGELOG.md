@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A node's nginx page lists its own hostnames alone, as it does its routes and certificates. It was one list for every node. A name may be on two nodes' lists, and adding one says where else it is routed (863edfd)
+
 ### Fixed
 
 - A coding agent that asks at its own keyboard and tells no hook of it is on the bell as asking you, where its catalog entry says how its terminal's title shows it (b68bae6)
@@ -27,6 +31,7 @@
 ### Upgrading
 
 - A container whose data was kept at the root of its machine's disk (its compose file binds ${AERIE_DEV_DATA}/..., on a machine that runs an SSH server) is stopped at its next Up or Rebuild while that data is copied into its own folder, which needs the room for a second copy. The first folder is left for you to remove. Where it was one of the machine's own folders (/home, /srv and the like) the job stops and says what to copy by hand (4cc746d)
+- Your hostnames go to the nodes whose routes use them. One no route uses goes to every node whose nginx holds a route or a certificate: delete it where it is not wanted (863edfd)
 
 ## 0.9.0-dev.8042: 2026-12-27
 
