@@ -13,8 +13,9 @@ for a node the session token, the name and the owner mark). This module only car
     kind and the words) and the minute, then spliced byte for byte.
 
 The wire is the same at every hop: binary frames, the browser's a type
-byte (0 keys, 1 a resize as JSON) and its body, the terminal's the pty's
-bytes; the close says why it ended. `alive`, asked every few seconds,
+byte (0 keys, 1 a resize as JSON, and to a log followed here 2 and 3, its
+tab off the screen and back) and its body, the terminal's the pty's bytes;
+the close says why it ended. `alive`, asked every few seconds,
 ends a terminal whose grant was taken away while it was open (step 9).
 """
 import base64
@@ -246,6 +247,9 @@ def node(conn, *, host, port, key, kind, words, cols, rows, alive, extra=None, p
 # (text, ended): the whole log as it is now, and why it will not grow again
 # ("" while it may). A log that is not the same text grown is drawn again.
 FOLLOW_S = 1.0
+# A followed log's tab leaving the screen and coming back, a message's first
+# byte beside a terminal's 0 (input) and 1 (its size).
+PAUSE, RESUME = b"\x02", b"\x03"
 
 
 def _crlf(text):
@@ -253,13 +257,17 @@ def _crlf(text):
 
 
 def term_follow(conn, read, alive=None):
-    sent, frames = "", Frames()
+    sent, frames, paused = "", Frames(), False
     check = time.monotonic() + CHECK_S
     conn.settimeout(FOLLOW_S)
     try:
         while True:
+            # Paused while its tab is not on screen: what was sent stays and
+            # nothing is read. A machine's log is a job there for every read,
+            # and one tab left behind another queued one every ten seconds
+            # for days.
             try:
-                text, ended = read()
+                text, ended = (sent, "") if paused else read()
             except Exception as e:                                  # noqa: BLE001
                 return close(conn, f"the log could not be read: {e}"[:120])
             text = str(text or "")
@@ -290,5 +298,7 @@ def term_follow(conn, read, alive=None):
                     return None
                 if op == 9:
                     conn.sendall(frame(data, 10))
+                if op in (1, 2) and data[:1] in (PAUSE, RESUME):
+                    paused = data[:1] == PAUSE
     except OSError:
         return None

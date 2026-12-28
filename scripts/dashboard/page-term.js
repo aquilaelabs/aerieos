@@ -314,7 +314,7 @@ function termMount(el, t, key){
     term.onRender(() => termLinksLive(rec));
     term.onResize(({cols, rows}) => termSend(rec, 1, new TextEncoder().encode(JSON.stringify({cols, rows}))));
     // Its box changes size with the pane, the dock and the keyboard.
-    rec.ro = new ResizeObserver(() => termFitSoon(rec));
+    rec.ro = new ResizeObserver(() => { termFitSoon(rec); termLogSeen(rec); });
     rec.ro.observe(el.querySelector(".xhost"));
     termFit(rec);
     termTouch(rec);
@@ -607,11 +607,24 @@ function termConnect(rec){
   const ws = new WebSocket(termUrl(rec.t, rec.term.cols, rec.term.rows));
   ws.binaryType = "arraybuffer";
   rec.ws = ws;
+  rec.unseen = false;
+  ws.onopen = () => { if (rec.ws === ws) termLogSeen(rec); };
   ws.onmessage = e => { if (rec.ws === ws && !rec.gone) termOut(rec, new Uint8Array(e.data)); };
   ws.onclose = e => {
     if (rec.ws !== ws) return;
     termEnded(rec, e.reason || (e.code === 1006 ? "the connection dropped" : "the terminal ended"));
   };
+}
+
+// A log the controller reads again every few seconds is read only while its
+// tab is on screen (termws.term_follow's pause): a machine's is a job there
+// each time. A running container's comes as it is written and needs none.
+function termLogSeen(rec){
+  if (!termLog(rec.t) || /^log:ctr:/.test(rec.t.arg) || rec.ws?.readyState !== WebSocket.OPEN) return;
+  const unseen = document.hidden || !rec.el.querySelector(".xhost")?.clientHeight;
+  if (unseen === !!rec.unseen) return;
+  rec.unseen = unseen;
+  termSend(rec, unseen ? 2 : 3, new Uint8Array(0));
 }
 
 // A terminal's socket shut: one still connecting is shut as it opens, since

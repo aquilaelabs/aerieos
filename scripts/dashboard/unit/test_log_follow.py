@@ -56,6 +56,27 @@ class Follow(unittest.TestCase):
         termws.term_follow(c, lambda: next(steps))
         self.assertEqual(c.payloads()[1], (2, b"\x1b[2J\x1b[Hxyz\r\n"))
 
+    def test_a_tab_off_screen_is_read_for_no_more_until_it_is_back(self):
+        # What the browser says, one message a turn: nothing, away, twice
+        # nothing, back, and then the end.
+        said = iter([None, b"\x02", None, None, b"\x03", None])
+        c, reads = Conn(), []
+
+        def recv(_n):
+            m = next(said)
+            if m is None:
+                raise TimeoutError()
+            return bytes([0x82, 0x80 | len(m), 0, 0, 0, 0]) + m
+        c.recv = recv
+
+        def read():
+            reads.append(1)
+            n = len(reads)
+            return "line\n" * n, "done" if n == 4 else ""
+        termws.term_follow(c, read)
+        self.assertEqual(len(reads), 4, "two before it left, two after it came back, none between")
+        self.assertEqual([d for op, d in c.payloads() if op == 2][:4], [b"line\r\n"] * 4, "and nothing drawn twice or lost")
+
     def test_a_grant_that_goes_ends_it(self):
         termws.CHECK_S, was = 0, termws.CHECK_S
         self.addCleanup(lambda: setattr(termws, "CHECK_S", was))

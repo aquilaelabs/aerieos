@@ -435,6 +435,19 @@ await section("A log in the dock", async () => {
   const second = await seen(/log-follow-second/);
   const ro = await page.evaluate(() => [...TERMS.values()].find(r => r.t.arg === 'log:controller')?.term?.options.disableStdin === true);
   ok(first && second && ro, `the controller's log opens in the dock, read-only, and follows what is written to it (${first} ${second} ${ro})`);
+  // Off the screen it is read for no more (a machine's log is a job there for
+  // every read), and what came meanwhile is there when it is back.
+  const away = () => page.evaluate(() => [...TERMS.values()].find(r => r.t.arg === 'log:controller')?.unseen);
+  await page.evaluate(() => dockToggle(false));
+  const left = await until(async () => await away() === true, 10000, 100);
+  await page.waitForTimeout(1500);
+  appendFileSync(found(`${DIR}/state/logs`, '{slug}.log'), 'log-follow-third\n');
+  await page.waitForTimeout(3000);
+  const still = !/log-follow-third/.test(await logText());
+  await page.evaluate(() => dockToggle(true));
+  const third = await seen(/log-follow-third/);
+  ok(left && still && third && await away() === false,
+     `a log in a folded dock is not read again until the dock is open, and is whole then (${left} ${still} ${third})`);
   await page.evaluate(() => dropTab(tabs.find(t => t.arg === 'log:controller').id));
   // A kind it has no reader for ends at once, saying so.
   await page.evaluate(() => openLogTab('log:nothing', 'Log: nothing'));

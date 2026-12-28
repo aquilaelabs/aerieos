@@ -290,6 +290,7 @@ function bootMoreMenus(){
 function bootPanes(){
   // Its declarations are page-panes.js.
   document.addEventListener("visibilitychange", () => {
+    for (const rec of TERMS.values()) termLogSeen(rec);
     if (document.hidden){ hiddenAt = Date.now(); return; }
     // Only after long enough that the socket was really dropped: a quick glance
     // away keeps it, and reloading then would flash the terminal for nothing.
