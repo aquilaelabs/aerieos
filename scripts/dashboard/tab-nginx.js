@@ -88,16 +88,23 @@ function nginxBuilding(nid){
 // (drawNow, which draws its result on the click). `ahead`: a build was at
 // work when it was pressed.
 async function nginxLanded(body, j, ahead = false){
-  if (j.error){ await loadNginx(); return j; }
-  if (j.note) notify(j.note, true);
+  if (j.error){ loadNginx(); return j; }
+  // A hostname's note is a word beside a yes (another node routes it too);
+  // any other says what did not come of the press.
+  if (j.note) notify(j.note, body.action !== "host-add");
   else if (j.job){
     const what = body.action === "deploy" ? "deploying nginx" : body.action === "update" ? `updating nginx to ${j.to}` : "rebuilding nginx";
     notify(ahead ? queuedSaid(what, "the build already running") : `${what}: its row on the Containers page has the build`);
   }
   // A hostname added or deleted comes back with its node's list as it now
-  // is, so the pull-downs hold it the moment the answer lands rather than
-  // after the whole tab is read again (every node's daemon).
-  if (Array.isArray(j.hostnames) && j.node) nginxHostnames = {...nginxHostnames, [j.node]: j.hostnames};
+  // is, so the pull-downs hold it and the press is over the moment the
+  // answer lands, not after the whole tab is read again (every node's daemon).
+  if (Array.isArray(j.hostnames) && j.node){
+    nginxHostnames = {...nginxHostnames, [j.node]: j.hostnames};
+    readMoved("nginx");
+    loadNginx();
+    return j;
+  }
   // What was saved is what the row says at once, and a rebuild it started
   // says so on the pill, before the tab is read again: the read waits on
   // the node's daemon, and the row went on showing the old port.
@@ -178,8 +185,9 @@ function nginxHostPick(r){
 const NG_HOST_COLS = [{label: "Hostname"}, {label: "Routed to", w: "minmax(0,.7fr)"}, {act: true, w: "3rem"}];
 function nginxHostUse(h){
   const here = h.used.map(u => `${u.path === "/" ? "" : u.path + " to "}port ${u.port}`).join(", ");
-  const also = (h.elsewhere || []).length ? `also on ${h.elsewhere.join(", ")}` : "";
-  return here || also ? esc([here, also].filter(Boolean).join("; ")) : `<span class="dim">not routed yet</span>`;
+  const others = (h.elsewhere || []).join(", ");
+  const also = others ? ` (routed on ${others}${here ? " too" : ""})` : "";
+  return here ? esc(here + also) : `<span class="dim">${esc((others ? "nothing here" : "nothing yet") + also)}</span>`;
 }
 function nginxHostLines(){
   const rows = nginxHosts().map(h => `<div class="row nghost">${tblLine(NG_HOST_COLS, [

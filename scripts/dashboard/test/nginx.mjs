@@ -209,8 +209,26 @@ await section("a hostname being typed is still in its box after the page is read
   ok(half === 'api.exam' && whole === 'api.example.com',
      `a hostname being typed is still in its box after the page is read and drawn again, and typing goes on in it (${JSON.stringify({ half, at, whole })})`);
 });
-await page.fill(`${sect} [data-nghostnew]`, 'api.example.com');
-await page.click(`${sect} [data-nghostadd]`);
+// The tab's reads held back, as real machines' daemons hold them: the name is
+// on the list and the button free as the answer lands, not when the read does.
+await section("a hostname added is on the list before the tab is read again", async () => {
+  let held = 0;
+  const slow = async r => { held++; if (r.request().method() === 'GET') await new Promise(f => setTimeout(f, 4000)); await r.continue().catch(() => {}); held--; };
+  await page.route('**/api/nginx', slow);
+  await page.fill(`${sect} [data-nghostnew]`, 'api.example.com');
+  await page.click(`${sect} [data-nghostadd]`);
+  const quick = await page.waitForFunction(s => !!document.querySelector(s + ' .nghost [data-nghostrm="api.example.com"]')
+      && document.querySelector(s + ' [data-nghostnew]')?.value === '' && document.querySelector(s + ' [data-nghostadd]')?.disabled === false,
+      sect, { timeout: 3000, polling: 'raf' }).then(() => true, () => false);
+  ok(quick, 'a hostname added is on the list, its box empty and Add free, before the tab is read again');
+  await until(() => held === 0 ? true : null, 30000);
+  await page.unroute('**/api/nginx', slow);
+  const tone = await page.evaluate(node => {
+    nginxLanded({ action: 'host-add', node }, { ok: true, node, hostnames: nginxHosts(), note: 'www.example.com is routed on another too' });
+    return [...document.querySelectorAll('#toast .tst')].find(t => /routed on another too/.test(t.textContent))?.className || 'none';
+  }, sandbox.node);
+  ok(/\binfo\b/.test(tone), `...and a name another node routes is said as a word, not as a failure (${tone})`);
+});
 await page.waitForFunction(() => nginxHosts().some(h => h.name === 'api.example.com'), null, { timeout: 15000 });
 await page.waitForSelector(`${sect} .nghost [data-nghostrm="api.example.com"]`, { timeout: 15000 });
 // The row is drawn as the answer lands and the box emptied by the press's
