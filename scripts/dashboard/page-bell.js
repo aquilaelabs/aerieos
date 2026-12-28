@@ -337,7 +337,7 @@ function attRow(a){
   if (a.kind === "unguarded"){
     return `<div class="bnote att bad">
       <div class="bt">A session in ${esc(projLabel(a.project))} is working without its guards</div>
-      <div class="bsum">${esc(a.who ? `${a.who}'s` : "A")} ${esc(a.agent || "coding agent")} session on ${esc(a.node)} worked a turn${a.since ? `, ${esc(ago(a.since))},` : ""} with nothing heard from its hooks: nothing AerieOS refuses is refused there</div>
+      <div class="bsum">${esc(a.who ? `${a.who}'s` : "A")} ${esc(a.agent || "coding agent")} session on ${esc(a.node)}${a.since ? `, since ${esc(ago(a.since))}` : ""}: nothing AerieOS refuses is refused there</div>
       <div class="bfoot"><span>Restart it under Manage agent</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bspace="${esc(a.project)}">Open the space</a></span></div></div>`;
