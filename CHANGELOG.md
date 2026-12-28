@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A coding agent that asks at its own keyboard and tells no hook of it is on the bell as asking you, where its catalog entry says how its terminal's title shows it (b68bae6)
+- A terminal popped out into its own window, and the phone app's terminal, take the size, cursor and colors saved under Profile, Your terminal, and follow one saved or a scheme switched while they are open. They were one size on one dark ground (c4724f9)
+- Running a node's enroll script again without --session-user could make somebody's own account on that machine, one called builder, the account sessions run as, where the first run had left it alone. A run again keeps the account the node has, and gives the sessions back theirs where an earlier one had taken it (e8608d9)
+- A bare-metal install on a machine that has an account called builder ended as done and could run no session: it takes the next free name now. One installed so is mended by its installer run again with --install --session-user and a free name, and its spaces' cards say so (e8608d9)
+- A shell's greeting no longer says to type claude, which an install may not have (030117e)
+
 ## 0.9.0-dev.8042: 2026-12-27
 
 ### Added
