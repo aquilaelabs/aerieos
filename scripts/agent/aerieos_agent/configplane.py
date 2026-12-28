@@ -735,6 +735,7 @@ class ConfigPlaneMixin:
             return                       # no sessions on a hosting-only node
         with self.tool_lock:
             self._refresh_session_tool()
+        self.write_session_profile()
 
     def _refresh_session_tool(self):
         user = self.session_account()
@@ -1000,10 +1001,12 @@ class ConfigPlaneMixin:
     def write_session_profile(self, job=None):
         """The console shell's PATH line, from where the toolchain store IS.
         The provisioner writes this file once, naming the store it was
-        given; a Storage apply that moves the store left it naming the old
-        one, so a shell as the session account had no bb. Rewritten
-        from the agent's own record after every apply, root only, and left
-        alone where the file was never written (a guest node)."""
+        given, before this machine had its own folder in it; so a shell as
+        the session account found no aerie there, nor where a Storage apply
+        had moved the store. Rewritten from the agent's own record where it
+        differs, with the session's other files and after every apply, root
+        only, and left alone where the file was never written (a guest
+        node)."""
         if os.geteuid() != 0 or not os.path.isfile(self.SESSION_PROFILE):
             return
         who = self.session_account()
@@ -1048,6 +1051,9 @@ class ConfigPlaneMixin:
             + '        PATH="$HOME/.local/bin:$PATH"\n'
             "        ;;\n"
             "esac\n")
+        with contextlib.suppress(OSError), open(self.SESSION_PROFILE, encoding="utf-8") as f:
+            if f.read() == text:
+                return
         try:
             tmp = self.SESSION_PROFILE + ".tmp"
             with open(tmp, "w") as f:
@@ -1056,6 +1062,8 @@ class ConfigPlaneMixin:
             os.replace(tmp, self.SESSION_PROFILE)
             if job:
                 job.say(f"console PATH: {self.SESSION_PROFILE} names {root or 'no store'}\n")
+            else:
+                log(f"console PATH: {self.SESSION_PROFILE} names {root or 'no store'}")
         except OSError as e:
             log(f"could not write {self.SESSION_PROFILE}: {e}")
 

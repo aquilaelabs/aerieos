@@ -8,6 +8,7 @@ controller's address is one shape (http or https, a host, a port or none),
 and either one found in another shape is left out of the file: a node whose
 record already holds such a path keeps its store, and a re-enrollment does
 not move it back onto the default."""
+import contextlib
 import os
 import re
 import shutil
@@ -117,6 +118,20 @@ class Profile(unittest.TestCase):
         ctl, got_pin, path = self.sourced(text)[:3]
         self.assertEqual((ctl, got_pin), ("https://aerie.example.org:8443", pin))
         self.assertTrue(path.startswith("/home/builder/.local/bin:"))
+
+    def test_it_is_written_once_and_with_the_sessions_other_files(self):
+        self.written("/mnt/tank/tc/n_1", "https://h")
+        at = os.stat(self.profile)
+        os.utime(self.profile, ns=(1, 1))
+        self.written("/mnt/tank/tc/n_1", "https://h")
+        self.assertEqual(os.stat(self.profile).st_mtime_ns, 1, "the same words are not written again")
+        self.written("/mnt/tank/tc/n_2", "https://h")
+        self.assertNotEqual(os.stat(self.profile).st_ino, at.st_ino)
+        a, ran = object.__new__(agent.Agent), []
+        a.state, a.tool_lock = {}, contextlib.nullcontext()
+        a._refresh_session_tool, a.write_session_profile = lambda: ran.append("tool"), lambda: ran.append("profile")
+        a.refresh_session_tool()
+        self.assertEqual(ran, ["tool", "profile"])
 
     def test_a_store_at_another_shape_is_left_out_and_nothing_of_it_runs(self):
         for bad in HOSTILE_PATHS + [f"/mnt/x'; touch {self.tmp}/pwned; '", f"/mnt/$(touch {self.tmp}/pwned)"]:
