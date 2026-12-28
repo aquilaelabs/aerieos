@@ -2752,6 +2752,12 @@ def session_target(project, claude=False, node="", uid=""):
         why = (f"{said}'s sessions run on {name}, which has not reported a "
                "session half yet; give it a moment, or provision it with "
                "--session-user")
+    elif not se.get("up") and str(se.get("why") or "").startswith("no session account"):
+        # Enrolled with no account for a session to be: nothing of the
+        # machine is down, and only a run of what enrolled it gives it one.
+        why = (f"{said}'s sessions run on {name}, which has no account for them to run as: run the script that enrolled it "
+               "there again with --session-user and a name no account there has, or pick another node in the space's settings")
+        passing = True
     elif not se.get("up"):
         why = (f"{said}'s sessions run on {name}, which runs none yet"
                + (f": {se['why']}" if se.get("why") else
@@ -2808,9 +2814,8 @@ def session_target(project, claude=False, node="", uid=""):
                 "boot": str(se.get("boot") or ""), "term": True}
     return {"where": "refused", "name": name, "waiting": waiting,
             "why": why + ("." if passing else
-                          ". Sessions run on a node and nowhere else (this container "
-                          "carries no coding agent), so the way on is that machine "
-                          "coming back, or another node in the space's settings.")}
+                          ". Sessions run on a node and nowhere else, so the way on is that "
+                          "machine coming back, or another node in the space's settings.")}
 
 def ctr_target(name, instance):
     """Where a container's Shell runs: on the machine its
@@ -8738,11 +8743,6 @@ class Handler(BaseHTTPRequestHandler):
                                 "a shell on this controller is an administrator's", 403)
         return target, vmm, None
 
-    def _term_own(self):
-        """/termws?arg=...&cols=&rows=: AerieOS's own terminal, a
-        websocket the page and the Android app open
-        directly. Decided by _term_decide and _scoped_arg; a refusal is the
-        socket closing with why. On this controller bb-tty runs in a pty
     def _term_page(self, raw, tag):
         """The page a terminal of its own is drawn on, with the look its
         person saved (Profile, Your terminal) and their scheme: said with the
@@ -8754,6 +8754,11 @@ class Handler(BaseHTTPRequestHandler):
         return (raw.replace(b"<!--LOOK-->", b'<script type="application/json" id="termLook">' + table + b"</script>", 1),
                 f'{tag[:-1]}-{hashlib.sha256(table).hexdigest()[:8]}"')
 
+    def _term_own(self):
+        """/termws?arg=...&cols=&rows=: AerieOS's own terminal, a
+        websocket the page and the Android app open
+        directly. Decided by _term_decide and _scoped_arg; a refusal is the
+        socket closing with why. On this controller bb-tty runs in a pty
         here; on a node the socket is carried to its screen relay's /term,
         signed. Every few seconds the decision is asked again, and a
         terminal no longer allowed is ended (step 9)."""
@@ -9042,16 +9047,16 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._json({"error": "not found"}, 404)
             raw, tag = _versioned_page(raw, tag)
-        if self.headers.get("If-None-Match") == tag:
-            self.send_response(304)
-            self.send_header("ETag", tag)
-            self.send_header("Cache-Control", cache)
-            return self.end_headers()
         elif own:
             try:
                 raw, tag = self._term_page((HERE / rel).read_bytes(), tag)
             except OSError:
                 return self._json({"error": "not found"}, 404)
+        if self.headers.get("If-None-Match") == tag:
+            self.send_response(304)
+            self.send_header("ETag", tag)
+            self.send_header("Cache-Control", cache)
+            return self.end_headers()
         wants = "gzip" in self.headers.get("Accept-Encoding", "")
         kept = _static_kept.get((rel, wants))
         if kept and kept[0] == tag:

@@ -2164,13 +2164,30 @@ fi
 # healthy and could run no coding agent. So where the name was not asked
 # for, the next free one is taken and said; a name asked for with
 # --session-user is still refused below, since a person chose it.
+# A machine that is a node already keeps the account its record names (none
+# where it was asked to run none): the default was taken again on a second
+# run, and where that name was somebody's own, their account became the
+# sessions'. An account noted as somebody's (kept-accounts) is never taken,
+# whatever the record says, and one this script made (made-accounts) is ours
+# to go on with, a run that ended before it enrolled among them.
+somebodys() {
+    id -u "$1" >/dev/null 2>&1 && ! grep -qx "$1" "$MADE_ACCOUNTS" 2>/dev/null \
+        && { [ ! -f "$NODE_RECORD" ] || grep -qx "$1" "$KEPT_ACCOUNTS" 2>/dev/null; }
+}
+if [ "$SESSION_GIVEN" != 1 ] && [ -f "$NODE_RECORD" ]; then
+    session_rec="$(python3 -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+print((d["session_user"] or "none") if "session_user" in d else "")' "$NODE_RECORD" 2>/dev/null || true)"
+    [ -z "$session_rec" ] || SESSION_NAME="$session_rec"
+fi
 SESSION_WAS=""
 if [ "$SESSION_GIVEN" != 1 ] && [ -n "$SESSION_NAME" ] && [ "$SESSION_NAME" != none ] && [ "$SESSION_NAME" != "$USER_NAME" ] \
-        && id -u "$SESSION_NAME" >/dev/null 2>&1 && [ ! -f /etc/aerieos/node.json ]; then
+        && somebodys "$SESSION_NAME"; then
     keep_account "$SESSION_NAME"
     SESSION_WAS="$SESSION_NAME"
     SESSION_NAME="bbsession"; session_n=2
-    while id -u "$SESSION_NAME" >/dev/null 2>&1 || [ "$SESSION_NAME" = "$USER_NAME" ]; do
+    while [ "$SESSION_NAME" = "$USER_NAME" ] \
+            || { id -u "$SESSION_NAME" >/dev/null 2>&1 && ! grep -qx "$SESSION_NAME" "$MADE_ACCOUNTS" 2>/dev/null; }; do
         SESSION_NAME="bbsession${session_n}"; session_n=$((session_n + 1))
     done
 fi
@@ -2183,7 +2200,7 @@ elif [ "$SESSION_NAME" = "$USER_NAME" ]; then
     warn "--session-user ${SESSION_NAME} is the docker account: a session must not be it"
     printf '   pick a different --session-user, or none\n'
     SESSION_NAME=""
-elif id -u "$SESSION_NAME" >/dev/null 2>&1 && [ ! -f /etc/aerieos/node.json ]; then
+elif somebodys "$SESSION_NAME"; then
     # Already an account here, and not one AerieOS made: somebody's, and
     # maybe one that can sudo, which a session never may (a cloud image's own
     # account). Left as it is; sessions wait for another name.

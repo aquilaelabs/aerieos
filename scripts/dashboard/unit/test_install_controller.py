@@ -412,7 +412,8 @@ class TheMachinesAddress(unittest.TestCase):
         self.assertIn("rc=0 mark=http://10.20.0.9:7680", r.stdout, r.stderr)
         got = self.asked()
         self.assertEqual(got[0], "record own-address 10.20.0.9")
-        self.assertRegex(got[1], r"^provisioned --session-user \S+ --user \S+ --beside-controller", "the session port's rule is written for the new address")
+        self.assertRegex(got[1], r"^provisioned --user \S+ --beside-controller", "the session port's rule is written for the new address, and the "
+                                                                                  "provisioner handed no session account nobody named: it goes on with the node's own")
         self.assertEqual(got[2], "restarted aerieos-agent")
 
     def test_the_same_address_changes_nothing_and_says_nothing(self):

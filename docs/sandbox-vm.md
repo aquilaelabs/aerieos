@@ -157,7 +157,10 @@ What differs by family:
 - **`bb`** (`--user NAME` for another) runs jobs: builds, tests, compose. It
   is in the `docker` group and has no sudo.
 - **`builder`** (`--session-user NAME`, or `none` for a node that runs no
-  sessions) is the account a session works as. It is made with uid and gid
+  sessions) is the account a session works as. Where the machine has an
+  account of that name already, it is somebody's and left alone: sessions run
+  as `bbsession`. Running the script again keeps the account the node has. It
+  is made with uid and gid
   99:100, in `kvm` for the emulator and in **no docker group**: the account
   that edits your source is kept away from a group that is root. A session
   reaches Docker through the controller's own verbs, held to what its space

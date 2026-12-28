@@ -156,6 +156,9 @@ WORKSPACE_DIR=/srv/aerieos/projects
 PORT=7680
 JOBS_USER=bb
 SESSION_USER=builder
+# Whether a person named it: with no name asked for the provisioner is
+# handed none, and takes a free one or the one this machine's node has.
+SESSION_GIVEN=0
 NODE=1
 DOCKER_GROUP=0
 ACTION=""
@@ -222,7 +225,8 @@ Options:
                      install with the socket mounted does; docker is root here
   --no-node          the controller alone, without this machine as a node
   --jobs-user NAME   the node's job account (bb), as provision-linux.sh's --user
-  --session-user NAME  the node's session account (builder)
+  --session-user NAME  the node's session account (builder, or the next free
+                     name where somebody's account has it)
   --dev              go ahead on a family the provisioner has not run for real
   --release TAG      with --update: that release (v0.7.0)
   --from DIR         with --update: that tree
@@ -929,15 +933,16 @@ cmd_own_follow() {
     [ "$(id -u)" -eq 0 ] || [ -n "${AERIE_INSTALL_ROOT:-}" ] || die "--own-follow runs as root, from its unit"
     [ -f "$OWN_MARK" ] || return 0
     local ip said agent="${AERIE_AGENT_BIN:-/usr/local/sbin/aerieos-agent}" prov="$OPT/nodes/provision-linux.sh"
-    local -a dev=()
+    local -a dev=() who=()
     [ "$DEV" = 1 ] && dev=(--dev)
+    [ "$SESSION_GIVEN" = 1 ] && who=(--session-user "$SESSION_USER")
     [ -x "$agent" ] || return 0
     ip="$(lan_ip)" || { warn "this machine has no address on a network yet, so its node keeps the controller's address it has"; return 0; }
     said="$("$agent" record own-address "$ip" 2>&1)" || { warn "this machine's node was not pointed at ${ip}: ${said}"; return 0; }
     [ "$said" = changed ] || return 0
     say "this machine's address is ${ip} now: its node follows the controller there"
     printf 'http://%s:%s\n' "$ip" "$PORT" > "$OWN_MARK"
-    bash "$prov" --session-user "$SESSION_USER" --user "$JOBS_USER" --beside-controller "${dev[@]}" \
+    bash "$prov" "${who[@]}" --user "$JOBS_USER" --beside-controller "${dev[@]}" \
         || warn "provisioning this machine's node again did not finish (above): its session port's rule may still name the old address"
     svc_restart aerieos-agent 2>/dev/null || true
 }
@@ -1307,15 +1312,16 @@ OS_FEATURES_FILE="$P/var/lib/aerieos-os/features"
 declare -a OS_FEATURES=()
 own_node() {
     local ip name tok minted ctl prov="$OPT/nodes/provision-linux.sh"
-    local -a dev=() pins=()
+    local -a dev=() pins=() who=()
     [ "$DEV" = 1 ] && dev=(--dev)
+    [ "$SESSION_GIVEN" = 1 ] && who=(--session-user "$SESSION_USER")
     say "this machine as a node of its own controller"
     ip="$(lan_ip)" || true
     [ -n "$ip" ] || { warn "this machine has no address on a network, so it cannot be a node of itself: --install again once it has one"; return 1; }
     ctl="http://${ip}:${PORT}"
     if node_here; then
         if [ -f "$OWN_MARK" ]; then
-            bash "$prov" --session-user "$SESSION_USER" --user "$JOBS_USER" --beside-controller "${dev[@]}" \
+            bash "$prov" "${who[@]}" --user "$JOBS_USER" --beside-controller "${dev[@]}" \
                 || warn "provisioning this machine's node again did not finish (above)"
         else
             warn "this machine is a node already, enrolled by another run or another controller: left as it is (provision-linux.sh --remove takes it away, and --install then makes it this controller's)"
@@ -1337,7 +1343,7 @@ own_node() {
     local tokf
     tokf="$(umask 077; mktemp)"
     printf '%s\n' "$tok" > "$tokf"
-    bash "$prov" --controller "$ctl" --token-file "$tokf" --user "$JOBS_USER" --session-user "$SESSION_USER" \
+    bash "$prov" --controller "$ctl" --token-file "$tokf" --user "$JOBS_USER" "${who[@]}" \
         "${pins[@]}" --beside-controller "${dev[@]}" "${OS_FEATURES[@]}" || { rm -f "$tokf"; warn "this machine did not enroll as a node (above); --install again tries again"; return 1; }
     rm -f "$tokf"
     printf '%s\n' "$ctl" > "$OWN_MARK"
@@ -1467,7 +1473,7 @@ main() {
             --port) PORT="${2:?--port needs a number}"; shift 2 ;;
             --account) ACCOUNT="${2:?--account needs a name}"; shift 2 ;;
             --jobs-user) JOBS_USER="${2:?}"; shift 2 ;;
-            --session-user) SESSION_USER="${2:?}"; shift 2 ;;
+            --session-user) SESSION_USER="${2:?}"; SESSION_GIVEN=1; shift 2 ;;
             --docker) DOCKER_GROUP=1; shift ;;
             --no-node) NODE=0; shift ;;
             --dev) DEV=1; shift ;;
