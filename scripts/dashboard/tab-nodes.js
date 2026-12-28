@@ -246,8 +246,14 @@ function nodeGit(n){
 
 function nodeTools(n){
   const tc = n.reported?.toolchains || {};
-  const names = Object.keys(tc);
+  let names = Object.keys(tc);
   if (n.kind !== "agent") return "";
+  // The summary names the handful a build is placed by. A store that holds
+  // only others (the Kubernetes tools, say) read as holding none, so those
+  // are named from the store's own listing; its coding agents have their
+  // own section.
+  const held = n.reported?.toolchain_versions || {};
+  if (!names.length) names = Object.keys(held).filter(k => !AGENTS.some(a => a.id === k));
   if (!names.length)
     return `<div class="sub ndtools dim">no toolchains yet: install them from the ${pageLink("library", "Library")}</div>`;
   // Held recipes whose system libraries this machine lacks,
@@ -258,7 +264,7 @@ function nodeTools(n){
     ? `<div class="sub ndsys warn">System packages missing for ${unmet.map(([r, ps]) =>
         `${esc(r)} (${esc(ps.join(" "))})`).join(", ")}: install them from the ${pageLink("library", "Library")}</div>` : "";
   return `<div class="sub ndtools">${names.slice(0, 8).map(k =>
-    `<span class="pill" title="${esc(String(tc[k] || "present"))}">${
+    `<span class="pill" title="${esc(String(tc[k] || held[k] || "present"))}">${
       esc(TOOL_LABELS[k] || k)}</span>`).join(" ")}</div>${sys}`;
 }
 

@@ -936,6 +936,17 @@ await section("the configuration plane on the row", async () => {
   await page.evaluate(() => document.activeElement?.blur());
   ok(await page.$eval(`${ROW} .ndtools`, e => /flutter/.test(e.textContent) && /node/.test(e.textContent)),
      'the row shows what is installed on the node, which is what a space bound to it can build');
+  // A store that holds only tools the summary does not name read as "no
+  // toolchains yet" under a node with the Kubernetes tools and two agents.
+  const storeOnly = await page.evaluate(() => {
+    const agent = AGENTS[0]?.id || '';
+    const node = held => ({ kind: 'agent', reported: { toolchains: {}, toolchain_versions: held } });
+    const words = n => { const d = document.createElement('div'); d.innerHTML = nodeTools(n); return d.textContent.trim(); };
+    return { agent, others: words(node({ kubernetes: '1.34.2', ...(agent ? { [agent]: '2.0.1' } : {}) })),
+             agentsOnly: words(node(agent ? { [agent]: '2.0.1' } : {})), none: words(node({})) };
+  });
+  ok(storeOnly.others === 'kubernetes' && /^no toolchains yet/.test(storeOnly.agentsOnly) && /^no toolchains yet/.test(storeOnly.none),
+     `...and a store holding only tools its summary does not name says those, never that it holds none; coding agents are not toolchains (${JSON.stringify(storeOnly)})`);
   // The runner is a tool of its own: the same
   // section, drawn and wired on the CI runner tab for the picked node.
   await page.evaluate(id => openRunnerTab(id), minted.id);
