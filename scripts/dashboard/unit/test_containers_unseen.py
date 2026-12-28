@@ -19,7 +19,9 @@ class Unseen(unittest.TestCase):
     def view(self, seen):
         over = {"node": "", "instances": [{"project": "web", "instance": "", "owner": "web", "name": "web-app"}],
                 "containers": [{"name": "stray", "owner": "other"}]}
-        with mock.patch.object(devapp, "forget_available", lambda: None), \
+        # No job queue, whatever a test before this one left on the module:
+        # the list asks it which rows an update is at work on.
+        with mock.patch.object(devapp, "forget_available", lambda: None), mock.patch.object(devapp, "queue", None), \
                 mock.patch.object(devapp, "overview", lambda nid: {k: list(v) if isinstance(v, list) else v
                                                                    for k, v in over.items()}), \
                 mock.patch.object(devapp, "refs_of", lambda p: []), \
