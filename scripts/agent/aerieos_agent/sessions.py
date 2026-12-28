@@ -1,6 +1,7 @@
 """The session half (roadmap #24): Claude's sessions on this node, their terminals, tokens, firewall and upkeep."""
 import contextlib
 import glob
+import hashlib
 import json
 import os
 import pwd
@@ -192,6 +193,85 @@ def steady(title, keep=None):
     return title
 
 
+# A coding agent's screen that has shown nothing new for this long is at
+# rest, and one that has gone on showing something new this long, with no such
+# rest between, is at work. A program at work counts its seconds or writes;
+# one at rest may draw all the same: Gemini the same words every two seconds,
+# Copilot a face that blinks. So what counts is a screen that was not shown
+# before, among the last so many.
+SCREEN_REST = 20
+SCREEN_WORK = 10
+SCREEN_SEEN = 64
+# A look this soon after a person's key says nothing: what changed is what
+# they typed, or the screen drawn again for the browser they opened it in.
+SCREEN_KEY = 3
+
+
+class Screens:
+    """Whether each coding agent's program is at work, by its screen and by
+    nothing the program says: whether it goes on showing something new with
+    nobody at the keys. An agent's hooks say when a turn begins and ends,
+    and nothing of a turn stopped with Escape, of a question no hook is for,
+    or of themselves once they are not run. This is the witness beside them,
+    the same for every agent whose state is its hooks' (one whose pane's
+    title says it is read by that). A screen is kept as a digest, here, and
+    what the controller is told is one word a session."""
+
+    def __init__(self, text):
+        self.text = text                    # a session's screen by its name, None where it could not be read
+        self.kept = {}
+
+    def look(self, rows, now=None):
+        """Each session's screen read where its program has drawn since the
+        last look, and its row told `works`, True or False, once that is
+        known: a session just met is neither until it has worked or rested
+        for as long as each takes."""
+        now = time.time() if now is None else now
+        ids = tuple(str(r.get("id")) + "-" for r in agent_rows() if r.get("state_from") != "title")
+        here = set()
+        for r in rows:
+            name = str(r.get("name") or "")
+            if r.get("dead") or not ids or not re.sub(r"^u_[0-9a-f]{8}~", "", name).startswith(ids):
+                continue
+            here.add(name)
+            s = self.kept.get(name)
+            if not s or s["made"] != r.get("created"):
+                s = self.kept[name] = {"made": r.get("created"), "was": "", "seen": [], "at": now, "began": now, "moved": now, "works": None}
+            before, s["at"] = s["at"], now
+            if now - (r.get("typed") or 0) < SCREEN_KEY:
+                s["was"] = ""
+            elif not s["was"] or (r.get("drew") or 0) >= int(before):
+                text = self.text(name)
+                if text is None:
+                    continue
+                was, s["was"] = s["was"], hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+                new = s["was"] not in s["seen"]
+                s["seen"] = [*(d for d in s["seen"] if d != s["was"]), s["was"]][-SCREEN_SEEN:]
+                if not was:
+                    s["began"], s["moved"] = s["began"] + now - before, s["moved"] + now - before
+                elif new:
+                    if now - s["moved"] >= SCREEN_REST:
+                        s["began"] = now
+                    s["moved"] = now
+            if not s["was"]:
+                # The time a person types is counted neither way: typing
+                # while it works does not make it rest.
+                s["began"], s["moved"] = s["began"] + now - before, s["moved"] + now - before
+            if now - s["moved"] >= SCREEN_REST:
+                s["works"] = False
+            elif s["moved"] - s["began"] >= SCREEN_WORK:
+                s["works"] = True
+        self.kept = {n: s for n, s in self.kept.items() if n in here}
+        self.say(rows)
+
+    def say(self, rows):
+        """What the last look found, on these rows."""
+        for r in rows:
+            s = self.kept.get(str(r.get("name") or ""))
+            if s and s["works"] is not None and s["made"] == r.get("created"):
+                r["works"] = s["works"]
+
+
 class SessionWatch:
     """The node's sessions reported the moment one changes (a session
     starting, ending, a Claude pane turning from waiting to working), so
@@ -218,13 +298,16 @@ class SessionWatch:
         if not self.agent.session_up:
             return
         rows = self.agent.sessions_now() or []
+        self.agent.screens.look(rows)
         keep = waiting_marks()
         # ...and whether its program has ended, and when it was made: a pane
         # kept with its agent's last words has the name and the title it had,
         # and so has a session started again under its name, and either went
         # unsaid until the heartbeat's turn, a slot read as running (or as
         # free) for that long.
-        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep), bool(r.get("dead")), r.get("created") or 0) for r in rows)
+        # ...and whether its screen says it is at work, turned over.
+        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep), bool(r.get("dead")), r.get("created") or 0,
+                      str(r.get("works"))) for r in rows)
         if key == self.last:
             return
         if self.last is not None:
@@ -658,22 +741,39 @@ class SessionsMixin:
         # with its last words (remain-on-exit), so its session lived on and
         # read as running until somebody pressed Restart. Said with
         # the exit status, before the title.
+        # ...and when it last drew, and a person last pressed a key in it,
+        # which is what its screen is read by (Screens).
         out = self._tmux(["list-panes", "-a", "-F",
                           "#{session_name}\t#{pane_active}\t#{session_attached}\t"
-                          "#{pane_current_path}\t#{session_created}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_title}"])
+                          "#{pane_current_path}\t#{session_created}\t#{pane_dead}\t#{pane_dead_status}\t"
+                          "#{window_activity}\t#{session_activity}\t#{pane_title}"])
         rows = []
         for line in (out or "").splitlines():
-            parts = line.split("\t", 7)
-            if len(parts) == 8 and parts[1] == "1":
+            parts = line.split("\t", 9)
+            if len(parts) == 10 and parts[1] == "1":
                 row = {"name": parts[0], "attached": parts[2].strip() not in ("", "0"),
                        "cwd": parts[3], "created": int(parts[4]) if parts[4].isdigit() else 0,
-                       "title": parts[7]}
+                       "drew": int(parts[7]) if parts[7].isdigit() else 0,
+                       "typed": int(parts[8]) if parts[8].isdigit() else 0,
+                       "title": parts[9]}
                 if parts[5] == "1":
                     row["dead"] = True
                     if parts[6].lstrip("-").isdigit():
                         row["exit"] = int(parts[6])
                 rows.append(row)
-        return rows[:64]
+        rows = rows[:64]
+        if self.screens:
+            self.screens.say(rows)
+        return rows
+
+    # Whether each agent's screen says it is at work (Screens): the agent's
+    # own, made as it starts.
+    screens = None
+
+    def screen_text(self, name):
+        """The words on a session's screen as they stand, None where tmux
+        could not say."""
+        return self._tmux(["capture-pane", "-p", "-t", "=" + name + ":"])
 
     # What each account on this machine is signed in to Claude as, refreshed
     # at most this often. It is two file reads per account and no subprocess

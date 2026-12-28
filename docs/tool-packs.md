@@ -854,8 +854,9 @@ meaning what they meant.
 
 Beside `launch`: `efforts` (what Start's effort step offers), `model_from`
 (`list`, its own `models`, or `router`, the space's model router's),
-`state_from` (`hooks`, or `title` for a program that says working and
-waiting in its pane's title), `title` (framework 7.6: the marks that program
+`state_from` (`hooks`, beside which the node looks whether its screen goes on
+changing, or `title` for a program that says working and waiting in its
+pane's title), `title` (framework 7.6: the marks that program
 sets at the head of its title, `working` the frames of its working mark and
 `waiting` its waiting mark, each up to 8 single characters, and `fresh` the
 words its title says before it has a task, which are no task: Claude Code's

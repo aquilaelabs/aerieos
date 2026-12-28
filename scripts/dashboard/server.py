@@ -2394,6 +2394,29 @@ def agent_state_set(project, uid, agent, state, slot=1):
     AGENT_STATE[key] = {"state": state, "at": time.time()}
 
 
+# How long what its hooks last said stands by itself: a screen is known to be
+# at work ten seconds into a turn and at rest twenty after it (the node's
+# Screens), and either is told within two more.
+SCREEN_SETTLE = 40
+
+
+def _hooks_state(uid, name, works=None):
+    """Working or waiting for an agent whose state is what its hooks last
+    said, beside what its node reads off its screen (`works`, None where
+    that is not known). A turn stopped with Escape runs no hook, nor does a
+    question of its own that no hook is for (an account's limit), and either
+    read as working until the next prompt: one said to be working whose
+    screen has been still since is waiting. One nothing was said of, since
+    this controller started in the middle of its turn, is what its screen
+    says."""
+    said = AGENT_STATE.get((uid, tmux_base(name)))
+    if not said:
+        return "working" if works else "waiting"
+    if said["state"] == "working" and works is False and time.time() - said["at"] > SCREEN_SETTLE:
+        return "waiting"
+    return said["state"]
+
+
 # Which conversation each agent session is in: said at its start where it
 # resumes one (the terminal's argument names it), and by its hooks with the
 # prompt that begins each turn: so one live in one slot is not resumed into
@@ -2450,10 +2473,10 @@ def agent_conv_drop(session):
         _agent_conv_save()
 
 
-def session_state(uid, name, title):
+def session_state(uid, name, title, works=None):
     """(state, task) for an agent's session, or "asking" while it waits on
     its permission prompt, the prompt's words as the task. Working and
-    waiting are what its hooks last said, or, for an agent whose row says so
+    waiting are what its hooks last said (_hooks_state), or, for an agent whose row says so
     (state_from title), what the title its program sets on its pane says
     (title_state): one program's title is no other's, and a session read
     as waiting when it was working would call a person for nothing. One
@@ -2469,7 +2492,7 @@ def session_state(uid, name, title):
         a = ASKING.get(k)
         if a:
             return "asking", a["text"] or said
-        return (AGENT_STATE.get(k) or {}).get("state", "waiting"), ""
+        return _hooks_state(uid, name, works), ""
     state, task = title_state(agent, title)
     k = (uid, tmux_base(name))
     a = ASKING.get(k)
@@ -3226,7 +3249,7 @@ def node_tmux_sessions():
                    "created": int(s.get("created") or 0)}
             agent, stem = agents.of_session(tmux_base(real))
             if agent:
-                state, task = session_state(who, real, s.get("title", ""))
+                state, task = session_state(who, real, s.get("title", ""), s.get("works"))
                 # What it was last asked over the title, which Claude names
                 # from the first turn and keeps.
                 task = projsessions.latest_task(who, stem, row["created"], agent.id,
@@ -3386,33 +3409,43 @@ def node_heart(n):
             if ag.state_from == "title":
                 busy = title_state(ag, str((r or {}).get("title") or ""))[0] == "working"
             else:
-                busy = (AGENT_STATE.get((tmux_owner(name), tmux_base(name))) or {}).get("state") == "working"
+                busy = _hooks_state(tmux_owner(name), name, r.get("works")) == "working"
             if busy:
                 heart.add(name)
     return heart, float((rep.get("sample") or {}).get("at") or 0)
 
 
-def _claude_working(rows):
-    """(present, working) among a heartbeat's session rows, by tmux name:
-    Claude's sessions, and those whose pane title carries the spinner. The
-    one sign of work that does not come from a hook, which is what
-    turns.watch sets against what the hooks said; another agent's working
-    is its hooks' own word, so it cannot be a witness against them."""
-    present, working = set(), set()
+def _seen_working(rows):
+    """(present, working, by screen) among a heartbeat's session rows, by
+    tmux name: the coding agents' sessions whose work shows somewhere other
+    than in what their hooks say, those at work, and those of them read off
+    their screens. That is the witness turns.watch sets against the hooks:
+    the mark a program sets on its pane's title, where its row says it does,
+    and for every other agent whether its screen goes on changing (the
+    node's Screens). A session its node has no word on is left out."""
+    present, working, screen = set(), set(), set()
     for r in rows or []:
         name = str((r or {}).get("name") or "")
         ag, _stem = agents.of_session(tmux_base(name))
-        if not ag or ag.state_from != "title":
+        if not ag:
+            continue
+        if ag.state_from == "title":
+            busy = title_state(ag, str((r or {}).get("title") or ""))[0] == "working"
+        elif isinstance(r.get("works"), bool):
+            busy = r["works"]
+            screen.add(name)
+        else:
             continue
         present.add(name)
-        if title_state(ag, str((r or {}).get("title") or ""))[0] == "working":
+        if busy:
             working.add(name)
-    return present, working
+    return present, working, screen
 
 
 def guards_watch(nid, rows):
     """A node's heartbeat, for the guard that went quiet (turns.watch)."""
-    turns.watch(nid, *_claude_working(rows))
+    present, working, screen = _seen_working(rows)
+    turns.watch(nid, present, working, unsure=screen)
 
 
 def guards_heard(project, uid, agent, slot):

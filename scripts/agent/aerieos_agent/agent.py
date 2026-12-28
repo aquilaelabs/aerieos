@@ -28,7 +28,7 @@ from .ftp import FtpServers
 from .wssync import WorkspaceSync
 from .claudesync import ClaudeMirror
 from .screen import ScreenRelay
-from .sessions import SessionWatch, SessionsMixin
+from .sessions import Screens, SessionWatch, SessionsMixin
 from .statewatch import StateWatch
 from .accounts import AccountsMixin, kept_lookup
 from .tokens import TokensMixin
@@ -277,6 +277,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.fw_checked = 0.0             # when the session ports' firewall rule was last checked
         self.tool_lock = threading.Lock()  # the session tool's files, written from two threads
         self.sessnet = SessionNet(self)    # each session kept to its own project's network
+        self.screens = Screens(self.screen_text)     # whether each agent's screen goes on changing, beside what its hooks say
         self.sesswatch = SessionWatch(self)  # its sessions reported as they change
         self.statewatch = StateWatch(self)  # ...and what else changes by itself (its VMs)
         self.ftp = FtpServers(self)        # a project's file access over FTP

@@ -70,6 +70,7 @@ class Frames(unittest.TestCase):
             session_up = True
             ctl = Ctl()
             now = [row("◐ Fix the login")]
+            screens = agent_sessions.Screens(lambda name: "")
 
             def sessions_now(self):
                 return self.now

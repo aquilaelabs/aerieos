@@ -17,9 +17,9 @@ from aerieos_agent import sessions as agent_sessions  # noqa: E402
 class Agent(unittest.TestCase):
     def test_a_dead_pane_is_said_with_its_exit(self):
         me = agent_sessions.SessionsMixin()
-        me._tmux = lambda argv, **k: ("u_1~claude-alpha\t1\t0\t/workspace/alpha\t1795456335\t1\t1\t✳ Claude Code\n"
-                                      "u_1~claude-beta\t1\t1\t/workspace/beta\t1795456300\t0\t\t✳ Claude Code\n"
-                                      "u_1~claude-beta\t0\t1\t/workspace/beta\t1795456300\t0\t\tsome other pane\n")
+        me._tmux = lambda argv, **k: ("u_1~claude-alpha\t1\t0\t/workspace/alpha\t1795456335\t1\t1\t1795456400\t1795456390\t✳ Claude Code\n"
+                                      "u_1~claude-beta\t1\t1\t/workspace/beta\t1795456300\t0\t\t1795456400\t1795456390\t✳ Claude Code\n"
+                                      "u_1~claude-beta\t0\t1\t/workspace/beta\t1795456300\t0\t\t1795456400\t1795456390\tsome other pane\n")
         rows = me.sessions_now()
         self.assertEqual([r["name"] for r in rows], ["u_1~claude-alpha", "u_1~claude-beta"])
         self.assertEqual((rows[0].get("dead"), rows[0].get("exit"), rows[0]["title"]), (True, 1, "✳ Claude Code"))

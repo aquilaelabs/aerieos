@@ -6970,6 +6970,10 @@ def _session_rows(rows):
             # not on its PATH.
             "created": _mb(row.get("created")) or 0,
             "title": str(row.get("title") or "")[:200],
+            # Whether its screen says its program is at work, for an agent
+            # whose hooks are all that says so otherwise; nothing until the
+            # node knows, and nothing from an older node.
+            **({"works": row["works"]} if isinstance(row.get("works"), bool) else {}),
             # A pane whose program ended, kept with its last words:
             # the session is over, whatever the tmux session still holds.
             **({"dead": True, "exit": row["exit"] if isinstance(row.get("exit"), int) and -256 < row["exit"] < 256 else None}

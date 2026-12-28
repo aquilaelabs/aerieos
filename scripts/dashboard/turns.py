@@ -63,7 +63,7 @@ _claims = {}       # (node, key) -> when its turn began
 _ended = {}        # (node, key) -> when it said it stopped
 _waiting = {}      # (node, key) -> [first asked, last asked]
 _heard = {}        # key -> when a hook of that session last spoke
-_watch = {}        # (node, key) -> {"idle": seen idle, "began": t, "ended": t, "quiet": t}
+_watch = {}        # (node, key) -> {"idle": seen idle, "began": t, "ended": t, "quiet": t, "missed": t}
 
 
 def _working(node, heart, at, now):
@@ -149,7 +149,7 @@ def heard(key):
         _heard[key] = now
         for (_n, k), w in _watch.items():
             if k == key:
-                w["quiet"] = 0
+                w["quiet"] = w["missed"] = 0
 
 
 def heard_at(key):
@@ -160,9 +160,10 @@ def heard_at(key):
         return int(_heard.get(key, 0))
 
 
-def watch(node, present, heart, now=None):
+def watch(node, present, heart, now=None, unsure=()):
     """A heartbeat of `node`: `present` the coding agents' sessions there (by
-    tmux name), `heart` the ones working.
+    tmux name), `heart` the ones working, `unsure` those whose work is read
+    off their screens.
 
     THE GUARD THAT WENT QUIET. A session's hooks speak to the
     controller at every turn: the prompt's before it starts, a stop's when it
@@ -174,7 +175,11 @@ def watch(node, present, heart, now=None):
     began to END_GRACE after it ended, is a session working unguarded. It is
     marked until one of its hooks speaks again or the session is gone. A
     stretch already under way when the controller started is never judged:
-    its beginning was not seen."""
+    its beginning was not seen.
+
+    A screen changes for more than a turn (a conversation summarized at a
+    person's word, which runs no hook of some agents), so a session read by
+    its screen is marked at the second such stretch running, from the first."""
     now = time.time() if now is None else now
     with _lock:
         for (n, k) in [x for x in _watch if x[0] == node and x[1] not in present]:
@@ -183,7 +188,7 @@ def watch(node, present, heart, now=None):
             if now - _heard[k] > CLAIM_MAX:
                 del _heard[k]
         for k in present:
-            w = _watch.setdefault((node, k), {"idle": False, "began": 0, "ended": 0, "quiet": 0})
+            w = _watch.setdefault((node, k), {"idle": False, "began": 0, "ended": 0, "quiet": 0, "missed": 0})
             if k in heart:
                 if w["began"]:
                     w["ended"] = 0                     # at work again before the last stretch was judged: one stretch
@@ -193,8 +198,12 @@ def watch(node, present, heart, now=None):
             if w["began"] and not w["ended"]:
                 w["ended"] = now
             if w["began"] and w["ended"] and now - w["ended"] >= END_GRACE:
-                if _heard.get(k, 0) < w["began"] - STRETCH_GRACE and not w["quiet"]:
-                    w["quiet"] = w["began"]
+                if _heard.get(k, 0) >= w["began"] - STRETCH_GRACE:
+                    w["missed"] = 0
+                elif k in unsure and not w["missed"]:
+                    w["missed"] = w["began"]
+                elif not w["quiet"]:
+                    w["quiet"] = w["missed"] or w["began"]
                 w["began"] = w["ended"] = 0
             w["idle"] = True
 

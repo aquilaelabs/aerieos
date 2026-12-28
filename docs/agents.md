@@ -291,6 +291,16 @@ Grok has no hook for its permission prompt alone, so its dot is never
 asking, and it does not pass a prompt hook's words on to the model, so a
 house rule named in a prompt is not said to it then.
 
+Hooks say nothing of a turn stopped with Escape, and nothing of themselves
+once they are not run. So for an agent whose dot is its hooks' word the node
+also looks at its screen, every two seconds, and tells the controller one
+thing: whether it goes on showing something new with nobody at the keys. The
+screen itself stays on the node. A session its hooks left at working whose
+screen has been still since reads as waiting, and one that works two turns
+running with nothing heard from its hooks is on the bell as working without
+its guards. An agent whose pane's title says when it works (Claude Code) is
+read by that, and is on the bell after one.
+
 ## What an agent need not ask about
 
 Two things, the same for every agent: the `aerie` commands AerieOS itself
