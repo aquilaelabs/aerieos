@@ -108,7 +108,8 @@ git clone https://github.com/aquilaelabs/aerieos.git && cd aerieos
 sudo bash nodes/install-controller.sh --install
 ```
 
-**As its own OS** from a USB stick: experimental, see [the image](docs/image.md).
+**As its own OS**, from a USB stick or installed on a disk, which is erased:
+experimental, see [the image](docs/image.md).
 
 Then open `http://YOUR-SERVER:7680` and make the owner account. The page is
 open for 15 minutes after AerieOS starts, so nobody else on your network can
