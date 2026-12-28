@@ -1103,7 +1103,13 @@ function nodeSessionsSection(n){
     const shared = !!iso && !iso.sessions;
     if (!se.boot) notes.push(["the agent could not read this machine's boot id, which a terminal here is checked against", "bad"]);
     if (shared) notes.push([`Sessions here can read each other's spaces: ${iso.why || "this machine cannot build a session's view"}.`, "warn"]);
+    // It dials in and cannot be called back: every job runs, and a
+    // terminal, a session and its files do not open.
+    const un = n.unreached;
+    if (un) notes.push([`This controller cannot open a terminal here (${un.at}: ${un.why}), so no session starts and its files cannot be read. Builds, tests and containers run.` +
+      (un.met ? "" : " It needs an address this controller can reach, which a VM on its host's own network does not have."), "warn"]);
     [status, cls] = !se.boot ? ["blocked", "bad"]
+      : un ? ["cannot be reached", "warn"]
       : [`${list.length ? `${list.length} open` : "ready"}${shared ? ", not isolated" : ""}`, shared ? "warn" : "ok"];
   }
   // It refused this controller's bundle, said in its own

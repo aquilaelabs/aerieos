@@ -63,7 +63,7 @@ is the same machine everywhere:
 | memory | 16 GiB | a build, a test run and an emulator at once |
 | cores | 6 | |
 | disk | 200 GiB, sparse | it costs what is written to it; the image store and the toolchains grow |
-| network | bridged, virtio | the controller must reach port 7684 on it, and you will open its containers' pages from your own machine |
+| network | bridged, virtio | the controller must reach port 7684 on it, or it runs jobs and no session, and its row says so; and you will open its containers' pages from your own machine |
 | installer | the distribution's server ISO | no desktop |
 
 Use a disk format that takes snapshots (qcow2 where the manager is QEMU's):

@@ -2455,7 +2455,11 @@ above, in order:
    none (it has neither Python's cryptography library nor `openssl`) has no
    terminal opened on it, its row says so, and it makes one by itself at
    its next hello once either is there; a node with a certificate answers a
-   plain request with a refusal. The opening is signed with the node's
+   plain request with a refusal. The controller tries that port itself, every
+   quarter of an hour and each minute while it fails: a node dials in, so one
+   behind another machine's address (a VM on its host's own network) is
+   online and runs every job while no terminal can be opened on it, and its
+   Sessions section says so, with where the controller tried and what it met. The opening is signed with the node's
    screen key, with the account, its name and a session token in bb-tty's words
    exactly as it gives them locally. On the node those words are only a
    claim, so bb-tty shows the token to the controller

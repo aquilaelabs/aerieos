@@ -16406,6 +16406,8 @@ def wire():
          # The accounts' SMB passwords and a share's names.
          smb_users=users.smb_users,
          smb_resolve=users.smb_resolve)
+    # ...and a node's relay opened and hung up, as a terminal opens it.
+    give(nodes, relay_open=lambda host, port, pin: termws.relaytls().connect(host, port, pin, timeout=5).close())
     # ...and who a share names, which is whose share password is kept.
     give(users, share_named=nodes.smb_named)
     # ...and a share password made, changed or taken away reaches the

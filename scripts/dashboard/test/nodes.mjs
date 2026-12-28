@@ -2935,6 +2935,20 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(/the controller sent no signature with it\. It has none from before, so no toolchain or coding agent installs here and no session starts: its console can allow a build nobody signed/.test(bareNote || '')
      && !/run the one it had/.test(bareNote || ''),
      `...and one with no bundle from before is said to install nothing and start no session, with what its console can do (${bareNote})`);
+  // One that dials in and cannot be called back runs jobs and no session:
+  // its Sessions section says so, where the controller tried and what it
+  // met, and what would mend it only where nothing answered there.
+  const farNote = await page.evaluate(id => { const n = nodesList.find(x => x.id === id); if (!n) return null;
+    const on = { ...n, config: { ...(n.config || {}), host_only: false }, reported: { ...(n.reported || {}), session: { up: true, boot: '1.2', user: 'b' } } };
+    const said = row => { const d = document.createElement('div'); d.innerHTML = nodeSessionsSection(row);
+      return { note: [...d.querySelectorAll('.sub.warn')].map(e => e.textContent).find(t => /cannot open a terminal here/.test(t)) || '',
+               head: d.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim() || '' }; };
+    return { far: said({ ...on, unreached: { at: '172.18.0.1:7684', why: 'No route to host', met: false } }),
+             other: said({ ...on, unreached: { at: '10.0.0.9:7684', why: "the node's relay presented another certificate", met: true } }), near: said(on) }; }, minted.id);
+  ok(farNote && /\(172\.18\.0\.1:7684: No route to host\), so no session starts and its files cannot be read\. Builds, tests and containers run\. It needs an address/.test(farNote.far.note)
+     && /cannot be reached/.test(farNote.far.head) && /another certificate/.test(farNote.other.note) && !/It needs an address/.test(farNote.other.note)
+     && !farNote.near.note && !/cannot be reached/.test(farNote.near.head),
+     `a node the controller cannot call back says it runs jobs and no session, and why (${JSON.stringify(farNote)})`);
   // A node that would refuse this build (it checks signatures, this build is
   // unsigned) is not told to press Update agent: the row says what
   // keeps it, once, and the button is dead; the Updates fact says only what

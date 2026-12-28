@@ -5143,6 +5143,75 @@ def relay_of(node_id):
     return {"pin": str(r.get("tls") or ""), "once": bool(r.get("once"))}
 
 
+# Whether the controller can open each node's relay, which every terminal,
+# every session and what it reads of the node's files come through. A node
+# dials in, so one behind another machine's address (a VM on its host's own
+# network) is online and runs every job while nothing here can call it back,
+# and the first sign of it was a terminal that would not open. {node: {to, at,
+# bad, why, met, busy}}, in memory: asked again at the next start.
+RELAY_OK_S = 900
+RELAY_BAD_S = 60
+_relay_looks = {}
+relay_open = None       # (host, port, pin): opens it and hangs up, or raises OSError: server's (wire)
+
+
+def relay_look(nid):
+    """This node's relay tried where a try is due, beside the caller: now
+    and then while it answers, each minute while it does not, and at once
+    when its address or its certificate moved. Answers the thread, for a
+    test to wait on, or None."""
+    n = node(nid)
+    rep = (n or {}).get("reported") or {}
+    se = rep.get("session") if isinstance(rep.get("session"), dict) else {}
+    pin = str((rep.get("relay") or {}).get("tls") or "")
+    host = route_host(nid)
+    if relay_open is None or not n or host_only(n) or not se.get("up") or not pin or not host:
+        _relay_looks.pop(nid, None)
+        return None
+    to = (host, int(se.get("screen") or 7684), pin)
+    now = time.time()
+    with _relay_lock:
+        r = _relay_looks.get(nid)
+        if not r or r["to"] != to:
+            r = _relay_looks[nid] = {"to": to, "at": 0, "bad": 0, "why": "", "met": False, "busy": False}
+        # The second try is the next heartbeat's: one miss is a relay that
+        # was starting again.
+        if r["busy"] or now - r["at"] < (RELAY_OK_S if not r["bad"] else RELAY_BAD_S if r["bad"] > 1 else 0):
+            return None
+        r["busy"], r["at"] = True, now
+    t = threading.Thread(target=_relay_try, args=(nid, r), name="relay-look", daemon=True)
+    t.start()
+    return t
+
+
+def _relay_try(nid, r):
+    was, why, met = relay_unreached(nid), "", False
+    try:
+        relay_open(*r["to"])
+    except TimeoutError:
+        why = "no answer"
+    except OSError as e:
+        # Something is there and is not this node's relay (relaytls.Refused,
+        # which carries no errno), or nothing could be reached at all.
+        why, met = str(e.strerror or e), e.errno is None
+    except Exception as e:                                        # noqa: BLE001 (a try that could not be made says nothing of the node)
+        print(f"[nodes] the relay of {nid} was not tried: {type(e).__name__}: {e}", flush=True)
+        r["busy"] = False
+        return
+    with _relay_lock:
+        r["bad"], r["why"], r["met"], r["busy"] = r["bad"] + 1 if why else 0, why, met, False
+    if relay_unreached(nid) != was:
+        _bump()
+
+
+def relay_unreached(nid):
+    """What the controller met where it cannot open a terminal on this node,
+    once two tries running have failed: {at: "ADDRESS:PORT", why, met}, `met`
+    where something answered there; {} otherwise."""
+    r = _relay_looks.get(nid)
+    return {"at": f"{r['to'][0]}:{r['to'][1]}", "why": r["why"], "met": r["met"]} if r and r["bad"] > 1 else {}
+
+
 def smb_named():
     """The Unix users named on an SMB share the controller's own machine
     serves, its users and its readers: whose share password is kept
@@ -6913,6 +6982,7 @@ def heartbeat(nid, sample, addr, running=0):
         _bump()
     if n.get("live") is False:
         _revived(nid)
+    relay_look(nid)
     with contextlib.suppress(Exception):
         auto_update(nid)
     if moved:
@@ -9834,6 +9904,9 @@ def tab_view(rows, admin):
                     bare = bundle_bare(n, serving)
                     if bare:
                         n["bundle_bare"] = bare
+            # ...and what the controller met where it cannot call it back.
+            if relay_unreached(n["id"]):
+                n["unreached"] = relay_unreached(n["id"])
             n["turns"] = turns_of(n)
             # What keeps it from taking this build, where it is behind and
             # would refuse it: Update agent is dead, and its row
