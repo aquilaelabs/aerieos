@@ -45,6 +45,9 @@ async function scannersAct(body, {queued = false} = {}){
     notify(errs.length ? errs.join("; ") : "scanning: each node's run is a job on the Jobs page", errs.length > 0);
   }
   else if (body.action === "check") notify("the newest versions were read");
+  // The reports that node sent are forgotten with it, so what this page
+  // holds of them is read again where it is next shown.
+  else if (body.action === "remove") findings = null;
   await loadScanners();
   return j;
 }

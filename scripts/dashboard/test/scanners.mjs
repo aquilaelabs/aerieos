@@ -99,6 +99,25 @@ await section('a finding is drawn as text, link and line', async () => {
   });
   ok(drawnAs.made === 0 && drawnAs.said && drawnAs.rules === 3 && JSON.stringify(drawnAs.links) === '["https://example.com/r"]',
      `a finding's line is drawn as its words and its link only where it is http or https (${JSON.stringify(drawnAs)})`);
+  const msg = await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.innerHTML = findingsRulesHtml([{ rule: 'r', uri: '', line: 1, level: 'error', path: 'x.yaml', desc: 'd', cves: [],
+      message: 'Artifact: <b>x.yaml</b>\nLink: [KSV-0118](https://avd.example.com/ksv-0118) and [no](javascript:alert(1)) [plain]' }]);
+    const m = box.querySelector('.msg');
+    return { text: m.textContent, links: [...m.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]), bold: !!m.querySelector('b') };
+  });
+  ok(msg.text === 'Artifact: <b>x.yaml</b>\nLink: KSV-0118 and [no](javascript:alert(1)) [plain]' && !msg.bold
+     && JSON.stringify(msg.links) === '[["KSV-0118","https://avd.example.com/ksv-0118"]]',
+     `...and a link written in Markdown in its message is one, to http or https alone, the rest its words (${JSON.stringify(msg)})`);
+});
+await section("a node's findings go with its scanners", async () => {
+  const gone = await page.evaluate(async () => {
+    const real = postJSON, had = findings; let sent = null;
+    postJSON = async (url, body) => { sent = [url, body.action]; return { ok: true }; };
+    try{ findings = { reports: [{ findings: [1] }] }; await scannersAct({ action: 'remove', node: 'n_gone' }); return { sent, left: findings }; }
+    finally{ postJSON = real; findings = had; }
+  });
+  ok(gone.sent[1] === 'remove' && gone.left === null, `what the page held of them is dropped, and read again where it is next shown (${JSON.stringify(gone)})`);
 });
 // Nothing read by hand: the page re-reads itself on the jobs revision while
 // the run it started is going, so its section says done once the job ends.
