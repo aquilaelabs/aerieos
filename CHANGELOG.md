@@ -29,6 +29,8 @@
 - A VM just made read as made while it booted, and starting it failed with Domain is already active: it reads as starting, and a start of one that runs is done (f2c0640)
 - Enrolling a machine that already runs containers restarted its Docker twice without a word, and one with no restart policy stayed down. It is restarted once, said first, and what did not come back by itself is started again (e30c140)
 - Enrolling a machine took an address its owner had set for published ports out of Docker's settings (ip in daemon.json), so containers made after it were reachable on every address. It stays as it is (e30c140)
+- Uninstalling a node ended the processes of any container on that machine whose image runs under the same user number as one of AerieOS's accounts, the Workshop's own container among them. Containers are left running (b0d6abf)
+- Uninstalling a node with its doors left the nginx container running, though it said that goes (b0d6abf)
 
 ### Upgrading
 
