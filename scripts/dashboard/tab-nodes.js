@@ -1248,7 +1248,7 @@ function nodePortsLocalRow(n){
   const line = ip === undefined ? `<div class="sub dim">The node has not reported what docker binds published ports to yet.</div>`
     : on && ip === "127.0.0.1" ? `<div class="sub">In force: a published port binds to 127.0.0.1 unless its compose names an address, so only this node's nginx and its tunnel reach it.</div>`
     : on ? `<div class="sub dim">Setting it up: the agent writes docker's daemon.json and restarts docker once.</div>`
-    : ip === "127.0.0.1" ? `<div class="sub dim">Off, and docker still binds to 127.0.0.1 until the agent puts it back.</div>`
+    : ip === "127.0.0.1" ? `<div class="sub dim">Off, and Docker's own settings on this node bind a published port to 127.0.0.1 all the same.</div>`
     : `<div class="sub">Off: a published port binds to every address of this node, the internet's included where the node is on it.</div>`;
   return `<div class="fcell fwide">
     <label class="ndcap"><input type="checkbox" data-k="portslocal" ${c.draft.portsLocal ? "checked" : ""}>

@@ -27,11 +27,14 @@
 - For up to ten minutes after AerieOS was updated, a press that needed something new of a machine could be refused with "update its agent" though its agent was the newest (d5befe7)
 - Uninstalling a node left an account AerieOS had made there where its sessions had since moved to another, and the next enrollment took a new name beside it (ccd664d)
 - A VM just made read as made while it booted, and starting it failed with Domain is already active: it reads as starting, and a start of one that runs is done (f2c0640)
+- Enrolling a machine that already runs containers restarted its Docker twice without a word, and one with no restart policy stayed down. It is restarted once, said first, and what did not come back by itself is started again (e30c140)
+- Enrolling a machine took an address its owner had set for published ports out of Docker's settings (ip in daemon.json), so containers made after it were reachable on every address. It stays as it is (e30c140)
 
 ### Upgrading
 
 - A container whose data was kept at the root of its machine's disk (its compose file binds ${AERIE_DEV_DATA}/..., on a machine that runs an SSH server) is stopped at its next Up or Rebuild while that data is copied into its own folder, which needs the room for a second copy. The first folder is left for you to remove. Where it was one of the machine's own folders (/home, /srv and the like) the job stops and says what to copy by hand (4cc746d)
 - Your hostnames go to the nodes whose routes use them. One no route uses goes to every node whose nginx holds a route or a certificate: delete it where it is not wanted (863edfd)
+- On a machine enrolled before this version, an address you had set for published ports in /etc/docker/daemon.json (ip, or a bridge's host_binding_ipv4) is not put back by the update: set it again and restart Docker, or tick Published ports stay on this node on its page (e30c140)
 
 ## 0.9.0-dev.8042: 2026-12-27
 
