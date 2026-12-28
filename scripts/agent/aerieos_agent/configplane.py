@@ -1041,7 +1041,10 @@ class ConfigPlaneMixin:
             + (f"        export AERIE_CONTROLLER='{ctl}'\n" if ctl else "")
             + (f"        export AERIE_CONTROLLER_PIN='{pin}'\n" if ctl and pin else "")
             + (f"        [ -d '{root}/.bb/current/scripts' ] \\\n"
-               f"            && PATH='{root}/.bb/current/scripts':\"$PATH\"\n" if root else "")
+               f"            && PATH='{root}/.bb/current/scripts':\"$PATH\"\n"
+               # ...and the store itself, as a session's terminal has it: with
+               # none named, a toolchain installed here went into this home.
+               f"        export SDK_ROOT='{root}' AERIE_SDK_SCOPE='{os.path.basename(root.rstrip('/'))}'\n" if root else "")
             + '        PATH="$HOME/.local/bin:$PATH"\n'
             "        ;;\n"
             "esac\n")

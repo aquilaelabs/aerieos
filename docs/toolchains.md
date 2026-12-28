@@ -241,6 +241,11 @@ rather than a boundary (a session has a shell, and could call `sdkmanager`
 directly), and it says how the human at the keyboard overrides it:
 `env -u CLAUDECODE aerie toolchains install …`.
 
+Typed at a node, in a login shell of the account its sessions run as, it reads
+and writes that node's own store, the one the Library installs into. A shell
+that does not know the store, or an account that may not write it, installs
+nothing and says so.
+
 **A removal sticks.** The Playwright browsers are fetched on the first boot
 of a fresh share, because a container that comes up "ready" with `aerie capture shot`
 broken is worse than a slow first start. A share somebody has just cleared looks

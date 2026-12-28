@@ -1072,6 +1072,14 @@ sdk_update() {
 # wrong thing deliberate, and the message says exactly how to override it for
 # the human who is holding the keyboard.
 sdk_operator_only() {
+    # On a node, into the node's store or not at all: a shell that names none
+    # (one that is no login shell), or an account that may not write it, put
+    # a gigabyte in its own home.
+    if [ -z "${CLAUDECODE:-}${AERIE_AGENT:-}" ] && on_node; then
+        [ -n "${SDK_ROOT:-}" ] || die "this shell does not know this node's toolchain store, so nothing was done. The Library does it with this node picked; typed here, it takes a login shell of the account sessions run as (su - NAME)"
+        [ -w "$(sdk_root)" ] || [ -w "$(sdk_store_root)" ] \
+            || die "$(id -un) may not write this node's toolchain store ($(sdk_root)), so nothing was done. The Library does it with this node picked"
+    fi
     [ -n "${CLAUDECODE:-}${AERIE_AGENT:-}" ] || return 0
     die "installing SDKs is the operator's decision, and this is an agent's session.
 Ask them to do it from the dashboard's Library, or to

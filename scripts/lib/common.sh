@@ -272,6 +272,13 @@ sdk_store_root() {
     if [ "$(basename "$root")" = "$(sdk_scope)" ] && [ ! -d "$root/$(sdk_scope)" ]; then
         root="$(dirname "$root")"
     fi
+    # A node's store is the one its agent names, whoever writes it: read as
+    # unwritable, it gave way to the account's own home, where an install
+    # typed at that machine landed and nothing there looked for it.
+    if on_node && [ -n "${SDK_ROOT:-}" ] && [ -d "$root" ]; then
+        printf '%s' "$root"
+        return 0
+    fi
     # The store itself, or this machine's own directory in it: on a node the
     # store is the agent's (root's) and the jobs account writes only its
     # node's directory, so judged on the store alone a local store read as

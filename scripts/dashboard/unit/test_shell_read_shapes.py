@@ -112,6 +112,7 @@ class Profile(unittest.TestCase):
         self.assertIn("export AERIE_CONTROLLER='https://aerie.example.org:8443'\n", text)
         self.assertIn(f"export AERIE_CONTROLLER_PIN='{pin}'\n", text)
         self.assertIn("PATH='/mnt/tank/tc/n_0123abcd/.bb/current/scripts':\"$PATH\"\n", text)
+        self.assertIn("export SDK_ROOT='/mnt/tank/tc/n_0123abcd' AERIE_SDK_SCOPE='n_0123abcd'\n", text)
         os.makedirs("/tmp") if not os.path.isdir("/tmp") else None
         ctl, got_pin, path = self.sourced(text)[:3]
         self.assertEqual((ctl, got_pin), ("https://aerie.example.org:8443", pin))
@@ -121,6 +122,7 @@ class Profile(unittest.TestCase):
         for bad in HOSTILE_PATHS + [f"/mnt/x'; touch {self.tmp}/pwned; '", f"/mnt/$(touch {self.tmp}/pwned)"]:
             text = self.written(bad, "http://10.0.0.5:8080")
             self.assertNotIn(".bb/current/scripts", text, bad)
+            self.assertNotIn("SDK_ROOT", text, bad)
             self.assertIn("export AERIE_CONTROLLER='http://10.0.0.5:8080'\n", text)
             self.sourced(text)
 
