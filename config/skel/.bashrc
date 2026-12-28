@@ -30,5 +30,5 @@ command -v mise >/dev/null 2>&1 && eval "$(mise activate bash)"
 
 if [ -z "${AERIE_MOTD_SHOWN:-}" ]; then
     export AERIE_MOTD_SHOWN=1
-    echo "AerieOS: 'aerie status' for an overview, 'claude' to start a session."
+    echo "AerieOS: 'aerie status' for an overview, 'aerie help' for every command."
 fi
