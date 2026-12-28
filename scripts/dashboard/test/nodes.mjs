@@ -652,7 +652,10 @@ await section("phase 2: the docker manager's picker", async () => {
   // read off the status poll, and the poll is the default node's answer, so
   // it named a machine the tab was not talking to, in an address. Read
   // BEFORE the reload below, which throws the answer away on purpose.
-  await page.waitForFunction(() => (dockerList?.src?.where || '').length > 0, null, { timeout: 10000 }).catch(() => {});
+  // As long as the wait above: a container's change empties the list and reads
+  // it again (the page draws its last answer meanwhile), and under load that
+  // read outlasted ten seconds.
+  await page.waitForFunction(() => (dockerList?.src?.where || '').length > 0, null, { timeout: 30000 }).catch(() => {});
   {
     // What the answer was when it named none, for a failure under load.
     const said = await page.evaluate(() => ({ where: dockerList?.src?.where || '', node: dockerNode, error: dockerList?.error || '',
