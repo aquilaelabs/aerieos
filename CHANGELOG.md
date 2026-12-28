@@ -33,6 +33,8 @@
 - Uninstalling a node with its doors left the nginx container running, though it said that goes (b0d6abf)
 - A machine read as away for up to a quarter of a minute after its agent started or was updated, while each of its tools was asked its version. It is back at once, and the tools are read after (a97ff84)
 - A machine's log left open in the dock queued a job on that machine every ten seconds, whether or not anybody was looking. It is read only while its tab is on screen (c5b15aa)
+- A toolchain, a pack or an agent installed, updated or removed on a node read as running long after its log had ended, over a minute on a busy machine or one just started: the machine read everything about itself again, twice, before the job could end. It reads its toolchain store alone, and the rest after (cb27d02)
+- A card under the Library's Updates chip left it the moment its update was pressed, while the update still ran, and the page went back to All. It stays there until its update has ended (67e0c95)
 
 ### Upgrading
 
