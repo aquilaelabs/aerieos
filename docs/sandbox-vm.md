@@ -183,6 +183,15 @@ machine whose label is missing: it adds only what is missing. When the
 daemon's id changes (the VM was rebuilt), the build records of the old one
 are cleared, since none of those containers exist any more.
 
+**Docker's settings.** With the label the provisioner writes the memory fence
+its containers run in and a size bound for their logs (three files of 20 MB,
+where no log driver or options were chosen before) into
+`/etc/docker/daemon.json`, and restarts Docker once for them. On a machine
+that already runs containers those stop for a few seconds: the script says
+so first, and starts again any that did not come back by a restart policy of
+their own. What else the file holds is left as it is, an address of yours
+for published ports among it.
+
 **`bb-sandbox`**, installed root-only, is how the machine is changed from its
 own console afterwards:
 

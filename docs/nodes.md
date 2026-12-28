@@ -1345,7 +1345,9 @@ the pieces stack:
    compose makes takes instead (with `ip` alone a compose
    container's ports answered from the internet). It checks on every
    hello and restarts docker only when the file differs, so an agent
-   update that learns more of the setting applies it by itself. A
+   update that learns more of the setting applies it by itself. Off takes
+   away the address only where the agent had set it: one the machine's
+   owner wrote there stays. A
    network keeps the options it was made with, so a container made before
    is bound again by a Down and Up; its Containers row says so in red while a
    port is still published on every address, and says why when the compose

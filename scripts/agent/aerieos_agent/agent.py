@@ -760,6 +760,9 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             pl = r.get("ports_local")
             if isinstance(pl, bool):
                 if pl != self.state.get("ports_local"):
+                    # On before this agent kept whose the address is: AerieOS's.
+                    if self.state.get("ports_local") and "ports_bound" not in self.state:
+                        self.state["ports_bound"] = True
                     self.state["ports_local"] = pl
                     save_state(self.state)
                 self.apply_ports_local(pl)

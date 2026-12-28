@@ -218,10 +218,11 @@ class ConfigPlaneMixin:
         """Published ports bound to 127.0.0.1 by default on this node
         (a port published on a public VPS was open to
         the world, not only to its nginx): docker's `ip` in daemon.json, and
-        docker restarted once when the file changed (its containers come
-        back on their restart policy). Not root: said, and the census says
-        it is not in force. The hello carries the switch; the first hello
-        of a fresh hosting node applies it before anything runs there."""
+        docker restarted once when the file changed (restart_docker). Not
+        root: said, and the census says it is not in force. The hello
+        carries the switch; the first hello of a fresh hosting node applies
+        it before anything runs there. Off takes away only an address this
+        agent set (`ports_bound` in node.json): the owner's own stays."""
         path = "/etc/docker/daemon.json"
         if os.geteuid() != 0 or not shutil.which("docker"):
             # Once per run: it was said on every hello, switch on or off.
@@ -234,20 +235,46 @@ class ConfigPlaneMixin:
         except OSError as e:
             log(f"published ports: {path} could not be read ({e})")
             return
-        new = daemon_json_with_ip(text, on)
+        ours = bool(self.state.get("ports_bound"))
+        new = daemon_json_with_ip(text, on, ours)
+        if new is not None:
+            try:
+                write_atomic(path, new, makedirs=True)
+            except OSError as e:
+                log(f"published ports: {path} could not be written ({e})")
+                return
+        if ours != on:
+            self.state["ports_bound"] = on
+            save_state(self.state)
         if new is None:
             return
-        try:
-            write_atomic(path, new, makedirs=True)
-        except OSError as e:
-            log(f"published ports: {path} could not be written ({e})")
+        log("docker's defaults changed (" + ("published ports bound to 127.0.0.1, " if on else "published ports bound to every address, "
+                                             if ours else "") + "container logs bounded); restarting docker")
+        self.restart_docker()
+        self.hello_again("published ports' bind address changed" if on or ours else "docker's defaults changed")
+
+    def restart_docker(self):
+        """Docker restarted for its settings, and what was running and did
+        not come back by its own restart policy started again: a container
+        with none stayed down, and nothing said so."""
+        docker, sc = shutil.which("docker"), shutil.which("systemctl")
+        if not sc:
             return
-        log("docker's defaults changed (published ports bound to 127.0.0.1, container logs bounded); restarting docker" if on
-            else "docker's defaults changed (published ports bound to every address, container logs bounded); restarting docker")
-        sc = shutil.which("systemctl")
-        if sc:
-            subprocess.run([sc, "restart", "docker"], capture_output=True, timeout=180, check=False)
-        self.hello_again("published ports' bind address changed")
+        def running():
+            try:
+                r = subprocess.run([docker, "ps", "-q", "--no-trunc"], capture_output=True, text=True, timeout=60, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                return []
+            return r.stdout.split() if r.returncode == 0 else []
+        was = running()
+        subprocess.run([sc, "restart", "docker"], capture_output=True, timeout=180, check=False)
+        up = set(running()) if was else set()
+        left = [c for c in was if c not in up]
+        if left:
+            # One made to go when it stops (--rm) is gone by now, and Docker
+            # says so of it alone: the others start all the same.
+            r = subprocess.run([docker, "start", *left], capture_output=True, text=True, timeout=180, check=False)
+            log(f"docker: {len(r.stdout.split())} of {len(left)} containers with no restart policy of their own started again")
 
     def keep_journal(self):
         """The journal kept across boots, as the provisioner sets it

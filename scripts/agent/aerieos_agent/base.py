@@ -616,10 +616,13 @@ CONTAINER_LOG_OPTS = {"max-size": "20m", "max-file": "3"}
 HOST_BINDING = "com.docker.network.bridge.host_binding_ipv4"
 
 
-def daemon_json_with_ip(text, on):
+def daemon_json_with_ip(text, on, ours=True):
     """/etc/docker/daemon.json as it should read with published ports bound
     to 127.0.0.1 by default (`ip`, docker's own default bind address) or not:
-    the file's other keys kept, a file that is not JSON left alone.
+    the file's other keys kept, a file that is not JSON left alone. `ours`:
+    whether the address there is one AerieOS set. One the machine's owner
+    chose stays where the switch is off: it was taken off every machine that
+    enrolled, and its ports were then published on every address.
     Returns the new text, or None when nothing has to change."""
     try:
         d = json.loads(text) if text.strip() else {}
@@ -636,8 +639,9 @@ def daemon_json_with_ip(text, on):
     opts = d.get("default-network-opts") if isinstance(d.get("default-network-opts"), dict) else {}
     br = opts.get("bridge") if isinstance(opts.get("bridge"), dict) else {}
     if want is None:
-        d.pop("ip", None)
-        br.pop(HOST_BINDING, None)
+        if ours:
+            d.pop("ip", None)
+            br.pop(HOST_BINDING, None)
     else:
         d["ip"] = want
         br[HOST_BINDING] = want

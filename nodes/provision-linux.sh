@@ -1989,6 +1989,40 @@ fence_daemon() {
     rm -f "$tmp"
 }
 
+# ...and every container's log kept to three files of 20 MB, where nobody
+# chose a log driver or its options: the agent's own rule
+# (CONTAINER_LOG_OPTS), written here so that its first look finds nothing to
+# change and Docker restarts once, not twice.
+bound_logs() {
+    local f=/etc/docker/daemon.json tmp
+    have_jq || return 1
+    [ -s "$f" ] || return 1
+    jq -e '(."log-driver" // "json-file") == "json-file" and (has("log-opts") | not)' "$f" >/dev/null 2>&1 || return 1
+    tmp="$(mktemp)"
+    jq '."log-opts" = {"max-size": "20m", "max-file": "3"}' "$f" > "$tmp" && install -m 0644 "$tmp" "$f"
+    rm -f "$tmp"
+}
+# Docker restarted for its settings. That stops every container on the
+# machine for a moment, so it is said first where there are any, and what
+# was running and did not come back by its own restart policy is started.
+docker_restart() {
+    local up n id name
+    up="$(docker ps -q --no-trunc 2>/dev/null || true)"
+    n="$(printf '%s\n' "$up" | grep -c . || true)"
+    [ "$n" = 0 ] || say "Docker restarts to read its settings: what runs in it here ($n container$([ "$n" = 1 ] || echo s)) stops for a moment and starts again"
+    svc_restart docker || return 1
+    [ "$n" = 0 ] && return 0
+    for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+    for id in $up; do
+        # One made to go when it stops (--rm) is gone, and has nothing to start.
+        name="$(docker inspect -f '{{.State.Running}} {{.Name}}' "$id" 2>/dev/null)" || continue
+        case "$name" in true\ *) continue ;; esac
+        name="${name#* }"; name="${name#/}"
+        if docker start "$id" >/dev/null 2>&1; then printf '   started %s again: it has no restart policy of its own\n' "$name"
+        else warn "$name was running and did not start again: docker logs $name says why"; fi
+    done
+}
+
 fenced=""
 write_fence && fenced=1
 stamped=""
@@ -2004,7 +2038,8 @@ if [ -n "$fenced" ] && fence_daemon; then stamped=1; fi
 if [ -n "$stamped" ]; then
     # Only when it moved: a restart bounces every container on this machine,
     # and doing that on a re-run that changed nothing would be rude.
-    svc_restart docker || warn "docker did not restart; restart it by hand so its settings are read"
+    bound_logs || true
+    docker_restart || warn "docker did not restart; restart it by hand so its settings are read"
     if [ "$BESIDE_CONTROLLER" = 1 ]; then say "this daemon's containers are fenced"
     else say "stamped this daemon as AerieOS's sandbox"; fi
 fi
