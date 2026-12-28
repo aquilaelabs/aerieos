@@ -4,7 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminal</title>
+<!--LOOK-->
+<script>
+  // This browser's scheme and its half before anything is painted, as the
+  // dashboard's page sets them (index.html), or the account's where this
+  // browser has none: the phone app opens this page and never that one.
+  const LOOK = JSON.parse(document.getElementById("termLook")?.textContent || "{}");
+  function wear(){
+    const had = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+    const root = document.documentElement, t = had("bb.theme") || LOOK.theme, m = had("bb.mode") || LOOK.mode;
+    if (t && t !== "default" && /^[a-z]{2,12}$/.test(t)) root.dataset.theme = t; else delete root.dataset.theme;
+    if (m === "light" || (m === "system" && matchMedia("(prefers-color-scheme: light)").matches)) root.dataset.mode = "light"; else delete root.dataset.mode;
+  }
+  wear();
+</script>
 <link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/page-skin.css">
 <!--
   One terminal on a page of its own: a tab popped out of the dock
   into its own window, and the Android app's session screen. The same
@@ -15,21 +30,21 @@
   close says why, shown under the screen with Reconnect; a drop is opened
   again when the page is back in view, and tmux redraws as it attaches. What
   is selected and what is typed go as they do in the dock's terminal, by the
-  same file (page-termclip.js).
+  same file (page-termclip.js), and it wears the person's look as the dock's
+  does (page-termlook.js): the server sends what their Profile holds with the
+  page (server.py _term_page), and a look saved, or a scheme switched, in
+  another window of this browser is taken up here as it is.
 -->
 <style>
-:root{--ground:#2b2b2b;--ink:#d0d0d0;--dim:#9a9a9a;--line:#444;--btn:#3a3a3a}
-html,body{height:100%;margin:0;background:var(--ground);color:var(--ink);
-  font:14px/1.4 system-ui,sans-serif;overflow:hidden}
+html,body{height:100%;margin:0;overflow:hidden}
 body{display:flex;flex-direction:column}
 #screen{flex:1;min-height:0;padding:4px 0 0 6px}
-#end{display:flex;align-items:center;gap:12px;padding:8px 12px;border-top:1px solid var(--line)}
+#end{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
 #end[hidden]{display:none}
 #why{flex:1;color:var(--dim)}
-#end button{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);
-  border-radius:6px;padding:6px 14px;min-height:36px;cursor:pointer}
-#said{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:6px;
-  background:var(--btn);border:1px solid var(--line);color:var(--ink)}
+#end button{min-height:36px}
+#said{position:fixed;z-index:2;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:6px;
+  background:var(--panel);border:1px solid var(--line);color:var(--ink)}
 #said[hidden]{display:none}
 </style>
 </head>
@@ -40,6 +55,7 @@ body{display:flex;flex-direction:column}
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/addon-fit.js"></script>
 <script src="/page-termclip.js"></script>
+<script src="/page-termlook.js"></script>
 <script>
 "use strict";
 // Size the page to an on-screen keyboard, asked only of the engines that read
@@ -49,9 +65,8 @@ if (/(Chrome|Chromium|Firefox)\/\d/.test(navigator.userAgent))
 const words = new URLSearchParams(location.search).getAll("arg");
 const label = new URLSearchParams(location.search).get("label");
 if (label) document.title = label;
-const term = new Terminal({cursorBlink: true, fontSize: 14, scrollback: 5000,
-  fontFamily: 'ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace',
-  theme: {background: "#2b2b2b", foreground: "#d0d0d0"}});
+const term = new Terminal({scrollback: 5000,
+  fontFamily: getComputedStyle(document.body).getPropertyValue("--mono") || "monospace", ...termLookOf(LOOK.term)});
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open(document.getElementById("screen"));
@@ -112,6 +127,23 @@ termHands(term, document.getElementById("screen"), {copy,
   report: (d, scrolls) => { send(0, enc.encode(d)); if (scrolls) scrolled = true; }});
 term.onBinary(d => send(0, Uint8Array.from(d, c => c.charCodeAt(0) & 255)));
 new ResizeObserver(size).observe(document.getElementById("screen"));
+// The look put on, and put on again when it moves: the scheme switched or a
+// look saved in another window of this browser (which hears of it by what
+// that one keeps), or the device's own half where the mode follows it.
+function look(){
+  wear();
+  const now = termLookOf(LOOK.term);
+  Object.assign(term.options, now);
+  document.body.style.background = now.theme.background;
+  size();
+}
+look();
+window.addEventListener("storage", e => {
+  if (e.key === "bb.termlook") try{ LOOK.term = JSON.parse(e.newValue || "{}"); }catch(err){ return; }
+  else if (e.key !== "bb.theme" && e.key !== "bb.mode") return;
+  look();
+});
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", look);
 document.getElementById("again").onclick = connect;
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && ended === "the connection dropped") connect();

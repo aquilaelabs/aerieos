@@ -181,6 +181,7 @@ scripts/
     page-*.css                   the stylesheet, a cascade layer a file: page-skin.css (the tokens, the schemes, bare elements), page-components.css, page-surfaces.css, page-overrides.css
     terminal.html                one terminal on a page of its own: a tab popped out of the dock, and the Android app's session screen
     page-termclip.js             a terminal's clipboard and typing, the same in the dock's and in terminal.html
+    page-termlook.js             a terminal's colors, size and cursor as its person saved them, the same in both
     tab-*.js                     one per document tab (Docker, Nodes, Kubernetes, Jobs, Schedules, nginx, Scanners, Storage, Library, a Library entry's own page, Installed, an installed thing's own page, a space's own page, Files, Toolchains, Agents, Emulator, Phone, Apps, Settings, Keys, Audit, Users, Profile, Findings, Projects)
     nb-*.js                      one per notebook view; nb-core.js is the notebook itself
     page-*.js                    one per part of the page that is neither: the state, the tabs, the panes and the dock, a project's rows, the polls, the bell, the doctor and the rest

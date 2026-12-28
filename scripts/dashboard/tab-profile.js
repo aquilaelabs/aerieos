@@ -386,6 +386,8 @@ function wireTerminalLook(root){
     const j = await postJSON("/api/users", {action: "prefs", prefs: {term}});
     if (j.error) return notify(j.error, true);
     if (state) state.term_look = term;
+    // ...and said to a terminal in a window of its own (terminal.html).
+    try{ localStorage.setItem("bb.termlook", JSON.stringify(term)); }catch(e){ /* no storage: it is met at the next open */ }
     pfTermStaged = null;
     notify("Saved: the terminal's look, on every tab of it");
     redraw();

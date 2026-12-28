@@ -282,7 +282,8 @@ can also be popped out into its own window (the ⧉ on the dock's line): its
 tab stays, its pane blank with **Reattach**, and closing the window brings
 it back on its own. The window is the terminal on a page of its own
 (`/terminal` on the dashboard's port), so closing the dashboard leaves it
-working.
+working. It wears the look you saved under Profile, Your terminal, and
+follows one saved, or a scheme switched, in this browser while it is open.
 
 - **Start agent** on a space opens a chooser of the coding agents, one
   session of each per space. While yours runs the button reads **Manage

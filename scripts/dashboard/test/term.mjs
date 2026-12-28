@@ -385,6 +385,28 @@ await section("Popped out (R8)", async () => {
   ok(/\/terminal\?arg=sh%3A7%3Aalpha/.test(win.url()) && seen
      && await page.evaluate(() => !!document.querySelector('#pane1 .slot.on.popped')),
      `a tab popped out opens AerieOS's terminal on a page of its own, typed into like the tab (${win.url().replace(/^https?:\/\/[^/]+/, '')})`);
+  // It wears what Profile, Your terminal holds, as the dock's does: sent with
+  // the page, and followed in the window as it is changed in this one.
+  const wears = w => w.evaluate(() => ({ size: term.options.fontSize, cursor: term.options.cursorStyle, ground: term.options.theme.background, green: term.options.theme.green,
+    body: getComputedStyle(document.body).backgroundColor }));
+  const dock = () => page.evaluate(() => { const o = termLook(); return { size: o.fontSize, cursor: o.cursorStyle, ground: o.theme.background, green: o.theme.green }; });
+  const same = (a, b) => ['size', 'cursor', 'ground', 'green'].every(k => a[k] === b[k]);
+  const was = await page.evaluate(() => ({ term: state.term_look || {}, mode: currentMode() }));
+  await page.evaluate(async () => { const look = { size: 17, cursor: 'bar', scheme: 'dashboard', colors: { dashboard: { green: '#12ab34' } } };
+    await postJSON('/api/users', { action: 'prefs', prefs: { term: look } }); state.term_look = look; localStorage.setItem('bb.termlook', JSON.stringify(look)); });
+  const want = await dock();
+  const follows = await win.waitForFunction(w => term.options.fontSize === w.size && term.options.theme.green === w.green, want, { timeout: 5000 }).then(() => true, () => false);
+  const live = await wears(win);
+  ok(follows && same(live, want) && want.size === 17, `a look saved is taken up by a window already open (${JSON.stringify(live)})`);
+  await page.evaluate(() => applyMode(currentMode() === 'light' ? 'dark' : 'light'));
+  const turned = await dock();
+  const half = await win.waitForFunction(g => term.options.theme.background === g, turned.ground, { timeout: 5000 }).then(() => true, () => false);
+  ok(half && turned.ground !== want.ground, `...and the scheme's other half with it (${want.ground} to ${turned.ground})`);
+  await win.evaluate(() => { localStorage.removeItem('bb.termlook'); });
+  await win.reload(); await win.waitForSelector('.xterm', { timeout: 20000 });
+  const fresh = await wears(win);
+  ok(same(fresh, turned), `...and one opened afresh is drawn in them from the first, sent with its page (${JSON.stringify(fresh)})`);
+  await page.evaluate(async w => { applyMode(w.mode); await postJSON('/api/users', { action: 'prefs', prefs: { term: w.term } }); state.term_look = w.term; }, was);
   await flushCoverage(win);   // its own page's counts, gone with the window
   await page.evaluate(id => reattachTab(id), id);
   await page.waitForSelector('#pane1 .slot.on.ownterm .xterm', { timeout: 20000 });

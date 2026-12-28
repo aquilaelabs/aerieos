@@ -8743,6 +8743,17 @@ class Handler(BaseHTTPRequestHandler):
         websocket the page and the Android app open
         directly. Decided by _term_decide and _scoped_arg; a refusal is the
         socket closing with why. On this controller bb-tty runs in a pty
+    def _term_page(self, raw, tag):
+        """The page a terminal of its own is drawn on, with the look its
+        person saved (Profile, Your terminal) and their scheme: said with the
+        page, so it opens in them, on a phone's app as in a window. Part of
+        the page's tag, so a look saved is not met by a kept page."""
+        keep = users.prefs(self._who())
+        table = json.dumps({"term": keep.get("term") or {}, "theme": keep.get("theme", ""), "mode": keep.get("mode", "")},
+                           separators=(",", ":")).replace("<", "\\u003c").encode()
+        return (raw.replace(b"<!--LOOK-->", b'<script type="application/json" id="termLook">' + table + b"</script>", 1),
+                f'{tag[:-1]}-{hashlib.sha256(table).hexdigest()[:8]}"')
+
         here; on a node the socket is carried to its screen relay's /term,
         signed. Every few seconds the decision is asked again, and a
         terminal no longer allowed is ended (step 9)."""
@@ -9021,7 +9032,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "not found"}, 404)
         version = f"{st.st_size:x}-{st.st_mtime_ns:x}"
         tag = f'W/"{version}"'
-        page = rel == "index.html"
+        page, own = rel == "index.html", rel == "terminal.html"
         asked = self._q().get("v", [""])[0]
         cache = "private, max-age=31536000, immutable" if not page and asked == version else "no-cache"
         raw = None
@@ -9036,6 +9047,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("ETag", tag)
             self.send_header("Cache-Control", cache)
             return self.end_headers()
+        elif own:
+            try:
+                raw, tag = self._term_page((HERE / rel).read_bytes(), tag)
+            except OSError:
+                return self._json({"error": "not found"}, 404)
         wants = "gzip" in self.headers.get("Accept-Encoding", "")
         kept = _static_kept.get((rel, wants))
         if kept and kept[0] == tag:
