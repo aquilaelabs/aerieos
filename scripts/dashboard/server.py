@@ -2407,10 +2407,10 @@ def _hooks_state(uid, name, works=None):
     question of its own that no hook is for (an account's limit), and either
     read as working until the next prompt: one said to be working whose
     screen has been still since is waiting. One nothing was said of, since
-    this controller started in the middle of its turn, is what its screen
-    says."""
+    this controller started in the middle of its turn or its hooks are not
+    run any more, is what its screen says."""
     said = AGENT_STATE.get((uid, tmux_base(name)))
-    if not said:
+    if not said or (works and turns.unheard(f"{uid}~{tmux_base(name)}")):
         return "working" if works else "waiting"
     if said["state"] == "working" and works is False and time.time() - said["at"] > SCREEN_SETTLE:
         return "waiting"

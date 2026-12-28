@@ -188,6 +188,17 @@ class OnTheController(unittest.TestCase):
             server.guards_heard("web", "u_00000001", "codex", 1)
         self.assertEqual(turns.unguarded(), [])
 
+    def test_one_whose_hooks_are_not_heard_reads_as_its_screen_says(self):
+        self.said("waiting", 900)
+        self.beat(1000, False)
+        self.assertEqual(self.state(True), "waiting", "work not seen to begin is its hooks' to say")
+        self.beat(1025, True)
+        self.assertEqual(self.state(True), "working")
+        self.assertEqual(self.state(False), "waiting")
+        with mock.patch.object(turns.time, "time", return_value=1030):
+            server.guards_heard("web", "u_00000001", "codex", 1)
+        self.assertEqual(self.state(True), "waiting", "...and theirs again once one is heard")
+
     def test_a_turn_heard_between_two_begins_the_count_again(self):
         self.stretch(1000)
         with mock.patch.object(turns.time, "time", return_value=2010):

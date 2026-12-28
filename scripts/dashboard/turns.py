@@ -208,6 +208,14 @@ def watch(node, present, heart, now=None, unsure=()):
             w["idle"] = True
 
 
+def unheard(key):
+    """Whether the session `key` is at work, or was last, with no hook of it
+    heard: what its hooks said before that says nothing of now."""
+    with _lock:
+        return any(k == key and (w["quiet"] or w["missed"] or (w["began"] and _heard.get(k, 0) < w["began"] - STRETCH_GRACE))
+                   for (_n, k), w in _watch.items())
+
+
 def unguarded():
     """[(node, key, since)]: the sessions whose last stretch of work passed
     with no hook heard (watch), oldest first."""
