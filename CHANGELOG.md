@@ -31,6 +31,8 @@
 - Enrolling a machine took an address its owner had set for published ports out of Docker's settings (ip in daemon.json), so containers made after it were reachable on every address. It stays as it is (e30c140)
 - Uninstalling a node ended the processes of any container on that machine whose image runs under the same user number as one of AerieOS's accounts, the Workshop's own container among them. Containers are left running (b0d6abf)
 - Uninstalling a node with its doors left the nginx container running, though it said that goes (b0d6abf)
+- A machine read as away for up to a quarter of a minute after its agent started or was updated, while each of its tools was asked its version. It is back at once, and the tools are read after (a97ff84)
+- A machine's log left open in the dock queued a job on that machine every ten seconds, whether or not anybody was looking. It is read only while its tab is on screen (c5b15aa)
 
 ### Upgrading
 
