@@ -54,7 +54,14 @@ const LIB_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pa
 // update puts a newer program on the node, Manifest update keeps the
 // catalog's newer definition of a pack, and two presses reading Update for
 // two different things were confusing.
-const LIB_STANDS = {installed: r => r.installed, update: r => r.update};
+// ...and one whose update is under way counts there until its job ends
+// (updating), so the card stays where it was pressed.
+const LIB_STANDS = {installed: r => r.installed, update: r => r.update || r.updating};
+// An update pressed and not yet queued: taking a pack's newer pin is its
+// first half, and a read between that and the job found nothing left to
+// update, so the card went and the page fell back to All mid-press. The
+// list waits for the press, which reads it again as it ends.
+let libUpdatePress = 0;
 // The section a card sits in: its kind, or the group it names (a
 // pack that brings a coding agent is a pack's card under Coding agents).
 // Whether a row is a thing of the node's toolchain store: a toolchain, or
@@ -702,6 +709,7 @@ function libList(may){
 function renderLibraryInto(i){
   const d = docSurface(i, "library");
   if (!d) return;
+  if (libUpdatePress && lib && libKind === "update") return;
   if (lib === null){
     d.setBar("");
     const skcard = libSkCard;
@@ -937,7 +945,14 @@ async function libAct(b, act, kind, name){
   }
   if (kind === "service"){ await packDeploy(b, libNode, r, "install", libReload); return; }
   // Every update is the one dialog, then what it said (updateRun).
-  if (act === "update"){ await updateRun(b, libNode, r, libReload); return; }
+  if (act === "update"){
+    let held = true;
+    const letGo = () => { if (held){ held = false; libUpdatePress--; } };
+    libUpdatePress++;
+    try{ await updateRun(b, libNode, r, () => { letGo(); return libReload(); }); }
+    finally{ letGo(); }
+    return;
+  }
   // Add, Edit and Update a pin open the pack's dialog once the store's rows
   // are read, which is a round trip where they are not held: awaited, so
   // the press wears its ring until the dialog is up (pressHold).

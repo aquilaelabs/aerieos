@@ -345,6 +345,39 @@ if (HERE.some(r => r.update || r.repin)){
   await page.waitForFunction(() => libKind === '' && !document.querySelector('.doc .librarytab .libone'), null, { timeout: 15000 });
 } else ok(!(await page.$('.doc .librarytab [data-libkind="update"]')), 'no update due here, so no Updates chip');
 
+// An update pressed keeps its card under Updates until its job ends. Taking
+// a pack's newer pin is the press's first half, and a read between that and
+// the job found nothing left to update: the card went and the page fell
+// back to All while the update still ran. While the press is out the list
+// is not drawn again, and a card whose update is under way (updating, the
+// server's word) counts with the updates.
+await section("an update under way keeps its card under Updates", async () => {
+  const held = await page.evaluate(async () => {
+    const was = {lib, libKind};
+    const card = {...[...(lib.here || []), ...(lib.shelves || []).flatMap(s => s.rows || [])].find(r => r.kind === 'toolchain'),
+                  installed: true, update: false, updating: true, running: true, doing: 'install'};
+    const answer = rows => ({...was.lib, here: undefined, shelves: undefined, rows, total: rows.length,
+      counts: {...was.lib.counts, kind: {...was.lib.counts.kind, update: rows.length}}});
+    const cards = () => [...document.querySelectorAll('.doc .librarytab .lcard')].map(c => c.dataset.lrow);
+    const settle = () => new Promise(r => setTimeout(r, 80));
+    libKind = 'update';
+    lib = answer([card]); readMoved('library'); drawPanes(); await settle();
+    const shown = cards(), chip = !!document.querySelector('.doc .librarytab [data-libkind="update"].on');
+    // The read between the pin taken and the job queued: nothing to update.
+    libUpdatePress = 1;
+    lib = answer([]); readMoved('library'); drawPanes(); await settle();
+    const kept = {kind: libKind, cards: cards()};
+    libUpdatePress = 0;
+    lib = was.lib; libKind = was.libKind; readMoved('library'); drawPanes(); await settle();
+    return {want: `${card.kind}:${card.name}`, shown, chip, kept, stands: LIB_STANDS.update(card)};
+  });
+  ok(held.stands && held.chip && held.shown.length === 1 && held.shown[0] === held.want,
+     `a card whose update is under way is listed under Updates (${JSON.stringify(held.shown)})`);
+  ok(held.kept.kind === 'update' && held.kept.cards.length === 1 && held.kept.cards[0] === held.want,
+     `...and while its press is out the list stays as it was, never back to All (${JSON.stringify(held.kept)})`);
+  await page.waitForFunction(() => libKind === '' && !readBusy('library') && !document.querySelector('.doc .librarytab .libone'), null, { timeout: 15000 });
+});
+
 // ---- an entry nobody has proven ---------------------------------------
 // The server lists none (packformat.taken, unit/test_catalog_proofs.py),
 // so no card or Details carries a word for one.

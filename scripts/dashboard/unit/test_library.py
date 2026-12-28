@@ -58,6 +58,31 @@ class RunningJob(unittest.TestCase):
         tc = dict(TC, job={"running": True, "action": "check", "current": "", "queue": ["node"]})
         by = {r["name"]: r for r in library.rows(tc, [], {}, {"apps": []})}
         self.assertEqual((by["node"]["running"], by["node"]["queued"]), (False, False))
+        self.assertFalse(by["node"]["updating"])
+
+    def test_an_update_under_way_stands_with_the_updates_until_its_job_ends(self):
+        """Taking a pack's newer pin is the press's first half: with it
+        kept the row reads as up to date, and it left the Updates chip
+        while its install still ran."""
+        current = [dict(i, state="current") if i["name"] in ("ghidra", "claude") else i for i in TC["items"]]
+        by = lambda job: {r["name"]: r for r in library.rows(dict(TC, items=current, job=job), [], {}, {"apps": []})}   # noqa: E731
+        stands = library.STANDS["update"]
+        idle = by({"running": False})
+        self.assertEqual((idle["ghidra"]["update"], idle["ghidra"]["updating"], stands(idle["ghidra"])), (False, False, False))
+        # Running on it, pressed behind another job, and still to come in its own.
+        for job in ({"running": True, "action": "install", "current": "ghidra"},
+                    {"running": True, "action": "install", "current": "jdk", "queue": ["ghidra"]},
+                    {"running": True, "action": "remove", "current": "node", "waiting": [{"action": "install", "names": ["ghidra"]}]}):
+            r = by(job)["ghidra"]
+            self.assertEqual((r["update"], r["updating"], stands(r)), (False, True, True), job)
+        # One being installed for the first time is no update, nor is a removal.
+        r = by({"running": True, "action": "install", "current": "jdk"})["jdk"]
+        self.assertEqual((r["updating"], stands(r)), (False, False))
+        r = by({"running": True, "action": "remove", "current": "ghidra"})["ghidra"]
+        self.assertEqual((r["updating"], stands(r)), (False, False))
+        # Counted where the chip and the head read it.
+        got = library.browse(library.rows(dict(TC, items=current, job={"running": True, "action": "install", "current": "ghidra"}), [], {}, {"apps": []}), kind="update")
+        self.assertEqual((sorted(r["name"] for r in got["rows"]), got["counts"]["kind"]["update"], got["facts"]["updates"]), (["ghidra", "node"], 2, 2))
 
 
 class Rows(unittest.TestCase):

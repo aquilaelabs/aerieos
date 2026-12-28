@@ -133,6 +133,13 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
         if not busy_on and ahead:
             busy_on = ahead[0]
         waiting |= set(ahead) - {busy_on}
+    # Which of those an install is on its way to, running or pressed behind
+    # it: for a copy already here that is its update, under way. Taking a
+    # pack's newer pin is the press's first half, and with it kept the row
+    # read as up to date and left the Updates chip while its job still ran.
+    coming = {str(x) for w in job.get("waiting") or [] if w.get("action") == "install" for x in w.get("names") or []}
+    if job.get("running") and job.get("action") == "install":
+        coming |= {str(x) for x in job.get("queue") or []} | ({busy_on} if busy_on else set())
     # What is the machine's own rather than the store's: the
     # NVIDIA driver and the container toolkit where the node has the card,
     # as toolchain rows carrying their machine record for the card's lines
@@ -147,6 +154,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "Lets a container on this machine use the card. From NVIDIA's own package source, which installing adds and removing takes away. Running containers keep running.",
                     "platforms": [], "terms": [], "installed": here, "unknown": False, "version": ver.split("-")[0] if m["name"] != "nvidia-driver" else ver,
                     "latest": (m.get("newer") or "").split("-")[0], "update": bool(m.get("newer")), "updatable": True,
+                    "updating": here and m["name"] in coming,
                     "running": busy_on == m["name"], "doing": job.get("action") or "" if busy_on == m["name"] else "",
                     "queued": m["name"] in waiting and busy_on != m["name"],
                     "size": "", "wrong_platform": "", "pinned": [], "pack": None, "machine": m,
@@ -194,6 +202,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "about": i.get("about") or "", "platforms": i.get("platforms") or [], "terms": i.get("terms") or [],
                     "installed": bool(i.get("installed")), "unknown": bool(i.get("unknown")), "version": version,
                     "latest": latest, "update": behind, "updatable": bool(i.get("updatable")),
+                    # Its update, or its install again, under way: counted with the updates until the job ends.
+                    "updating": bool(i.get("installed")) and i["name"] in coming,
                     "running": busy_on == i["name"], "doing": job.get("action") or "" if busy_on == i["name"] else "",
                     "queued": i["name"] in waiting and busy_on != i["name"],
                     "size": i.get("size") or "", "wrong_platform": i.get("wrong_platform") or "", "pinned": i.get("pinned_by") or i.get("pinned") or [],
@@ -396,8 +406,10 @@ UNOFFERED = ("Not offered to sessions: a coding agent from a pack added here is 
 SHELF = 8
 PAGE_MOST = 60
 SORTS = ("match", "name", "added")
+# An update under way stands with the updates until its job ends: the card
+# stays where it was pressed, and the chip goes with the last one done.
 STANDS = {"installed": lambda r: bool(r.get("installed")),
-          "update": lambda r: bool(r.get("update"))}
+          "update": lambda r: bool(r.get("update") or r.get("updating"))}
 TIER_ORDER = {"official": 0, "verified": 1, "vetted": 2, "sideloaded": 3}
 
 
