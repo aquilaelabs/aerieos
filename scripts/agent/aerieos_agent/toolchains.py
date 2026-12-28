@@ -15,6 +15,7 @@ from .base import (
     DNF_BIN,
     NETCUT_BIN,
     NETCUT_SUDOERS,
+    NODE_JSON,
     PACMAN_BIN,
     ROOT_BUNDLE_DIR,
     XBPS_QUERY_BIN,
@@ -22,6 +23,7 @@ from .base import (
     _probe,
     _probe_died,
     log,
+    write_atomic,
 )
 from .stores import STORE_TOOLS, _lay_path, store_layout, tc_root, tc_scope
 from .backends import _have, pkg_backend
@@ -1005,8 +1007,56 @@ def jobs_who(state, env):
 
 
 def sdk_versions(state):
-    """What `aerie toolchains versions` reports on this node: {name: version}."""
-    return _read_kept("versions", lambda: _sdk_versions_now(state))
+    """What `aerie toolchains versions` reports on this node: {name: version}.
+
+    It starts every tool once to ask its version, 4 s on a quiet node and 16 s
+    on one with VMs at work, and the first hello of a process waited for it
+    with the node away meanwhile, at every start and every update. So the
+    first answer of a process is the last one's, kept beside node.json for
+    the same store, and the store is read right after that hello
+    (listing_owed)."""
+    if "versions" not in _READ and not _OWED[0]:
+        kept = _listing_kept(state)
+        if kept:
+            _OWED[0] = True
+            return kept
+    got = _read_kept("versions", lambda: _sdk_versions_now(state))
+    _OWED[0] = False
+    _listing_keep(state, got)
+    return got
+
+
+LISTING_KEPT = os.path.join(os.path.dirname(NODE_JSON), "toolchains-listed.json")
+_OWED = [False]
+_LISTED = [None]
+
+
+def listing_owed():
+    """Whether what was last answered is a listing from before this process."""
+    return _OWED[0]
+
+
+def _listing_kept(state):
+    """The last process's listing, or {} where there is none for this store."""
+    try:
+        with open(LISTING_KEPT, encoding="utf-8") as f:
+            d = json.load(f)
+        got = d["versions"] if d["store"] == tc_root(state) else {}
+        return {str(k): str(v) for k, v in got.items()}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}
+
+
+def _listing_keep(state, got):
+    """Written when it moved, never on every census."""
+    d = {"store": tc_root(state), "versions": dict(got)}
+    if not d["store"] or d == _LISTED[0]:
+        return
+    try:
+        write_atomic(LISTING_KEPT, json.dumps(d), mode=0o644)
+        _LISTED[0] = d
+    except OSError as e:
+        log(f"toolchains: the listing could not be kept ({e}); the next start reads the store before it says hello")
 
 
 def _sdk_versions_now(state):

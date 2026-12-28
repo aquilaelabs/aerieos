@@ -19,7 +19,7 @@ from .base import back_note, selfcheck, test_lock_ready, trial_begin, trial_give
 from . import controller
 from .controller import CA_PIN, KEY_PIN, Controller, address_ok
 from .stores import STATE_LOCK, console_said, load_state, pin_release, pin_spare, save_state, tc_root, use_scope
-from .toolchains import share_images, tc_replace
+from .toolchains import listing_owed, share_images, tc_replace
 from .sessnet import SessionNet, session_net_kept
 from .runners import RunnersMixin, runner_dirs
 from .census import Sampler, census
@@ -836,6 +836,11 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
                     return self.hello()
                 finally:
                     self._rehello = False
+        # The first hello of a process says the toolchains as they were last
+        # listed, so that it need not wait for each to be started once: the
+        # store is read beside the loop now, and said.
+        if st == 200 and listing_owed():
+            self.hello_again("the toolchains were said as last listed", changed=False)
         return st, r
 
     def cap_logs(self):
