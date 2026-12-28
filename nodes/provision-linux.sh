@@ -3018,6 +3018,35 @@ account_goes() {
     return 0
 }
 
+# account_kill SIGNAL USER: the account's own processes, never a container's.
+# A container's carry whatever number its image runs as, and one that is the
+# account's too is chance: the Workshop's own run as 99, the session
+# account's number on its machine, and an uninstall there ended the
+# controller. They are told by the container's long id in their cgroup; one
+# inside the account's own slice is a container of its own, and goes.
+account_kill() {
+    local uid p cg
+    uid="$(id -u "$2" 2>/dev/null)" || return 0
+    for p in $(pgrep -u "$uid" 2>/dev/null || true); do
+        cg="$(cat "/proc/$p/cgroup" 2>/dev/null)" || continue
+        case "$cg" in
+            *"/user-$uid.slice/"*) ;;
+            *) if [[ "$cg" =~ [0-9a-f]{64} ]]; then continue; fi ;;
+        esac
+        kill "-$1" "$p" 2>/dev/null || true
+    done
+}
+# account_del USER: the account taken off, its home with it where that is
+# under /home. userdel refuses one whose number a running process carries, a
+# container's too: with its own ended above, it is told to go on.
+account_del() {
+    local home=""
+    case "$(getent passwd "$1" | cut -d: -f6)" in /home/*) home=-r ;; esac
+    userdel ${home:+"$home"} "$1" >/dev/null 2>&1 && return 0
+    id -u "$1" >/dev/null 2>&1 || return 0
+    userdel -f ${home:+"$home"} "$1" >/dev/null 2>&1 || userdel "$1" >/dev/null 2>&1 || true
+}
+
 # The accounts an uninstall is about, each once: those named, and every one
 # this script wrote down as its own (account_goes says which of them go).
 uninstall_accounts() {
@@ -3029,16 +3058,12 @@ uninstall_accounts() {
 # Samba entry and, under /home, its home, and then the group they shared
 # once nobody is left in it: AerieOS's own, so they go with it.
 account_users_go() {
-    local u home any=0
+    local u any=0
     for u in $(getent passwd | cut -d: -f1 | grep -E '^bbu-[0-9a-f]{8}$' || true); do
         any=1
-        pkill -KILL -u "$u" 2>/dev/null || true
+        account_kill KILL "$u"
         if have pdbedit; then pdbedit -x -u "$u" >/dev/null 2>&1 || true; fi
-        home="$(getent passwd "$u" | cut -d: -f6)"
-        case "$home" in
-            /home/*) userdel -r "$u" >/dev/null 2>&1 || userdel "$u" >/dev/null 2>&1 || true ;;
-            *) userdel "$u" >/dev/null 2>&1 || true ;;
-        esac
+        account_del "$u"
     done
     [ "$any" = 1 ] || return 0
     if getent group bbu >/dev/null 2>&1 && [ -z "$(getent group bbu | cut -d: -f4)" ]; then
@@ -3199,7 +3224,9 @@ cmd_uninstall() {
         rm -f /etc/aerieos/door-22.nft
         rm -f /etc/aerieos/hosting-fw.nft
         if have docker; then
-            for a in $(docker ps -aq --filter "label=com.docker.compose.project" --format '{{.ID}} {{.Label "com.docker.compose.project"}}' 2>/dev/null | awk '$2 ~ /^nginx-/ {print $1}'); do
+            # Without -q, which has docker print the ids alone whatever the
+            # format says: the container was named as going, and stayed.
+            for a in $(docker ps -a --filter "label=com.docker.compose.project" --format '{{.ID}} {{.Label "com.docker.compose.project"}}' 2>/dev/null | awk '$2 ~ /^nginx-/ {print $1}'); do
                 docker rm -f "$a" >/dev/null 2>&1 || true
             done
         fi
@@ -3215,11 +3242,12 @@ cmd_uninstall() {
     say "ending the accounts' processes"
     for u in $accounts; do
         account_goes "$u" || continue
-        pkill -TERM -u "$u" 2>/dev/null || true
+        account_kill TERM "$u"
     done
     sleep 2
     for u in $accounts; do
-        account_goes "$u" && pkill -KILL -u "$u" 2>/dev/null || true
+        account_goes "$u" || continue
+        account_kill KILL "$u"
     done
     if [ "$configured" = 1 ]; then
         for p in $mounts; do
@@ -3259,10 +3287,7 @@ cmd_uninstall() {
     account_users_go
     for u in $accounts; do
         account_goes "$u" say || continue
-        case "$(getent passwd "$u" | cut -d: -f6)" in
-            /home/*) userdel -r "$u" >/dev/null 2>&1 || userdel "$u" >/dev/null 2>&1 || true ;;
-            *) userdel "$u" >/dev/null 2>&1 || true ;;
-        esac
+        account_del "$u"
     done
     say "removing AerieOS's files"
     # The session account's sudo rule first: it is the one grant here that

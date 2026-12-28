@@ -20,6 +20,11 @@ def core():
         return f.read()
 
 
+def fn_of(src, name):
+    a = src.index(name + "() {")
+    return src[a:src.index("\n}\n", a) + 3]
+
+
 def uninstall():
     src = core()
     a = src.index("cmd_uninstall() {")
@@ -87,7 +92,7 @@ class Uninstall(unittest.TestCase):
         # Pkill -u ran before the kept-accounts check, so the person's
         # own account, and the shell running the uninstall, could be killed.
         text = uninstall()
-        for sig in ("pkill -TERM -u", "pkill -KILL -u"):
+        for sig in ("account_kill TERM", "account_kill KILL"):
             at = text.index(sig)
             loop = text.rfind("for u in", 0, at)
             self.assertIn("account_goes", text[loop:at], sig)
@@ -105,6 +110,43 @@ class Uninstall(unittest.TestCase):
         self.assertNotIn("rm -rf /etc/aerieos /etc/aerieos", text)
 
 
+class ContainersAreNotTheAccounts(unittest.TestCase):
+    """A container's processes that carry an account's number are not the
+    account's: run as the bash it is, /proc and the account tools standing in."""
+    ID = "e9538a9ee2250eef54110d356c7c84b27423a3361e4811db229a471950216f09"
+
+    def sh(self, fn, call, tools):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        for pid, cg in {"11": "0::/aerieos.slice/aerieos-agent.service", "12": f"0::/aerieos.slice/docker-{self.ID}.scope",
+                        "13": f"0::/docker/{self.ID}", "14": f"0::/user.slice/user-99.slice/user@99.service/libpod-{self.ID}.scope",
+                        "15": f"0::/user.slice/user-1000.slice/user@1000.service/libpod-{self.ID}.scope"}.items():
+            os.makedirs(os.path.join(d, pid))
+            with open(os.path.join(d, pid, "cgroup"), "w") as f:
+                f.write(cg + "\n")
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + tools + fn_of(core(), fn).replace("/proc/", d + "/") + call],
+                           capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return r.stdout.splitlines()
+
+    def test_a_containers_processes_are_left_running(self):
+        tools = 'id() { echo 99; }\npgrep() { printf "%s\\n" 11 12 13 14 15 16; }\nkill() { echo "$*"; }\n'
+        self.assertEqual(self.sh("account_kill", "account_kill TERM bbsession", tools), ["-TERM 11", "-TERM 14"],
+                         "the agent's and a container of its own; not Docker's, another account's, or one already gone")
+
+    def test_the_account_goes_though_a_container_has_its_number(self):
+        tools = ('getent() { echo "bbsession:x:99:99::/home/bbsession:/bin/bash"; }\nid() { echo 99; }\n'
+                 'userdel() { echo "$*" >&3; [ "$1" = -f ]; }\nexec 3>&1\n')
+        self.assertEqual(self.sh("account_del", "account_del bbsession", tools), ["-r bbsession", "-f -r bbsession"])
+
+    def test_the_nginx_container_is_found_by_its_project(self):
+        # -q has docker print ids alone whatever --format says, so no line named a project.
+        text = uninstall()
+        line = next(ln for ln in text.splitlines() if "/^nginx-/" in ln)
+        self.assertIn("docker ps -a --filter", line)
+        self.assertNotIn("q --filter", line)
+
+
 class AccountUsers(unittest.TestCase):
     """The users the agent made for the accounts go with an uninstall, each
     with its Samba entry, and the group they shared after the last of them;
@@ -119,7 +161,8 @@ getent() {
         group)  grep "^$2:" "$D/group" ;;
     esac
 }
-pkill() { echo "pkill $*" >> "$D/ran"; }
+account_kill() { echo "account_kill $*" >> "$D/ran"; }
+id() { grep -q "^$2:" "$D/passwd"; }
 pdbedit() { echo "pdbedit $*" >> "$D/ran"; }
 userdel() { echo "userdel $*" >> "$D/ran"; for a; do :; done; grep -v "^$a:" "$D/passwd" > "$D/p.new" || true; mv "$D/p.new" "$D/passwd"
             sed -i -E "s/([:,])$a(,|$)/\\1/; s/,$//" "$D/group"; }
@@ -137,8 +180,7 @@ groupdel() { echo "groupdel $*" >> "$D/ran"; }
             with open(os.path.join(d, name), "w", encoding="utf-8") as f:
                 f.write("".join(x + "\n" for x in lines))
         src = core()
-        a = src.index("account_users_go() {")
-        fn = src[a:src.index("\n}\n", a) + 3]
+        fn = fn_of(src, "account_del") + fn_of(src, "account_users_go")
         r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + self.TOOLS + fn + "account_users_go"], capture_output=True, text=True,
                            timeout=30, check=False, env={**os.environ, "D": d, **env})
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -147,8 +189,8 @@ groupdel() { echo "groupdel $*" >> "$D/ran"; }
 
     def test_each_goes_with_its_samba_entry_and_the_group_after_the_last(self):
         ran, said = self.go(self.PASSWD, ["bbu:x:985:bbu-0123abcd,bbu-9999ffff", "kvm:x:104:builder,bbu-0123abcd"])
-        self.assertEqual(ran, ["pkill -KILL -u bbu-0123abcd", "pdbedit -x -u bbu-0123abcd", "userdel -r bbu-0123abcd",
-                               "pkill -KILL -u bbu-9999ffff", "pdbedit -x -u bbu-9999ffff", "userdel bbu-9999ffff",
+        self.assertEqual(ran, ["account_kill KILL bbu-0123abcd", "pdbedit -x -u bbu-0123abcd", "userdel -r bbu-0123abcd",
+                               "account_kill KILL bbu-9999ffff", "pdbedit -x -u bbu-9999ffff", "userdel bbu-9999ffff",
                                "groupdel bbu"], "a home outside /home stays where it is, as the two accounts' does")
         self.assertIn("the accounts' own users are gone", said)
 
@@ -195,7 +237,7 @@ groupdel() { echo "groupdel $*" >> "$D/ran"; }
     def test_the_uninstall_takes_them_and_what_the_agent_left_beside_its_unit(self):
         text = uninstall()
         self.assertEqual(text.count("    account_users_go\n"), 1)
-        self.assertLess(text.index("pkill -KILL -u"), text.index("    account_users_go\n"), "after the two accounts' processes are ended")
+        self.assertLess(text.index("account_kill KILL"), text.index("    account_users_go\n"), "after the two accounts' processes are ended")
         self.assertIn('rm -rf "/etc/systemd/system/$u.service.d"', text)
         self.assertIn('"/etc/needrestart/conf.d/$s.conf"', text)
 
