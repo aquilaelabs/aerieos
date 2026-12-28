@@ -60,7 +60,7 @@ import re
 FORMAT = 8
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 12
+MINOR = 13
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -104,6 +104,8 @@ ADDED = {
              "(agent.elsewhere: the option its settings go after and the settings), which a session of a space of "
              "several repositories starts with; and one that keeps the same sign-in in a second file as well "
              "(agent.signin.also), removed once the first is sealed and on a sign-out",
+    (8, 13): "a coding agent whose hooks have no word for its own question and whose pane's title does (agent.asking: the "
+             "marks its title starts with while it waits for an answer), so the session reads as asking and the bell says so",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -1084,7 +1086,7 @@ KEYS = {
         "models": None,
         # What stands beside its launch (agentwords.beside_checked).
         "efforts": None, "model_from": None, "state_from": None,
-        "title": {"working": None, "waiting": None, "fresh": None}, "pasted": None, "log": None,
+        "title": {"working": None, "waiting": None, "fresh": None}, "asking": {"title": None}, "pasted": None, "log": None,
         "page": {"guards": None, "plugins": None, "extras": None},
         "mcp": {"file": None, "key": None, "table": None},
         "plugins": {"installed": None, "enabled": {"file": None, "key": None}},

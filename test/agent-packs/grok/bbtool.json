@@ -6,6 +6,11 @@
    "how": "flag",
    "rule": "Bash({cmd}:*)"
   },
+  "asking": {
+   "title": [
+    "⚑"
+   ]
+  },
   "command": "grok",
   "hooks": {
    "events": {
@@ -108,8 +113,8 @@
    "dir": ".grok/sessions"
   }
  },
- "format": 7,
- "framework": "7.11",
+ "format": 8,
+ "framework": "8.13",
  "install": {
   "fetch": [
    {

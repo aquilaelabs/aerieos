@@ -860,6 +860,10 @@ sets at the head of its title, `working` the frames of its working mark and
 `waiting` its waiting mark, each up to 8 single characters, and `fresh` the
 words its title says before it has a task, which are no task: Claude Code's
 `{"working": ["◐", "◓", "◑", "◒"], "waiting": ["✳"], "fresh": "Claude Code"}`),
+`asking` (framework 8.13, for a program whose hooks have no `asking` event:
+`title`, the marks its title starts with while it waits for its person's
+answer, up to 8 single characters, `{"title": ["?"]}`, which AerieOS reads as
+the session asking and says on the bell),
 `pasted` (framework 7.6: how its input box starts the placeholder it shows
 for a long line typed into it, which counts as that line's echo when AerieOS
 types one in, Claude Code's `[Pasted text`), `log` (the shape of the conversation log its
@@ -1095,6 +1099,7 @@ uses is never wrong.
 | 7.11 | Agent skills (`skills`: the folders a pack carries that each hold a `SKILL.md`, by name, [Agent skills](#agent-skills)), which a session of any coding agent finds among its own skills on a space with the pack switched on; and where a coding agent reads skills from (`agent.skills.dir`). | Takes the entry and leaves the skills out: its sessions are given none. | the release after 0.9.0-dev.7467 |
 | 8.11 | A pack that is its agent skills alone (`"kind": "skills"`): it names no verb and installs nothing but its own files. A toolchain or a tool pack that carries skills beside its tools stays in the format it was written in. | Says the pack needs a later AerieOS, and adds nothing. | the release after 0.9.0-dev.7467 |
 | 8.12 | A coding agent whose program is given its own tree alone and has a setting that lets it work past it (`agent.elsewhere`), which a session of a space of several repositories starts with, as Gemini's does. And one that keeps the same sign-in in a second file as well (`agent.signin.also`), which is removed once the first is sealed and on a sign-out. | Takes the entry and leaves both out: that agent asks its person before it opens a file of the space's other repositories, and the second file stays beside the sealed one. | the release after 0.9.0-dev.7955 |
+| 8.13 | A coding agent whose hooks have no word for its own question and whose pane's title does (`agent.asking`: the marks its title starts with while it waits for an answer), as Gemini's does, so its session reads as asking and the bell says so. | Takes the entry and leaves the word out: a session of that agent that sits on its own question reads as working there. | the release after 0.9.0-dev.8042 |
 
 ### What an entry is
 

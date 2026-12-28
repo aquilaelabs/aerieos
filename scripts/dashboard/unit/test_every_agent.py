@@ -781,6 +781,33 @@ class Screens(unittest.TestCase):
                 self.assertEqual(server.title_state(a, "◐ Fix the login"), ("waiting", ""), name)
         self.assertEqual(agents.get("claude").title, {"working": list("◐◓◑◒"), "waiting": ["✳"], "fresh": "Claude Code"})
 
+    def test_an_agent_whose_title_says_it_asks_reads_as_asking(self):
+        """One whose hooks have no word for its own question: working by its
+        hooks, asking while its title starts with its mark, and working
+        again as the mark goes. The mark is stilled by nobody, so the change
+        is sent as it happens."""
+        import dataclasses
+
+        import agentpkg
+        import server
+        node_sessions = agentpkg.load("every_agent_asks").module("sessions")
+        a = dataclasses.replace(agents.get("codex"), asking={"title": ["\u2691"]})
+        uid, name = "u_00000001", "codex-web"
+        key = (uid, name)
+        with mock.patch.object(agents, "of_session", lambda n: (a, "web")), mock.patch.dict(server.AGENT_STATE, {key: {"state": "working", "at": 0}}), \
+                mock.patch.dict(server.ASKING, {}, clear=True):
+            self.assertEqual(server.session_state(uid, name, "Tool \u00b7 Fix the login"), ("working", ""))
+            state, said = server.session_state(uid, name, "\u2691 1 needs you \u00b7 Tool \u00b7 Fix the login")
+            self.assertEqual(state, "asking")
+            self.assertIn("answer it in its terminal", said)
+            self.assertEqual(server.session_state(uid, name, "Tool \u00b7 Fix the login"), ("working", ""))
+            # Another agent's title is no word of its own.
+            a = dataclasses.replace(a, asking={})
+            self.assertEqual(server.session_state(uid, name, "\u2691 1 needs you")[0], "working")
+        with mock.patch.object(node_sessions, "agent_rows", lambda bundle="": ({"id": "tool", "asking": {"title": ["\u2691"]}},)):
+            self.assertEqual(node_sessions.steady("\u2691 Fix the login"), "\u2691 Fix the login")
+            self.assertEqual(node_sessions.steady("\u25d0 Fix the login"), "~ Fix the login")
+
     def test_a_title_and_a_placeholder_are_held_to_their_shape(self):
         import agentwords
         for bad in ({"working": []}, {"working": ["ab"]}, {"working": ["a"]}, {"working": ["<"]}, {"working": ["*"], "shape": 1},

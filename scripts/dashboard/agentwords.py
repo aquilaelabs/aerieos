@@ -20,7 +20,7 @@ copied to.
     launch     base, model_args, model_env, effort_args, env, env_from, own_server,
                hook_trust, briefing, respawn, first_prompt, signed_in,
                resume, trust, more_dirs, view
-    beside it  efforts, model_from, state_from, title, pasted, log, page, mcp, plugins
+    beside it  efforts, model_from, state_from, title, asking, pasted, log, page, mcp, plugins
     its hooks  home_env, home, keep, log, matchers (hooks_place)
 
 Unknown keys are refused by name: a word this build does not know is a word
@@ -371,6 +371,19 @@ def _elsewhere(v, errors):
     return {"flag": flag, "json": dict(js)}
 
 
+def _asking(v, errors):
+    """How it is known that a program waits on its person's answer where no
+    hook of its says so: the marks its title starts with while it does. A
+    word of its own beside `title` and not in it: a release from before the
+    word passes it over there, where it refuses a title it cannot read
+    whole."""
+    if not (isinstance(v, dict) and set(k for k in v if not _note(k)) == {"title"} and _marks(v["title"])):
+        errors.append('agent.asking says the marks its program sets at the head of its pane\'s title while it waits for an answer, '
+                      'up to 8 single characters: {"title": ["?"]}')
+        return None
+    return {"title": list(v["title"])}
+
+
 def launch_checked(raw, command, errors, official=False, model_from="list"):
     """An adapter's `launch` held to its shape and cut down to what the
     launcher's writer reads, or None with the reasons added to `errors`.
@@ -494,6 +507,10 @@ def beside_checked(a, errors, official=False):
                           "and fresh (the words its title says before it has a task, which are no task)")
         else:
             out["title"] = {k: (list(t[k]) if k != "fresh" else t[k]) for k in ("working", "waiting", "fresh") if t.get(k) is not None}
+    if a.get("asking") is not None:
+        got = _asking(a["asking"], errors)
+        if got:
+            out["asking"] = got
     if a.get("pasted") is not None:
         if not (isinstance(a["pasted"], str) and TITLE_WORDS.fullmatch(a["pasted"])):
             errors.append("agent.pasted is how its input box starts the placeholder it shows for a long line typed into it, e.g. [Pasted text")

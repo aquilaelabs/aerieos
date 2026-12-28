@@ -821,6 +821,9 @@ def _agent_uses(a):
     # sign-in is kept in (8.12).
     if (a or {}).get("elsewhere"):
         out.append(((8, 12), "agent.elsewhere"))
+    # The marks its title starts with while it waits for an answer (8.13).
+    if (a or {}).get("asking"):
+        out.append(((8, 13), "agent.asking"))
     if ((a or {}).get("signin") or {}).get("also"):
         out.append(((8, 12), "agent.signin.also"))
     flow = ((a or {}).get("signin") or {}).get("flow")

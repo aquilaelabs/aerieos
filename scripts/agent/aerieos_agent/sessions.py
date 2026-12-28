@@ -171,10 +171,12 @@ def _release_root(exe, src, home):
 
 
 def waiting_marks():
-    """Every agent's waiting mark, as its row says it (agent.title.waiting):
-    what a program whose state is read from its title sets at the head of it
-    while it waits, which is no frame of a working mark."""
-    return {m for r in agent_rows() for m in ((r.get("title") or {}).get("waiting") or ()) if isinstance(m, str) and len(m) == 1}
+    """Every agent's waiting mark and asking mark, as its row says them
+    (agent.title.waiting, agent.asking.title): what a program sets at the
+    head of its title while it waits, or while it waits for an answer, which
+    is no frame of a working mark."""
+    return {m for r in agent_rows() for m in (*((r.get("title") or {}).get("waiting") or ()), *((r.get("asking") or {}).get("title") or ()))
+            if isinstance(m, str) and len(m) == 1}
 
 
 def steady(title, keep=None):

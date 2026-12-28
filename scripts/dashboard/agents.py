@@ -92,6 +92,7 @@ class Agent:
     mcp: dict = field(default=None, compare=False, hash=False)  # where it keeps the MCP servers an account set it up with (scripts/lib/login-list.py reads their names): a JSON file and key, or a TOML file and table
     plugins: dict = field(default=None, compare=False, hash=False)  # where it keeps the plugins an account installed, and the setting that says which are on (login-list.py)
     title: dict = field(default=None, compare=False, hash=False)  # the marks its program sets at the head of its pane's title (state_from title): working, waiting, and fresh, the words of a title with no task
+    asking: dict = field(default=None, compare=False, hash=False)  # how it is known that it waits on its person's answer where no hook of its says so: `title`, the marks at the head of its pane's title
     pasted: str = ""        # how its input box starts the placeholder for a long line typed in, which counts as that line's echo (notify.tell)
 
     @property
@@ -159,7 +160,7 @@ def row_of(name, adapter):
                       **({"also": list(si["also"])} if si.get("also") else {})},
            "transcripts": {k: str(tr.get(k) or "") for k in ("dir", "file", "session_key")},
            "models": list(a.get("models") or [])}
-    for k in ("allow", "efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins", "skills", "elsewhere"):
+    for k in ("allow", "efforts", "model_from", "state_from", "title", "asking", "pasted", "log", "page", "mcp", "plugins", "skills", "elsewhere"):
         if a.get(k) not in (None, "", [], {}):
             row[k] = a[k]
     return row
@@ -172,7 +173,7 @@ def agent_of(row, **more):
                  hooks=row["hooks"], launch=row["launch"], models=tuple(row["models"]), efforts=tuple(row.get("efforts") or ()),
                  model_from=row.get("model_from") or "list", log=row.get("log") or "events", state_from=row.get("state_from") or "hooks",
                  page=row.get("page"), mcp=row.get("mcp"), plugins=row.get("plugins"),
-                 title=row.get("title") or {}, pasted=str(row.get("pasted") or ""), **more)
+                 title=row.get("title") or {}, asking=row.get("asking") or {}, pasted=str(row.get("pasted") or ""), **more)
 
 
 def ordered(agents):
@@ -480,7 +481,7 @@ def page_rows():
         if not guards:
             # One that does not say it in its own words: what its hooks' events hold.
             evs = a.hooks.get("events") or {}
-            lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
+            lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs and not (k == "asking" and a.asking)]
             guards = "the same guards through its own hooks" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else "")
         row.update(models=list(a.models), efforts=list(a.efforts), guards=guards,
                    plugins=bool(says.get("plugins")), extras=str(says.get("extras") or ""))

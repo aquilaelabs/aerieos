@@ -6920,8 +6920,10 @@ def heartbeat(nid, sample, addr, running=0):
 
 
 def _waiting_marks():
-    """Every agent's waiting mark, as its row says it (agent.title.waiting)."""
-    return {m for a in agents.rows() for m in ((a.title or {}).get("waiting") or ()) if isinstance(m, str) and len(m) == 1}
+    """Every agent's waiting mark and asking mark, as its row says them
+    (agent.title.waiting, agent.asking.title)."""
+    return {m for a in agents.rows() for m in (*((a.title or {}).get("waiting") or ()), *((a.asking or {}).get("title") or ()))
+            if isinstance(m, str) and len(m) == 1}
 
 
 def _steady(title, keep=None):

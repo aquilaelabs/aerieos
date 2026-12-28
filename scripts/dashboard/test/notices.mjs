@@ -500,6 +500,34 @@ await section("a session working with no word from its hooks is said", async () 
   await page.evaluate(() => toggleBell(false));
 });
 
+// ---- a session whose title says it asks is on the bell ----------------------
+// An agent whose hooks have no word for its own question says it at the head
+// of its pane's title, by the marks its manifest names (agent.asking): the
+// bell and the space's row read it as asking, and it goes with the mark.
+await section("a session whose title says it asks is on the bell", async () => {
+  const users = await api('/api/users');
+  const uid = (users.users || []).find(u => u.name === 'test')?.uid;
+  const plant = title => writeFileSync(`${DIR}/sandboxdata/sessions.json`,
+    JSON.stringify([{ name: `${uid}~grok-alpha`, attached: false, cwd: '/workspace/alpha', created: Math.floor(Date.now() / 1000), title }]));
+  const look = () => page.evaluate(async () => {
+    await refresh(); toggleBell(true);
+    const s = (state.sessions || []).find(x => /grok-alpha$/.test(x.name));
+    const n = [...document.querySelectorAll('#bellPanel .bnote.ask')].find(x => /in its terminal/.test(x.textContent));
+    return { state: s?.claude?.state || '', row: n ? n.textContent.replace(/\s+/g, ' ').trim() : '' };
+  });
+  plant('Grok \u00b7 Fix the login');
+  const idle = await until(async () => { const r = await look(); return r.state ? r : null; }, 40000, 1500);
+  ok(idle?.state === 'waiting' && !idle.row, `with no mark on its title it asks nobody (${JSON.stringify(idle)})`);
+  plant('\u2691 1 needs you \u00b7 Grok \u00b7 Fix the login');
+  const asks = await until(async () => { const r = await look(); return r.row ? r : null; }, 40000, 1500);
+  ok(asks?.state === 'asking' && /Grok/.test(asks.row) && /alpha/.test(asks.row), `the mark its manifest names makes it a row of the bell (${JSON.stringify(asks)})`);
+  plant('Grok \u00b7 Fix the login');
+  const over = await until(async () => { const r = await look(); return r.state !== 'asking' && !r.row ? r : null; }, 40000, 1500);
+  ok(over?.state === 'waiting', `...and answered, it is gone from the bell (${JSON.stringify(over)})`);
+  rmSync(`${DIR}/sandboxdata/sessions.json`, { force: true });
+  await page.evaluate(() => toggleBell(false));
+});
+
 // ---- a session an outage held is offered back -------------------------------
 // A session's gate marks it held while the controller is away, its
 // node's agent reports the mark, and once the controller answers the bell

@@ -111,6 +111,19 @@ class Refused(unittest.TestCase):
             m["agent"]["elsewhere"] = bad
             self.assertTrue(any("agent.elsewhere" in e for e in toolpacks.validate(m)[1]), bad)
 
+    def test_how_a_program_says_it_asks_is_its_titles_marks_and_beside_its_title(self):
+        m = json.loads(json.dumps(DUNLIN))
+        m["agent"]["asking"] = {"title": ["\u2691"]}
+        m["framework"] = "8.12"
+        self.assertTrue(any("8.13" in e and "asking" in e for e in toolpacks.validate(m)[1]), toolpacks.validate(m)[1])
+        m["framework"] = "8.13"
+        got, errors = toolpacks.validate(m)
+        self.assertEqual((errors, got["pack_agent"]["asking"]), ([], {"title": ["\u2691"]}))
+        self.assertEqual(agents.row_of("dunlin", got["pack_agent"])["asking"], {"title": ["\u2691"]}, "its row carries the word to the nodes")
+        for bad in ({}, {"title": []}, {"title": ["ab"]}, {"title": ["a"]}, {"title": "\u2691"}, {"title": ["<"]}, {"title": ["\u2691"], "screen": "x"}, ["\u2691"]):
+            m["agent"]["asking"] = bad
+            self.assertTrue(any("agent.asking" in e for e in toolpacks.validate(m)[1]), bad)
+
     def test_the_kept_manifest_is_taken_at_format_6_and_refused_at_5(self):
         got, errors = toolpacks.validate(DUNLIN)
         self.assertEqual(errors, [])

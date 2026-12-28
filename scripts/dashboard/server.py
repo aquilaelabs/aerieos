@@ -2456,13 +2456,19 @@ def session_state(uid, name, title):
     waiting are what its hooks last said, or, for an agent whose row says so
     (state_from title), what the title its program sets on its pane says
     (title_state): one program's title is no other's, and a session read
-    as waiting when it was working would call a person for nothing."""
+    as waiting when it was working would call a person for nothing. One
+    whose hooks have no word for its question says it at the head of its
+    title, by the marks its row names (agent.asking)."""
     agent, _stem = agents.of_session(tmux_base(name))
+    marks = tuple((getattr(agent, "asking", None) or {}).get("title") or ())
+    said = "waiting for you to answer it in its terminal"
+    if marks and str(title or "").startswith(marks):
+        return "asking", (ASKING.get((uid, tmux_base(name))) or {}).get("text") or said
     if agent and agent.state_from != "title":
         k = (uid, tmux_base(name))
         a = ASKING.get(k)
         if a:
-            return "asking", a["text"] or "waiting for you to answer it in its terminal"
+            return "asking", a["text"] or said
         return (AGENT_STATE.get(k) or {}).get("state", "waiting"), ""
     state, task = title_state(agent, title)
     k = (uid, tmux_base(name))
@@ -2471,7 +2477,7 @@ def session_state(uid, name, title):
         if state == "working" and time.time() - a["at"] > ASKING_SETTLE:
             ASKING.pop(k, None)
         else:
-            return "asking", a["text"] or "waiting for you to answer it in its terminal"
+            return "asking", a["text"] or said
     return state, task
 
 
