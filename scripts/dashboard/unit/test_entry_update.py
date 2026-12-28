@@ -250,6 +250,40 @@ class Service(unittest.TestCase):
             self.assertEqual(containers.entry_moved("nginx-box"), {})
             self.assertEqual(containers.repin("router-box"), {"done": {"ok": True, "job": "j1"}}, "its own module writes and rebuilds it")
         self.assertEqual(ran, ["n1"])
+        self.assertIn("j1", containers._update_jobs, "...and its rebuild is kept as an update's")
+        containers._update_jobs.clear()
+
+
+class Updating(unittest.TestCase):
+    """A row whose Update was pressed has nothing behind any more (its file
+    names the newer image from the press), so what keeps it among the ones
+    with an update is its job, until that ends."""
+
+    class Queue:
+        def __init__(self, jobs):
+            self.jobs = jobs
+
+        def jobs_for(self, type=None, active=False, n=50):
+            assert type == "compose" and active
+            return list(self.jobs)
+
+    def test_an_update_s_job_and_a_rebuild_an_update_started_are_at_work(self):
+        q = self.Queue([{"id": "j1", "spec": {"project": "router-box", "action": "rebuild"}},
+                        {"id": "j2", "spec": {"project": "site-1", "instance": "main", "action": "update"}},
+                        {"id": "j3", "spec": {"project": "web", "instance": "pr-4", "action": "rebuild"}},
+                        {"id": "j4", "spec": {}}])
+        self.addCleanup(containers._update_jobs.clear)
+        with mock.patch.object(devapp, "queue", q):
+            self.assertEqual(containers.updating(), {("site-1", "main")}, "a rebuild is no update until one said it started it")
+            containers.update_began("j1")
+            containers.update_began(None)
+            self.assertEqual(containers.updating(), {("site-1", "main"), ("router-box", "main")})
+            # Ended: nothing is at work, and what was kept of it goes.
+            q.jobs = []
+            self.assertEqual(containers.updating(), set())
+            self.assertEqual(containers._update_jobs, set())
+        with mock.patch.object(devapp, "queue", None):
+            self.assertEqual(containers.updating(), set(), "no queue, nothing at work")
 
 
 class Kept(unittest.TestCase):

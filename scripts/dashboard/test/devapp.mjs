@@ -3709,6 +3709,34 @@ await section("an app's image that its registry moved", async () => {
   await reread();
   await page.waitForFunction(() => (dockerList?.instances || []).some(d => d.project === 'radarr' && !d.running), null, { timeout: 20000 });
 });
+// ---- a row being updated stays with the updates ----------------------
+// Update on a container made from an app writes the newer image into its
+// file as it is pressed, so the row has nothing behind while the pull runs.
+// It left the Updates chip then, and the chip the page, with the update
+// only begun: the row stays one with an update until its job has ended.
+await section("a row being updated stays with the updates", async () => {
+  const got = await page.evaluate(() => {
+    const row = (project, more) => ({ project, instance: 'main', owner: 'web', name: project, services: [], images_behind: [], ...more });
+    const at = (rows, only = '') => {
+      const chips = dmChipGroups(rows, []);
+      const html = dmGroupsHtml(rows, [], null, false, only);
+      return { due: chips.find(c => c.key === DM_UPDATES)?.count || 0,
+               listed: rows.filter(r => html.includes(`data-inst="${r.project}|main"`)).map(r => r.project) };
+    };
+    const idle = at([row('one'), row('two')]);
+    const atWork = at([row('one', { updating: true }), row('two')], DM_UPDATES);
+    dmGoing.set('two|main', 'update');
+    const pressed = at([row('one'), row('two')], DM_UPDATES);
+    dmGoing.set('two|main', 'down');
+    const other = at([row('one'), row('two')]);
+    dmGoing.delete('two|main');
+    return { idle, atWork, pressed, other };
+  });
+  ok(got.idle.due === 0 && got.atWork.due === 1 && got.atWork.listed.join() === 'one',
+     `a row whose update is at work is still one with an update, and listed under Updates, though nothing of it is behind (${JSON.stringify(got.atWork)})`);
+  ok(got.pressed.due === 1 && got.pressed.listed.join() === 'two' && got.other.due === 0,
+     `...and so is one whose Update was pressed and not answered yet, and no other press makes it one (${JSON.stringify(got.pressed)})`);
+});
 // ---- a row on a phone ---------------------------------------
 // What a row carries is on the row at every width, never behind a fold
 // (too much was hidden; the Project picker was not found).

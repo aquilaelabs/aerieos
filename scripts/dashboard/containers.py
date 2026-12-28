@@ -743,6 +743,40 @@ def entries_behind():
     return out
 
 
+# The rebuilds that are an Update's second half, by their job's id. One of
+# AerieOS's own writes its file and rebuilds, so its job is a rebuild like any
+# other and only this says what it is for. In memory: a controller restarted
+# while one runs forgets it, and the row then reads as any rebuilding one.
+_update_jobs = set()
+
+
+def update_began(job):
+    """The job `job` is the rebuild an Update started: kept until it ends
+    (updating)."""
+    if job:
+        with _behind_lock:
+            _update_jobs.add(job)
+
+
+def updating():
+    """The containers an update is at work on or waiting its turn for,
+    {(name, instance)}: an Update's own job, or a rebuild one started
+    (update_began). A row whose file was moved to the newer image as its
+    Update was pressed has nothing behind any more while the pull runs, and
+    this is what keeps it among the ones with an update until that ends."""
+    if devapp.queue is None:
+        return set()
+    out, live = set(), set()
+    for j in devapp.queue.jobs_for(type="compose", active=True, n=200):
+        sp = j.get("spec") or {}
+        live.add(j["id"])
+        if sp.get("action") == "update" or j["id"] in _update_jobs:
+            out.add((sp.get("project", ""), sp.get("instance") or devapp.MAIN))
+    with _behind_lock:
+        _update_jobs.intersection_update(live)
+    return out
+
+
 def repin(name):
     """The first half of Update on a row whose image moves (moves): its
     compose file's image lines moved to the entry's, or to the digest the
@@ -761,6 +795,8 @@ def repin(name):
     if devapp.owner_of(name, devapp.MAIN) == devapp.SYSTEM:
         nid = devapp._instance_node(name, devapp.MAIN) or ""
         r = services.update(services.container_names(nid).get(name, ""), nid)
+        if not r.get("error"):
+            update_began(r.get("job"))
         return r if r.get("error") else {"done": r}
     r = update_container(name, packformat.compose_repinned(_compose_of(name), moved), devapp.read_env(name, devapp.MAIN))
     if r.get("error"):
@@ -1276,7 +1312,12 @@ def manager_view(nid, seen):
     # Each part timed by name (the request's trace): which of them a slow
     # read waited on is then read off the trace, not guessed.
     with timing.timed("docker:rows"):
+        # The rows an update is at work on: each stays one with an update
+        # until its job has ended, though its file names the newer image
+        # from the press.
+        at_work = updating()
         for i in got.get("instances") or []:
+            i["updating"] = (i.get("project", ""), i.get("instance") or devapp.MAIN) in at_work
             if i.get("owner") == devapp.SYSTEM:
                 i["system"] = ours.get(i.get("project", ""), "")
             i["relocating"] = relocate.view(i.get("project", ""), i.get("instance", ""))

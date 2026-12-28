@@ -45,6 +45,11 @@ class Unseen(unittest.TestCase):
         got = self.view(None)
         self.assertNotIn("unseen", got)
 
+    def test_a_row_says_whether_an_update_is_at_work_on_it(self):
+        self.assertIs(self.view(None)["instances"][0]["updating"], False)
+        with mock.patch.object(containers, "updating", lambda: {("web", devapp.MAIN)}):
+            self.assertIs(self.view(None)["instances"][0]["updating"], True, "its job is an update's: the page keeps it under Updates until that ends")
+
 
 if __name__ == "__main__":
     unittest.main()

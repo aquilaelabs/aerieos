@@ -1259,6 +1259,11 @@ async function dmAction(project, instance, act, btn, at = {}){
   // from the row it is about.
   if (act === "nginx-update"){
     if (btn) busy(btn, "Updating");
+    // The row says so from the press and stays one with an update due
+    // (dmDue) until the read after the answer has its job.
+    const key = `${project}|${instance}`;
+    dmGoing.set(key, "update");
+    host.redraw();
     try{
       const j = await postJSON("/api/nginx", {action: "update", node: list?.node || dockerNode});
       if (j.error) notify(j.error, true);
@@ -1266,7 +1271,9 @@ async function dmAction(project, instance, act, btn, at = {}){
       else notify(`updating nginx to ${j.to}: this row has the build`);
     }
     catch(e){ notify("could not update it: " + failWords(e), true); }
-    host.redraw(); host.reload();
+    try{ await host.reload(); }catch(e){ /* the read says its own failure */ }
+    if (dmGoing.get(key) === "update") dmGoing.delete(key);
+    host.redraw();
     return;
   }
   // Up, Down and Rebuild lose nothing and ask nothing: the row says what
@@ -2877,8 +2884,13 @@ let dmChip = "";
 // one no space's folder can have.
 const DM_UPDATES = "~updates";
 // Whether an instance has an update due: a newer image for one of its
-// containers, or a newer nginx for the machine's own.
-const dmDue = d => !!((d.images_behind || []).length || d.nginx_to);
+// containers, or a newer nginx for the machine's own. One whose update is
+// at work (`updating`, the server's word) or was pressed and not answered
+// yet is still one of them: its file names the newer image from the press,
+// and the row left the Updates chip, and the chip the page, while the pull
+// had only begun.
+const dmDue = d => !!((d.images_behind || []).length || d.nginx_to || d.updating
+  || dmGoing.get(`${d.project}|${d.instance}`) === "update");
 
 // The space a row's owner is in: a container belongs to a
 // repository, and a space of several holds all their containers in

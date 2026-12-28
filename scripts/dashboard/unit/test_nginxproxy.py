@@ -255,6 +255,10 @@ class FakeDevapp:
 class FakeContainers:
     def __init__(self):
         self.written = {}
+        self.began = []
+
+    def update_began(self, job):
+        self.began.append(job)
 
     def update_container(self, name, text, env):
         self.written[name] = text
@@ -352,6 +356,7 @@ class Image(unittest.TestCase):
         self.assertEqual((r["ok"], r["to"]), (True, "1.31-alpine"), r)
         self.assertIn("image: nginx:1.31-alpine@sha256:" + "e" * 64, ct.written["nginx-vps"])
         self.assertEqual(da.rebuilt, ["nginx-vps", "nginx-vps"])
+        self.assertEqual(ct.began, ["j-2"], "the rebuild an Update started is said to be one, and a Save's is not: its row stays with the updates until it ends")
         # A new one is pinned to the entry's image as it is written.
         class Making(FakeContainers):
             def create_container(self, name, text, env, node="", for_project=""):

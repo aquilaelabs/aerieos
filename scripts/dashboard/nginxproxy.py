@@ -1168,7 +1168,11 @@ def update(nid, containers, devactions, devapp):
         return {"ok": True, "same": True, "note": f"{name} already runs {lt['name']}:{lt['tag']} at that digest"}
     pin_latest(nid)
     r = apply(nid, containers, devactions, devapp)
-    return r if r.get("error") else r | {"to": lt["tag"]}
+    if r.get("error"):
+        return r
+    # Its rebuild is an update's: its row stays one with an update until it ends.
+    containers.update_began(r.get("job"))
+    return r | {"to": lt["tag"]}
 
 
 def remove(nid, devactions, devapp):
