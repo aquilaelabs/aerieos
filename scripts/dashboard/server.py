@@ -14677,20 +14677,19 @@ class Handler(BaseHTTPRequestHandler):
     def _nginx(self, req):
         """Deploy, save, certificate, remove, check and update on one node's
         nginx (nginxproxy.py): writing a compose file and building it on a
-        node, a service's, so Configure on that node, and on every node
-        for the hostname list every node's routes pick from; never a
+        node, a service's, so Configure on that node; never a
         session's. Check reads the registry now; update pins the newest
         line on the node and rebuilds."""
         act, nid = field(req, "action"), field(req, "node")
-        if self._refused_on_node("configure", "" if act in ("host-add", "host-remove") else nid):
+        if self._refused_on_node("configure", nid):
             return
-        # The hostname list is every node's (one pull-down on every route).
-        if act == "host-add":
-            return self._result(nginxproxy.add_hostname(field(req, "name")))
-        if act == "host-remove":
-            return self._result(nginxproxy.remove_hostname(field(req, "name")))
         if not nid or not nodes.node(nid):
             return self._json({"error": "which node?"}, 400)
+        # A node's hostnames are its own, as its routes are.
+        if act == "host-add":
+            return self._result(nginxproxy.add_hostname(nid, field(req, "name")))
+        if act == "host-remove":
+            return self._result(nginxproxy.remove_hostname(nid, field(req, "name")))
         if act == "deploy":
             r = nginxproxy.deploy(nid, containers, devactions, devapp)
         elif act == "route-add":

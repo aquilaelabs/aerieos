@@ -91,8 +91,11 @@ await section("Written from elsewhere", async () => {
 // of the pick turns it into a box, and the name saved joins Hostnames.
 await section("A hostname typed in the route row", async () => {
   const typed = await api('/api/nginx', { action: 'save', node: sandbox.node, routes: [...row.routes, { host: 'typed.example.com', path: '/', port: 8082, tls: false }] });
-  ok(typed.ok && (await api('/api/nginx')).hostnames.some(h => h.name === 'typed.example.com'),
-     'a route saved with a name not on the list puts it there');
+  const lists = (await api('/api/nginx')).nodes.map(n => [n.node, (n.hostnames || []).map(h => h.name)]);
+  ok(typed.ok && lists.find(([id]) => id === sandbox.node)[1].includes('typed.example.com'),
+     'a route saved with a name not on the list puts it on its node\'s list');
+  ok(lists.every(([id, names]) => id === sandbox.node || !names.includes('typed.example.com')),
+     `...and on no other node's: a hostname is a node's own (${JSON.stringify(lists)})`);
   // Before Deploy the section draws no route rows, so the pick is read as
   // its function draws it.
   ok(await page.evaluate(() => /value="__type"[^>]*>type a hostname/.test(nginxHostPick({ host: '' }))),
@@ -188,7 +191,7 @@ await section("The deployed page in sections", async () => {
 
 // On the deployed form, a route typed: Save wakes, and Save keeps it and
 // rebuilds nginx; then the route list is put back as it was.
-// The hostname is made once on the shared list, then picked on the route.
+// The hostname is made once on the node's list, then picked on the route.
 // A hostname half typed survives the page being read and drawn again under
 // it, the caret with it: its box was drawn empty by every re-read,
 // and under load one landed between the typing and the press, so Add added
@@ -208,7 +211,7 @@ await section("a hostname being typed is still in its box after the page is read
 });
 await page.fill(`${sect} [data-nghostnew]`, 'api.example.com');
 await page.click(`${sect} [data-nghostadd]`);
-await page.waitForFunction(() => (nginxHostnames || []).some(h => h.name === 'api.example.com'), null, { timeout: 15000 });
+await page.waitForFunction(() => nginxHosts().some(h => h.name === 'api.example.com'), null, { timeout: 15000 });
 await page.waitForSelector(`${sect} .nghost [data-nghostrm="api.example.com"]`, { timeout: 15000 });
 // The row is drawn as the answer lands and the box emptied by the press's
 // own redraw a moment after: waited for, then read.
@@ -222,7 +225,7 @@ await section('deleting a hostname asks first', async () => {
   await page.click(`${sect} .nghost [data-nghostrm="api.example.com"]`);
   for (let i = 0; i < 100 && page.dialogs.length <= asked; i++) await new Promise(r => setTimeout(r, 100));
   ok(/Delete the hostname api\.example\.com\?/.test(page.dialogs[asked] || '')
-     && await page.evaluate(() => (nginxHostnames || []).some(h => h.name === 'api.example.com')),
+     && await page.evaluate(() => nginxHosts().some(h => h.name === 'api.example.com')),
      `a hostname's Delete asks first, and a no leaves it on the list (${page.dialogs[asked] || 'nothing asked'})`);
 });
 await page.click(`${sect} [data-ngadd]`);
@@ -306,12 +309,14 @@ ok(/Delete the route api\.example\.com to port 8083/.test(page.dialogs.at(-1) ||
    `...and Delete asks, naming the route, takes it off the list on the press, then out on the server (${page.dialogs.at(-1)})`);
 await api('/api/nginx', { action: 'save', node: sandbox.node, routes: [...row.routes, { host: 'api.example.com', path: '/', port: 8081, tls: true }] });
 await section("a hostname a route uses is not deleted, and the refusal names where", async () => {
-  const busyName = await api('/api/nginx', { action: 'host-remove', name: 'api.example.com' });
-  ok(/routed on sandbox: take those routes off first/.test(busyName.error || ''),
+  const busyName = await api('/api/nginx', { action: 'host-remove', node: sandbox.node, name: 'api.example.com' });
+  ok(/routed here \(\/ to 8081\): take those routes off first/.test(busyName.error || ''),
      `a hostname a route uses is not deleted, and the refusal names where (${(busyName.error || 'deleted').slice(0, 70)})`);
-  await api('/api/nginx', { action: 'host-add', name: 'spare.example.com' });
-  const gone = await api('/api/nginx', { action: 'host-remove', name: 'spare.example.com' });
-  ok(gone.ok && !gone.hostnames.some(h => h.name === 'spare.example.com'), '...and one routed nowhere is');
+  await api('/api/nginx', { action: 'host-add', node: sandbox.node, name: 'spare.example.com' });
+  const gone = await api('/api/nginx', { action: 'host-remove', node: sandbox.node, name: 'spare.example.com' });
+  ok(gone.ok && !gone.hostnames.some(h => h.name === 'spare.example.com'), '...and one no route here uses is');
+  const nowhere = await api('/api/nginx', { action: 'host-add', name: 'spare.example.com' });
+  ok(/which node/.test(nowhere.error || ''), `...and a hostname added to no node is refused (${nowhere.error || 'added'})`);
 });
 const quietRoutes = async () => { for (let i = 0; i < 180; i++){ if (!(((await api('/api/v1/jobs?active=1')).jobs) || []).some(j => j.project === 'nginx-sandbox')) return; await new Promise(r => setTimeout(r, 500)); } };   // the loop's own period
 await quietRoutes();

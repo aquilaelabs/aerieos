@@ -656,6 +656,8 @@ def view(devapp, instance_state):
         row = {"node": nid, "name": n.get("name") or nid, "host_only": bool((n.get("config") or {}).get("host_only")),
                "container": name, "deployed": is_up,
                "routes": rec.get("routes") or [],
+               # Its own hostnames: what a route here can name.
+               "hostnames": hostnames(nid),
                # The pairs it holds, and for each route the key its
                # hostname resolves to with no pick of its own, for the row.
                "certs": rec.get("certs") or {},
@@ -680,7 +682,7 @@ def view(devapp, instance_state):
         if state is not None:
             row["state"] = state
     lt = latest_image()
-    return {"nodes": [row for row, _ in out], "image": f"{lt['name']}:{lt['tag']}", "latest": lt, "hostnames": hostnames()}
+    return {"nodes": [row for row, _ in out], "image": f"{lt['name']}:{lt['tag']}", "latest": lt}
 
 
 # ---- certificates from an ACME directory -----------------------------
@@ -985,76 +987,92 @@ def acme_rows():
 
 # ---- the public hostnames ----------------------------
 #
-# One list for every node's nginx, so a name made once is picked from a
-# pull-down on any route, by any project's container, rather than typed again
-# on each: what a route can name. Kept beside the nodes' records; a name a
-# route uses is on the list whether or not it was added there, and one in use
-# cannot be deleted.
+# A node's own list, kept in its record (`hosts`) as its routes and its
+# certificates are: what a route on this node can name, picked from a
+# pull-down rather than typed again on each. A name a route here uses is on
+# the list whether or not it was added there, and one in use cannot be
+# deleted. The same name may be on two nodes' lists (two machines answering
+# for one site); adding it says where else it is routed.
 
-def _hosts_file():
-    return STATE / "nginx-hostnames.json"
-
-
-def _hosts_saved():
-    try:
-        d = json.loads(_hosts_file().read_text())
-        return [str(h) for h in d if isinstance(h, str)] if isinstance(d, list) else []
-    except (OSError, ValueError):
-        return []
+def _hosts_of(rec):
+    return [str(h) for h in (rec.get("hosts") or []) if isinstance(h, str)]
 
 
-def hostnames():
-    """[{name, used: [{node, path, port}]}]: every hostname on the list and
-    every one a route uses, in name order, with where each is used."""
-    used = {}
+def hostnames(nid):
+    """[{name, used: [{path, port}], elsewhere: [node names]}]: every
+    hostname on this node's list and every one a route of its uses, in name
+    order, with the routes here that use each and the other nodes that
+    route the same name."""
+    nid = str(nid)
     names = {n["id"]: n.get("name") or n["id"] for n in node_list()}
-    for nid, rec in _load().items():
+    used, elsewhere = {}, {}
+    for other, rec in _load().items():
         for r in (rec.get("routes") or []) if isinstance(rec, dict) else []:
-            if r.get("host") and r["host"] != "*":
-                used.setdefault(r["host"], []).append({"node": names.get(nid, nid), "path": r.get("path") or "/",
-                                                       "port": r.get("port")})
-    return [{"name": h, "used": used.get(h, [])} for h in sorted(set(_hosts_saved()) | set(used))]
+            if not r.get("host") or r["host"] == "*":
+                continue
+            if other == nid:
+                used.setdefault(r["host"], []).append({"path": r.get("path") or "/", "port": r.get("port")})
+            elif names.get(other, other) not in elsewhere.setdefault(r["host"], []):
+                elsewhere[r["host"]].append(names.get(other, other))
+    return [{"name": h, "used": used.get(h, []), "elsewhere": sorted(elsewhere.get(h, []))}
+            for h in sorted(set(_hosts_of(record(nid))) | set(used))]
 
 
-def add_hostname(name):
+def _hosts_add(st, nid, names):
+    """`names` put on the node's list in the store `st`; whether it grew."""
+    rec = st.setdefault(str(nid), {})
+    have = _hosts_of(rec)
+    more = [h for h in names if h and h != "*" and h not in have]
+    if more:
+        rec["hosts"] = sorted(set(have + more))
+    return bool(more)
+
+
+def add_hostname(nid, name):
     h = str(name or "").strip().lower()
     if not HOST_RE.match(h):
         return {"error": f"a hostname is a name like www.example.com: not {h or 'nothing'}"}
     with _lock:
-        have = _hosts_saved()
-        if h not in have:
-            write_json(_hosts_file(), sorted(have + [h]))
-            _bump()
-    return {"ok": True, "hostnames": hostnames()}
+        st = _load()
+        if _hosts_add(st, nid, [h]):
+            _save(st)
+    rows = hostnames(nid)
+    out = {"ok": True, "node": str(nid), "hostnames": rows}
+    # Allowed, and said: the same name answered by two machines is a choice
+    # (one behind the other, or a move under way), and a surprise otherwise.
+    also = next((x["elsewhere"] for x in rows if x["name"] == h), [])
+    if also:
+        out["note"] = f"{h} is routed on {', '.join(also)} too"
+    return out
 
 
-def remove_hostname(name):
+def remove_hostname(nid, name):
     h = str(name or "").strip().lower()
-    row = next((x for x in hostnames() if x["name"] == h), None)
+    row = next((x for x in hostnames(nid) if x["name"] == h), None)
     if not row:
-        return {"error": f"{h} is not on the list"}
+        return {"error": f"{h} is not on this node's list"}
     if row["used"]:
-        return {"error": f"{h} is routed on {', '.join(sorted({u['node'] for u in row['used']}))}: "
+        return {"error": f"{h} is routed here ({', '.join(u['path'] + ' to ' + str(u['port']) for u in row['used'])}): "
                          "take those routes off first"}
     with _lock:
-        write_json(_hosts_file(), [x for x in _hosts_saved() if x != h])
-        _bump()
-    return {"ok": True, "hostnames": hostnames()}
+        st = _load()
+        rec = st.get(str(nid)) or {}
+        rec["hosts"] = [x for x in _hosts_of(rec) if x != h]
+        st[str(nid)] = rec
+        _save(st)
+    return {"ok": True, "node": str(nid), "hostnames": hostnames(nid)}
 
 
 def save_routes(nid, routes):
     got = clean_routes(routes)
     if isinstance(got, dict):
         return got
-    # A hostname typed into a route row (the pulldown
-    # offered no subdomain) joins the shared list, so every node's rows
-    # offer it from now on.
-    for r in got:
-        if r["host"] != "*" and r["host"] not in _hosts_saved():
-            add_hostname(r["host"])
+    # A hostname typed into a route row (the pulldown offered no
+    # subdomain) joins this node's list, so its rows offer it from now on.
     with _lock:
         st = _load()
         st.setdefault(str(nid), {})["routes"] = got
+        _hosts_add(st, nid, [r["host"] for r in got])
         _save(st)
     return {"ok": True, "routes": got}
 
@@ -1087,8 +1105,6 @@ def add_route(nid, port, cert, containers, devactions, devapp, host=""):
         return {"error": f"the pair filed under {cert} does not cover {host}: pick a pair filed under its domain, "
                          "or paste one on the nginx page"}
     host = host or cert or "*"
-    if host != "*" and host not in _hosts_saved():
-        add_hostname(host)
     routes = list(rec.get("routes") or [])
     for r in routes:
         if int(r.get("port") or 0) == port and (r.get("host") or "*") == host:

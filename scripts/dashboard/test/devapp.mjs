@@ -6077,15 +6077,15 @@ await section("a route through the node's nginx, from the row", async () => {
     body: JSON.stringify({ action: 'route-add', node: n, cert: 'nope.example.com', port: 9 }) })).json()), nodeId);
   ok(/holds no certificate filed under nope.example.com/.test(bad.error || ''), `a certificate the node does not hold is refused by name (${bad.error})`);
   // A hostname typed on the row: the route serves
-  // that name, and the name joins the shared Hostnames list.
+  // that name, and the name joins the node's own Hostnames list.
   await dmEditAll();
   await page.waitForSelector(`${DM} .dmnginxroute [data-dmnghost]`, { timeout: 15000 }).catch(() => {});
   ok(await page.$(`${DM} .dmnginxroute [data-dmnghost]`) !== null, 'the row offers a hostname box beside the certificate');
   const named = await page.evaluate(async n => (await (await fetch('/api/nginx', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'route-add', node: n, cert: '', host: 'app.example.com', port: 9 }) })).json()), nodeId);
-  const hosts = (await page.evaluate(async () => (await (await fetch('/api/nginx')).json()).hostnames)).map(h => h.name);
+  const hosts = (await page.evaluate(async n => (await (await fetch('/api/nginx')).json()).nodes.find(x => x.node === n)?.hostnames || [], nodeId)).map(h => h.name);
   ok(named.route?.host === 'app.example.com' && hosts.includes('app.example.com'),
-     `a hostname typed on the row is the route's, and is on the Hostnames list after (${named.error || named.route?.host}; ${hosts.join(',')})`);
+     `a hostname typed on the row is the route's, and is on its node's Hostnames list after (${named.error || named.route?.host}; ${hosts.join(',')})`);
 });
 
 // ---- a space of several repositories is one group ------------------

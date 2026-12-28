@@ -37,10 +37,28 @@ class Routes(unittest.TestCase):
         self.assertEqual(npx.record("n1")["routes"], r["routes"])
         self.assertEqual(npx.container_name("n1"), "nginx-vps-box")
 
+    def test_a_hostname_is_its_nodes_own(self):
+        was = npx.node_list
+        npx.node_list = lambda: [{"id": "n1", "name": "vps box"}, {"id": "n2", "name": "lan box"}]
+        self.addCleanup(setattr, npx, "node_list", was)
+        self.assertIn("a name like", npx.add_hostname("n1", "bad host")["error"])
+        got = npx.add_hostname("n1", "WWW.Example.com")
+        self.assertEqual((got["node"], got["hostnames"]), ("n1", [{"name": "www.example.com", "used": [], "elsewhere": []}]))
+        self.assertNotIn("note", got)
+        self.assertEqual(npx.hostnames("n2"), [], "another node's page lists none of it")
+        npx.save_routes("n1", [{"host": "www.example.com", "path": "/", "port": 8080}])
+        also = npx.add_hostname("n2", "www.example.com")
+        self.assertEqual(also.get("note"), "www.example.com is routed on vps box too", "allowed, and said")
+        self.assertEqual(also["hostnames"], [{"name": "www.example.com", "used": [], "elsewhere": ["vps box"]}])
+        self.assertIn("routed here (/ to 8080)", npx.remove_hostname("n1", "www.example.com")["error"])
+        self.assertEqual(npx.remove_hostname("n2", "www.example.com")["hostnames"], [], "one no route here uses is deleted")
+        self.assertIn("not on this node's list", npx.remove_hostname("n2", "www.example.com")["error"])
+        self.assertEqual([h["name"] for h in npx.hostnames("n1")], ["www.example.com"], "and the other node keeps its own")
+
     def test_a_route_from_a_row_takes_a_hostname_the_pair_covers(self):
         # The Docker row's Add route with a hostname:
         # a subdomain under the pair's domain, refused outside it, and the
-        # name joins the shared Hostnames list.
+        # name joins the node's own Hostnames list.
         was = npx.apply
         npx.apply = lambda nid, *a: {"ok": True}
         self.addCleanup(setattr, npx, "apply", was)
@@ -50,7 +68,8 @@ class Routes(unittest.TestCase):
         self.assertIn("does not cover other.org", bad["error"])
         r = npx.add_route("n1", 8080, "example.com", None, None, None, host="App.Example.com")
         self.assertEqual(r["route"], {"host": "app.example.com", "path": "/", "port": 8080, "tls": True, "cert": "example.com"})
-        self.assertIn("app.example.com", [h["name"] for h in npx.hostnames()], "typed once, offered everywhere after")
+        self.assertIn("app.example.com", [h["name"] for h in npx.hostnames("n1")], "typed once, offered on this node after")
+        self.assertEqual(npx.hostnames("n2"), [], "and on no other node: a hostname is a node's own")
         plain = npx.add_route("n1", 8081, "", None, None, None, host="plain.example.org")
         self.assertEqual((plain["route"]["host"], plain["route"]["tls"]), ("plain.example.org", False), "a name with no pair is 80 alone")
         none = npx.add_route("n1", 8082, "example.com", None, None, None)
@@ -400,7 +419,7 @@ class DaemonMemo(unittest.TestCase):
 
     def test_a_write_to_the_record_or_a_compose_job_reads_fresh(self):
         npx.view(self.dv, self.state)
-        npx.add_hostname("www.example.com")
+        npx.add_hostname("n1", "www.example.com")
         npx.view(self.dv, self.state)
         self.assertEqual(self.asked, ["state", "ports", "state", "ports"], "the record moved, so the daemon was asked again")
         self.jrev = "2"

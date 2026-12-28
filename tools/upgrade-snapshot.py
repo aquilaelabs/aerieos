@@ -98,7 +98,7 @@ NOT_IN_SNAPSHOT = {
     **dict.fromkeys(("move.json", "backup.json", "held.json"), "a move or a backup under way, which no bundle carries"),
     **dict.fromkeys(("reshare.json",), "a restore onto its own machine, until that machine's first hello serves its shares again"),
     **dict.fromkeys(("devapps.json", "docker-lan.json", "docker-owners.json", "app.json", "sideapps.json", "old-apps.json",
-                     "nginx.json", "nginx-hostnames.json", "scanners.json"), "Docker, and containers made on it"),
+                     "nginx.json", "scanners.json"), "Docker, and containers made on it"),
     **dict.fromkeys(("forge-releases.json", "release-files.json", "release-signing.json"), "a git host's releases"),
     **dict.fromkeys(("toolpacks.json",), "a pack added from a repository, which the snapshot's controller has no network to reach; the snapshots kept from earlier states hold one"),
     # Owed: each could be made through the API on a scratch controller and

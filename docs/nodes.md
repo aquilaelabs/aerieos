@@ -1316,15 +1316,14 @@ the pieces stack:
    publishes on that node, with or without TLS) and its certificates (a
    Cloudflare origin certificate for a site behind Cloudflare) are kept on
    the controller (`nginxproxy.py`, the key 0600 and never shown back). A
-   route's hostname is picked from one list every node's nginx shares
+   route's hostname is picked from the node's own list, **Hostnames** on
+   its nginx page: a name is added there, or typed into a route row with
+   "type a hostname…" or into a container row's Route through nginx and put
+   on the list by the save. Any route on the node, for any space's
+   container, picks it, and one a route there still uses cannot be deleted.
    A container's row on the Containers page writes a route too: the
    certificate it serves under, one of its published ports, Add route; a
-   port that has a route already is refused by name.
-   (Hostnames on the nginx page, the operator, 12 Oct; or typed into a route row
-   with "type a hostname…", or into a container row's Route through nginx,
-   and put on the list by the save): a name is added once and
-   any route on any node, for any space's container, picks it, and one a
-   route still uses cannot be deleted. A
+   port that has a route already is refused by name. A
    node holds a list of certificate pairs, each known by the domain its
    names say (a wildcard pair for `*.example.com` is `example.com`'s; the
    same key again is a renewal), and every route serves 443 with the pair

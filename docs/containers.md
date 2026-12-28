@@ -425,11 +425,13 @@ hostname and certificate are a route on the nginx page. A static site needs
 no nginx of its own; a few-megabyte static server behind the node's nginx
 is the whole of it.
 
-The nginx page keeps one list of public **Hostnames**, shared by every node's
-nginx (the operator, 12 Oct): a name is added once and shows where it is
-routed, and is deleted only when nothing routes it, the refusal saying
-where it is. A route's hostname is picked from that list, so several routes,
-nodes and spaces' containers use one name without typing it again.
+A node's nginx page keeps that node's own list of public **Hostnames**, as
+it keeps its routes and certificates: a name is added once and shows the
+routes on this node that use it, and is deleted only when none does, the
+refusal saying which. A route's hostname is picked from that list, so several
+routes and spaces' containers on the node use one name without typing it
+again. The same name may be on two nodes' lists; adding it says where else
+it is routed.
 
 nginx runs the image AerieOS names for it, by its digest (the
 operator, 11 Oct and 20 Nov). Nothing asks a registry what is newest: the

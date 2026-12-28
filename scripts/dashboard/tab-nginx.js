@@ -27,7 +27,9 @@ let nginxWant = "";               // a node asked for that the last read did not
 let nginxLatest = {};             // the image nginx's entry names, from the same answer
 let nginxCertOpen = false;        // Add a certificate pressed: its form unrolled
 let nginxAcmeOpen = false;  // the Let's Encrypt form unrolled
-let nginxHostnames = [];          // every node's hostnames: [{name, used: [{node, path, port}]}]
+let nginxHostnames = {};          // node id: its own hostnames, [{name, used: [{path, port}], elsewhere: [node names]}]
+// The picked node's list: a hostname is a node's own, as its routes are.
+function nginxHosts(){ return nginxHostnames[nginxNode] || []; }
 let nginxHostTyped = "";          // a hostname being typed to add, kept across a redraw as the forms are
 // The routes being edited, per node, until Save or Revert; absent while a
 // node shows what is saved.
@@ -51,7 +53,7 @@ function loadNginx(){
     if (!j.error){
       nginxList = j.nodes || [];
       nginxLatest = j.latest || {};
-      nginxHostnames = j.hostnames || [];
+      nginxHostnames = Object.fromEntries(nginxList.map(n => [n.node, n.hostnames || []]));
       if (nginxWant && nginxList.some(n => n.node === nginxWant)){ nginxNode = nginxWant; nginxWant = ""; }
     } else nginxList = nginxList || [];
     if (tabs.some(t => t.kind === "nginx")) nginxKeepTyping();
@@ -92,10 +94,10 @@ async function nginxLanded(body, j, ahead = false){
     const what = body.action === "deploy" ? "deploying nginx" : body.action === "update" ? `updating nginx to ${j.to}` : "rebuilding nginx";
     notify(ahead ? queuedSaid(what, "the build already running") : `${what}: its row on the Containers page has the build`);
   }
-  // A hostname added or deleted comes back with the list as it now is, so
-  // the pull-downs hold it the moment the answer lands rather than after
-  // the whole tab is read again (every node's daemon).
-  if (Array.isArray(j.hostnames)) nginxHostnames = j.hostnames;
+  // A hostname added or deleted comes back with its node's list as it now
+  // is, so the pull-downs hold it the moment the answer lands rather than
+  // after the whole tab is read again (every node's daemon).
+  if (Array.isArray(j.hostnames) && j.node) nginxHostnames = {...nginxHostnames, [j.node]: j.hostnames};
   // What was saved is what the row says at once, and a rebuild it started
   // says so on the pill, before the tab is read again: the read waits on
   // the node's daemon, and the row went on showing the old port.
@@ -149,15 +151,15 @@ function nginxResolve(n, host){
   return "";
 }
 
-// A route's hostname, picked from the one list every node shares:
-// made once under Hostnames, then any route on any node,
-// for any project's container, picks it. Every name (*) beside them.
+// A route's hostname, picked from its node's own list: made once under
+// Hostnames, then any route on this node picks it. Every name (*) beside
+// them.
 function nginxHostPick(r){
-  const names = nginxHostnames.map(h => h.name);
+  const names = nginxHosts().map(h => h.name);
   if (r.host && r.host !== "*" && !names.includes(r.host)) names.push(r.host);
   // ...and one typed here (a subdomain not yet under
   // Hostnames could not be picked): the last choice turns the pick into a
-  // box, and Save puts the name on the shared list. A row typed into is
+  // box, and Save puts the name on the node's list. A row typed into is
   // drawn as the box again: the draft remembers, so a redraw from
   // the poll does not hand the pulldown back mid-word.
   if (r.typed) return `<input data-ng="host" value="${esc(r.host || "")}" placeholder="app.example.com" aria-label="hostname" autocomplete="off" spellcheck="false" id="ngRtHost">`;
@@ -170,13 +172,19 @@ function nginxHostPick(r){
 }
 
 // The list itself, as records the way Routes is:
-// each name with where it is routed, Delete on one routed nowhere, and the
-// box to add one over the table (the record-lists rule).
-const NG_HOST_COLS = [{label: "Hostname"}, {label: "Routed on", w: "minmax(0,.7fr)"}, {act: true, w: "3rem"}];
+// each name with the routes here that use it (and the other nodes that route
+// the same name), Delete on one no route here uses, and the box to add one
+// over the table (the record-lists rule).
+const NG_HOST_COLS = [{label: "Hostname"}, {label: "Routed to", w: "minmax(0,.7fr)"}, {act: true, w: "3rem"}];
+function nginxHostUse(h){
+  const here = h.used.map(u => `${u.path === "/" ? "" : u.path + " to "}port ${u.port}`).join(", ");
+  const also = (h.elsewhere || []).length ? `also on ${h.elsewhere.join(", ")}` : "";
+  return here || also ? esc([here, also].filter(Boolean).join("; ")) : `<span class="dim">not routed yet</span>`;
+}
 function nginxHostLines(){
-  const rows = nginxHostnames.map(h => `<div class="row nghost">${tblLine(NG_HOST_COLS, [
+  const rows = nginxHosts().map(h => `<div class="row nghost">${tblLine(NG_HOST_COLS, [
       `<code>${esc(h.name)}</code>`,
-      h.used.length ? esc([...new Set(h.used.map(u => u.node))].join(", ")) : `<span class="dim">not routed yet</span>`,
+      nginxHostUse(h),
       h.used.length ? "" : rmIcon(`data-nghostrm="${esc(h.name)}"`, `delete ${h.name}`)])}</div>`).join("");
   return `<div class="field"><div class="addbar ctlrow"><input id="ngHostNew" data-nghostnew value="${esc(nginxHostTyped)}" placeholder="www.example.com" aria-label="a hostname to add" autocomplete="off" spellcheck="false">
       <button type="button" data-nghostadd>Add</button></div></div>
@@ -349,10 +357,10 @@ function nginxBody(n){
     </div>`, {cls: n.behind ? "warn" : ""});
   const clash = (n.clash || []).length
     ? `<div class="field"><div class="hint bad">${esc(n.clash.join(", "))} ${n.clash.length === 1 ? "holds" : "hold"} a port nginx needs on this node: it listens on 80 and 443 there, so one of them has to give way.</div></div>` : "";
-  const hostN = (nginxHostnames || []).length;
+  const hostN = nginxHosts().length;
   const hosts = ngSect("hostnames", hostN ? `${hostN} name${hostN === 1 ? "" : "s"}` : "none yet",
-    `<div class="field"><div class="hint">The names this AerieOS answers for, picked on any route.${helpIcon(
-      "The public names this AerieOS answers for, on every node's nginx: added once here, picked on any route below. Each points at the node its routes are on (a DNS record, or a tunnel's). Added and deleted at the press.")}</div></div>
+    `<div class="field"><div class="hint">The names nginx on ${esc(n.name)} answers for, picked on any route below.${helpIcon(
+      "Each name points at this node (a DNS record, or a tunnel's). Another node keeps a list of its own, and the same name may be on both. Added and deleted at the press.")}</div></div>
       ${nginxHostLines()}`);
   const routes = ngSect("routes", count ? `${count} route${count === 1 ? "" : "s"}` : "no route yet",
     `<div class="field addline"><div class="hint">Each hostname or path to a port a container publishes on ${esc(n.name)}.${helpIcon(
@@ -520,17 +528,17 @@ function wireNginxTab(root){
     if (!j.error){ nginxDraftOf(n).cert = nginxDraftOf(n).key = nginxDraftOf(n).certFor = ""; }
     nginxRedraw();
   });
-  // The hostname list is saved at the press, and every node's draft kept:
-  // it is a list beside the routes, not part of what Save sends.
+  // The node's hostname list is saved at the press, and its draft kept: it
+  // is a list beside the routes, not part of what Save sends.
   const hostAdd = sect.querySelector("[data-nghostadd]"), hostNew = sect.querySelector("[data-nghostnew]");
   if (hostAdd) hostAdd.onclick = async () => {
     const name = hostNew.value.trim();
     if (!name) return;
     nginxReadDraft(sect, n);
     busy(hostAdd, "Adding");
-    await nginxAct({action: "host-add", name});
+    await nginxAct({action: "host-add", node: nid, name});
     // On the list, the box is empty for the next; refused, what was typed stays.
-    if ((nginxHostnames || []).some(h => h.name === name)) nginxHostTyped = "";
+    if (nginxHosts().some(h => h.name === name)) nginxHostTyped = "";
     nginxRedraw();
   };
   if (hostNew) hostNew.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); hostAdd.click(); } };
@@ -541,12 +549,12 @@ function wireNginxTab(root){
   // back saying why.
   sect.querySelectorAll("[data-nghostrm]").forEach(b => b.onclick = async () => {
     nginxReadDraft(sect, n);
-    const name = b.dataset.nghostrm, body = {action: "host-remove", name};
+    const name = b.dataset.nghostrm, body = {action: "host-remove", node: nid, name};
     if (!await askYes(`Delete the hostname ${name}?`)) return;
     const ahead = nginxBuilding(nid);
     const j = await drawNow(() => {
       const was = nginxHostnames;
-      nginxHostnames = (was || []).filter(h => h.name !== name);
+      nginxHostnames = {...was, [nid]: (was[nid] || []).filter(h => h.name !== name)};
       nginxRedraw();
       return () => { nginxHostnames = was; nginxRedraw(); };
     }, () => postJSON("/api/nginx", body));
