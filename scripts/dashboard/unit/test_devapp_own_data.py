@@ -26,7 +26,7 @@ COMPOSE = "services:\n  app:\n    image: alpine\n    volumes:\n      - ${AERIE_D
 class Queue:
     def node(self, nid):
         return {"id": nid, "name": "box", "kind": "agent", "state": "online",
-                "reported": {"docker": "29", "sshd": True, "stores": {"appdata": {"path": "/srv/node-store/appdata"}}}}
+                "reported": {"docker": "29", "sshd": True, "stores": {"appdata": {"path": "/var/lib/node-store/appdata"}}}}
 
 
 class Named(unittest.TestCase):
@@ -55,21 +55,25 @@ class Named(unittest.TestCase):
     def test_a_node_that_runs_an_ssh_server_is_asked_nothing_over_it(self):
         with devapp.on_node("n_1"):
             self.assertTrue(devapp.docker_host().startswith("ssh://"), "the case this is about")
-            self.assertEqual(devapp._dev_data_env("demo", "main")["AERIE_DEV_DATA"], "/srv/node-store/appdata/" + devapp._pname("demo", "main"))
+            self.assertEqual(devapp._dev_data_env("demo", "main")["AERIE_DEV_DATA"], "/var/lib/node-store/appdata/" + devapp._pname("demo", "main"))
         self.assertEqual(self.ran, [], "no command was run for it")
 
     def test_the_file_is_read_with_it_so_a_row_names_the_folder_it_binds(self):
         cfg = devapp._config("demo", "main")
-        own = "/srv/node-store/appdata/" + devapp._pname("demo", "main")
+        own = "/var/lib/node-store/appdata/" + devapp._pname("demo", "main")
         self.assertEqual(devapp._binds(devapp._services(cfg)["app"], "demo")[0], own + "/kept")
-        self.assertEqual([r for r in devapp.risks("demo", cfg, "main") if "kept" in json.dumps(r)], [], "its own folder is no other's store")
+        self.assertEqual(devapp.risks("demo", cfg, "main"), [], "its own folder is asked about by nobody, under /var as most nodes keep it")
+        for out in ("/../other/kept", "/../../../secret", "beside/kept"):
+            cfg["services"]["app"]["volumes"][0]["source"] = own + out
+            self.assertEqual(len(devapp.risks("demo", cfg, "main")), 1, out)
+        cfg = devapp._config("demo", "main")
         make, cannot = devapp.missing_dirs("demo", cfg, "main")
         self.assertNotIn(own + "/kept", [*make, *cannot])
 
     def test_what_the_folder_moves_is_told_to_the_node_and_nothing_else_is(self):
         cfg = devapp._config("demo", "main")
         self.assertEqual(devapp.data_strays("demo", "main", cfg),
-                         [("/kept", "/srv/node-store/appdata/" + devapp._pname("demo", "main") + "/kept")])
+                         [("/kept", "/var/lib/node-store/appdata/" + devapp._pname("demo", "main") + "/kept")])
         (self.tmp / "docker-compose.yml").write_text(COMPOSE.replace("${AERIE_DEV_DATA}/kept", "./kept"))
         n = len(self.ran)
         self.assertEqual(devapp.data_strays("demo", "main", cfg), [])

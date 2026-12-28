@@ -4347,6 +4347,12 @@ def risks(project, cfg, instance=None):
     # The stores AerieOS keeps on the instance's node, as the node reports
     # them, and the one folder among them that is this instance's own.
     stores, mine = _node_stores(project, instance) if instance else ({}, ())
+
+    def system(host):
+        # That folder is where AerieOS puts it, under /var on most nodes, and
+        # asks nobody: a link in it that leads out is its node's to judge.
+        path = os.path.normpath(str(host))
+        return not any(path == o or path.startswith(o + "/") for o in mine) and (_system_path(host) or _behind_wall(host, tree))
     for name, sv in sorted(_services(cfg).items()):
         # Privileges, capabilities, devices, the host's namespaces and
         # another container's, a loosened profile, a build that reaches
@@ -4366,7 +4372,7 @@ def risks(project, cfg, instance=None):
         for host in _bind_sources(sv):
             if host == "/var/run/docker.sock" or host.endswith("/docker.sock"):
                 out.append(f"{name} mounts the docker socket: every container on the node, and root through it")
-            elif _system_path(host) or _behind_wall(host, tree):
+            elif system(host):
                 out.append(f"{name} mounts {host} of the host: the node's own system, not a share")
             elif _others_tree(host, project):
                 out.append(f"{name} mounts {host}: files of another space, not this one's")
@@ -4404,7 +4410,7 @@ def risks(project, cfg, instance=None):
         opts = vol.get("driver_opts") if isinstance(vol, dict) else None
         dev = str((opts or {}).get("device") or "")
         if dev.startswith("/") and "bind" in str((opts or {}).get("o") or "") + str((opts or {}).get("type") or ""):
-            if dev.endswith("/docker.sock") or _system_path(dev) or _behind_wall(dev, tree):
+            if dev.endswith("/docker.sock") or system(dev):
                 out.append(f"the volume {key} is {dev} of the host by another name: the node's own system, not a share")
             elif _others_tree(dev, project):
                 out.append(f"the volume {key} is {dev} by another name: files of another space, not this one's")

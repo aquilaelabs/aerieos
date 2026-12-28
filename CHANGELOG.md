@@ -9,6 +9,15 @@
 - Running a node's enroll script again without --session-user could make somebody's own account on that machine, one called builder, the account sessions run as, where the first run had left it alone. A run again keeps the account the node has, and gives the sessions back theirs where an earlier one had taken it (e8608d9)
 - A bare-metal install on a machine that has an account called builder ended as done and could run no session: it takes the next free name now. One installed so is mended by its installer run again with --install --session-user and a free name, and its spaces' cards say so (e8608d9)
 - A shell's greeting no longer says to type claude, which an install may not have (030117e)
+- A container whose compose file binds ${AERIE_DEV_DATA}/... kept its data at the root of its machine's disk (/kept for ${AERIE_DEV_DATA}/kept) wherever that machine runs an SSH server: outside its data folder, in no backup, and left behind by a move. It is bound where it belongs now, and the next Up or Rebuild copies what such a container has into its folder first, leaving the original (4cc746d)
+- A coding agent other than Claude Code whose hooks had stopped running worked on without AerieOS's guards, and nothing said so: after two turns with nothing heard from them it is on the bell (5558d78)
+- A turn stopped with Escape left Codex or Gemini reading as working until its next prompt, and an agent stopped at its own question or its account's limit read so too. Each reads as waiting once its screen has been still for forty seconds (5558d78)
+- A machine that reaches the controller and cannot be reached back, as a VM on its host's own network, read as ready for sessions that could never open there. Its Sessions section says so now, with where the controller tried and what it met (8312d5e)
+- aerie version follow does every repository's part at once: one that waited for an Approve on the bell held the others for up to fifteen minutes (5f09416)
+
+### Upgrading
+
+- A container whose data was kept at the root of its machine's disk (its compose file binds ${AERIE_DEV_DATA}/..., on a machine that runs an SSH server) is stopped at its next Up or Rebuild while that data is copied into its own folder, which needs the room for a second copy. The first folder is left for you to remove. Where it was one of the machine's own folders (/home, /srv and the like) the job stops and says what to copy by hand (4cc746d)
 
 ## 0.9.0-dev.8042: 2026-12-27
 
