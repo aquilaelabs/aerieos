@@ -183,8 +183,11 @@ ok(await page.$eval(`${NB} #gitDetail`, e => /Merge feature/.test(e.textContent)
 await page.click(`${NB} .grow[data-sha="${feat.sha}"]`);
 // The press answers at once: the first commit's detail is gone from the box
 // before the second's is read, however long that read waits its turn.
-ok(await page.$eval(`${NB} #gitDetail`, (e, sha) => e.dataset.sha === sha && !/Merge feature/.test(e.textContent), feat.sha),
-   '...and a second pick takes the first one\'s detail away on the press');
+const swap = await page.evaluate(nb => { const e = document.querySelector(`${nb} #gitDetail`);
+  return { sha: e?.dataset.sha || '', lit: [...document.querySelectorAll(`${nb} .grow.on`)].map(r => r.dataset.sha.slice(0, 7)),
+           says: (e?.textContent || '').trim().slice(0, 120), waits: !!e?.querySelector('.skel') }; }, NB);
+ok(swap.sha === feat.sha && !/Merge feature/.test(swap.says),
+   `...and a second pick takes the first one's detail away on the press (${JSON.stringify({ ...swap, sha: swap.sha.slice(0, 7), want: feat.sha.slice(0, 7) })})`);
 // What the detail held when the second pick never drew: which row is lit,
 // whose commit the box says it is, and its words (a pick undone, another
 // row's, or a read that failed all time out the same way).
