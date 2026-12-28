@@ -6675,15 +6675,24 @@ cmd_forge() {
     api_py forge-verbs.py "$proj" "$@"
 }
 
+# One repository's part of a release (version_follow): its own
+# .aerie/after-release run in its folder, each line it says under its name.
+follow_part() {
+    local r="$1" script="$2" tag="$3" at="$4" check="${5:-}"
+    ( cd "$WORKSPACE/$r" && product_unset PROJECT && AERIE_RELEASE_TAG="$tag" AERIE_RELEASE_TREE="$at" \
+        "$script" "$tag" ${check:+"$check"} 2>&1 ) < /dev/null | sed -u "s/^/  $r: /"
+}
+
 # aerie version follow [TAG] [--check]:
 # what a release owes once it is published, in one verb. Each repository of
 # the space says its own part in its own tree, as an executable
 # .aerie/after-release taking the tag, so a repository that is named in
 # public nowhere is named nowhere but in itself: run in its folder, with the
-# tag (AERIE_RELEASE_TAG) and a checkout of it (AERIE_RELEASE_TREE) beside it, in the
-# space's order. With --check each says whether its part is still owed
-# (exit 1, and what) or done; without, each does its part and says what is
-# left to a person. A repository with no such file owes nothing.
+# tag (AERIE_RELEASE_TAG) and a checkout of it (AERIE_RELEASE_TREE) beside it. With
+# --check each says whether its part is still owed (exit 1, and what) or
+# done, in the space's order; without, each does its part, all of them at
+# once, and says what is left to a person. A repository with no such file
+# owes nothing.
 version_follow() {
     local proj="$1"; shift
     local tag="" check="" a
@@ -6725,18 +6734,24 @@ except ValueError:
     local tree; tree="$(mktemp -d)"
     git -C "$top" worktree add -q --detach "$tree/at" "$tag" 2>/dev/null \
         || { rm -rf "$tree"; die "could not check out $tag beside the run"; }
-    local r script out rc owed=0 any=0
+    local r script owed=0 any=0 said="$tree/said"
+    mkdir "$said"
     while IFS= read -r r; do
         [ -n "$r" ] || continue
         script="$WORKSPACE/$r/.aerie/after-release"
         [ -x "$script" ] || continue
         any=1
-        rc=0
-        out="$(cd "$WORKSPACE/$r" && product_unset PROJECT && AERIE_RELEASE_TAG="$tag" AERIE_RELEASE_TREE="$tree/at" \
-            "$script" "$tag" ${check:+"$check"} 2>&1)" || rc=$?
-        printf '%s\n' "$out" | sed "s/^/  $r: /"
-        [ "$rc" = 0 ] || owed=1
+        # Each part beside the others, its lines as they come: one that waits
+        # for a person held every repository after it for as long as nobody
+        # answered. A check is quick, so it is read in the space's order.
+        if [ -n "$check" ]; then
+            follow_part "$r" "$script" "$tag" "$tree/at" "$check" || owed=1
+        else
+            { follow_part "$r" "$script" "$tag" "$tree/at" || : > "$said/owed"; } &
+        fi
     done <<< "$repos"
+    wait
+    [ ! -e "$said/owed" ] || owed=1
     git -C "$top" worktree remove --force "$tree/at" 2>/dev/null || true
     rm -rf "$tree"
     [ "$any" = 1 ] || { log "no repository of this space carries .aerie/after-release: $tag owes nothing"; return 0; }

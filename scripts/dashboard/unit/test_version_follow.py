@@ -1,10 +1,11 @@
 """aerie version follow: what a release
 owes once it is out, done by each repository of the space in its own
-.aerie/after-release, in the space's order, handed the tag and a checkout of
-it; a repository outside the space is never run, and --check says what is
-still owed."""
+.aerie/after-release, handed the tag and a checkout of it, none waiting on
+another; a repository outside the space is never run, and --check says what
+is still owed."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -57,6 +58,49 @@ class Follow(unittest.TestCase):
         self.assertNotIn("gamma", p.stdout + p.stderr)
         self.assertFalse((self.ws / "done").exists())
         # ...and the checkout it was handed is gone.
+        self.assertEqual(subprocess.run(["git", "-C", str(self.ws / "alpha"), "worktree", "list"], capture_output=True,
+                                        text=True, check=True).stdout.count("\n"), 1)
+
+    def do(self):
+        """The verb's own function with the release said to be out and the
+        space's repositories to be alpha and beta, which it asks a dashboard."""
+        src = AERIE.read_text()
+        fns = "\n".join(re.search(rf"^{n}\(\) \{{\n.*?^\}}\n", src, re.M | re.S).group(0) for n in ("follow_part", "version_follow"))
+        settings = self.ws / "settings"
+        settings.write_text("#!/bin/sh\necho '{\"space_repos\": [\"alpha\", \"beta\"]}'\n")
+        settings.chmod(0o755)
+        return subprocess.Popen(["bash", "-c", "set -euo pipefail\n" + fns + """
+cmd_forge() { echo "https://git.example/releases/tag/$3"; }
+product_unset() { :; }
+log() { echo "$*"; }
+warn() { echo "$*"; }
+die() { echo "$*"; exit 1; }
+version_follow alpha v1.0.0""", str(settings)], env={**os.environ, **GIT_ENV, "WORKSPACE": str(self.ws)}, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True)
+
+    def test_a_part_that_waits_on_a_person_holds_no_other(self):
+        """alpha's part ends only once beta's has: one after the other, it never would."""
+        s = self.ws / "alpha" / ".aerie" / "after-release"
+        s.write_text("#!/bin/sh\necho 'waits for an Approve on the bell'\nn=0\n"
+                     f"until grep -qs beta '{self.ws}/done'; do n=$((n + 1)); [ $n -lt 100 ] || {{ echo 'nobody answered'; exit 1; }}; sleep 0.1; done\n"
+                     "echo 'answered'\n")
+        p = self.do()
+        out, _ = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0, out)
+        for line in ("  alpha: waits for an Approve on the bell", "  alpha: answered", "  beta: beta did v1.0.0",
+                     "v1.0.0 is followed in every repository that carries .aerie/after-release"):
+            self.assertIn(line, out.splitlines())
+        self.assertEqual((self.ws / "done").read_text(), "beta did v1.0.0 with 1.0.0\n")
+
+    def test_one_part_that_failed_is_said_and_the_others_are_done(self):
+        s = self.ws / "alpha" / ".aerie" / "after-release"
+        s.write_text("#!/bin/sh\necho 'its ask ran out'\nexit 1\n")
+        p = self.do()
+        out, _ = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 1, out)
+        self.assertIn("  alpha: its ask ran out", out)
+        self.assertIn("  beta: beta did v1.0.0", out)
+        self.assertIn("a repository's part for v1.0.0 did not finish", out)
         self.assertEqual(subprocess.run(["git", "-C", str(self.ws / "alpha"), "worktree", "list"], capture_output=True,
                                         text=True, check=True).stdout.count("\n"), 1)
 
