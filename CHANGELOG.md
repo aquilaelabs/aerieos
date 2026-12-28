@@ -35,6 +35,9 @@
 - A machine's log left open in the dock queued a job on that machine every ten seconds, whether or not anybody was looking. It is read only while its tab is on screen (c5b15aa)
 - A toolchain, a pack or an agent installed, updated or removed on a node read as running long after its log had ended, over a minute on a busy machine or one just started: the machine read everything about itself again, twice, before the job could end. It reads its toolchain store alone, and the rest after (cb27d02)
 - A card under the Library's Updates chip left it the moment its update was pressed, while the update still ran, and the page went back to All. It stays there until its update has ended (67e0c95)
+- A container left the Containers page's Updates chip the moment its Update was pressed, where the update writes the newer image into its file first (one made from an app, nginx, another of AerieOS's own): with one due, the chip went with it and the page showed every container. Its row stays there until the update has ended (6169ca6)
+- A machine with more than forty toolchains, packs and agents installed showed no version for those past the fortieth. Two hundred are kept (1ee1bee)
+- A machine holding only tools such as the Kubernetes ones said "no toolchains yet" under its charts. It names what its store holds (1d9e4d5)
 
 ### Upgrading
 
