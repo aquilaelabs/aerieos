@@ -443,10 +443,12 @@ writeFileSync(AGENT_RUN, agentZip());
 let agent = spawn('python3', [AGENT_RUN, 'run'], { env: agentEnv, stdio: ['ignore', agentOut, agentOut] });
 const agentLog = () => { try { return readFileSync(AGENT_LOG_FILE, 'utf8'); } catch { return ''; } };
 try {
+  // The first hello waits for the store's own listing (aerie toolchains
+  // versions), 4 s on a quiet node and 16 s on one with VMs at work.
   const live = await until(async () => {
     const n = await nodeById(minted.id);
     return n && n.live && n.reported.sample ? n : null;
-  });
+  }, 60000);
   ok(live !== null, 'the agent dials in: the row is live and carries a sample');
   const s = live?.reported?.sample || {};
   ok(typeof s.cpu_pct === 'number' && s.mem_mb > 0 && s.mem_used_mb > 0
