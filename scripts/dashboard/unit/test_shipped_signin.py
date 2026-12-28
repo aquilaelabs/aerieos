@@ -135,9 +135,9 @@ class TheManifestsData(unittest.TestCase):
             got, errors = toolpacks.validate(m, official=True)
             self.assertEqual(errors, [], i)
             # The least that holds what it uses: its first number the format
-            # every agent of AerieOS's own is a whole pack from, its second
-            # what says the entry's kind in one word.
-            self.assertEqual(packformat.of(m), toolpacks.AGENT_PACK_FORMAT, i)
+            # every agent of AerieOS's own is a whole pack from, or the one
+            # that brought a word it says, its second what brought the last.
+            self.assertEqual(packformat.of(m), max(toolpacks.AGENT_PACK_FORMAT, *(v[0] for v, _ in toolpacks._agent_uses(got["pack_agent"]))), i)
             self.assertEqual(m.get("framework"), packformat.least(m, toolpacks._agent_uses(got["pack_agent"])), i)
             # A version of the framework before what it uses is refused.
             if agents.get(i).signs_in:

@@ -595,7 +595,7 @@ class EveryWayPins(Bash):
                     'while [ $# -gt 0 ]; do [ "$1" != --token-file ] || printf "token: %s %s\\n" "$(cat "$2")" "$(stat -c %a "$2")"; shift; done\n')
         aerie = os.path.join(self.d, "aerie")
         pre = (STUBS + "lan_ip() { echo 192.168.1.5; }\nhostname() { echo shed; }\n"
-               + f"OPT={self.d}/opt; DEV=0; PORT=7680; SESSION_USER=builder; JOBS_USER=bb; AERIE_BIN={aerie!r}\n"
+               + f"OPT={self.d}/opt; DEV=0; PORT=7680; SESSION_USER=builder; SESSION_GIVEN=0; JOBS_USER=bb; AERIE_BIN={aerie!r}\n"
                + f"OWN_MARK={self.d}/own-node; declare -a OS_FEATURES=()\n" + own + "own_node\n")
         words = nodes.enroll_pins()["words"]
         for pins in (words, []):
@@ -609,7 +609,11 @@ class EveryWayPins(Bash):
             line = next(ln for ln in said.splitlines() if ln.startswith("provisioned with: "))
             # The token goes in a file only root reads, and is on no command
             # line; the file is gone once the provisioner is done.
-            self.assertRegex(line, r"--controller http://192\.168\.1\.5:7680 --token-file \S+ --user bb --session-user builder ")
+            self.assertRegex(line, r"--controller http://192\.168\.1\.5:7680 --token-file \S+ --user bb ")
+            # A session account only where a person named one: handed the
+            # default, the provisioner took it for a person's choice and
+            # refused it where somebody's account has the name.
+            self.assertNotIn("--session-user", line)
             self.assertNotIn("bbe_own", line)
             self.assertIn("token: bbe_own 600", said.splitlines())
             self.assertFalse(os.path.exists(re.search(r"--token-file (\S+)", line).group(1)))
@@ -621,6 +625,10 @@ class EveryWayPins(Bash):
                 # A controller that names no key: enrolled all the same, and said.
                 self.assertNotIn("--release-key", line)
                 self.assertIn("named no release key for this machine to pin", said)
+
+        rc, said = self.bash(pre.replace("SESSION_USER=builder; SESSION_GIVEN=0;", "SESSION_USER=dev; SESSION_GIVEN=1;"))
+        self.assertEqual(rc, 0, said)
+        self.assertIn(" --user bb --session-user dev ", next(ln for ln in said.splitlines() if ln.startswith("provisioned with: ")))
 
     def test_a_shell_is_handed_them_with_its_token(self):
         state = os.path.join(self.d, "state")
