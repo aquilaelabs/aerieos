@@ -638,7 +638,8 @@ def rules_for(project, state=None):
         full = _record({project: rec}, project)
     except _Refused:
         return []
-    return [{"name": name, "text": r["text"] if not holder else f"For {holder}. {r['text']}",
+    # A rule saved back with the page its line named is not named twice.
+    return [{"name": name, "text": r["text"] if not holder or r["text"].startswith(f"For {holder}.") else f"For {holder}. {r['text']}",
              "paths": list(r.get("paths") or []), "words": list(r.get("words") or []),
              "doc": "", "check": "", "by": "you", "at": int(rec.get("at") or 0), "design": True}
             for name, r, holder in scoped_rules(full)]

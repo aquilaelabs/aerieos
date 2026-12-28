@@ -158,6 +158,18 @@ class Refusals(unittest.TestCase):
                                                    block(x=0, y=0, w=6, h=4)])]))
 
 
+class RuleLines(unittest.TestCase):
+    def test_a_pages_rule_names_its_page_once_however_it_was_saved(self):
+        import json
+        import tempfile
+        d = tempfile.mkdtemp()
+        rule = lambda name, text: {"name": name, "text": text}  # noqa: E731
+        with open(os.path.join(d, "designs.json"), "w", encoding="utf-8") as f:
+            json.dump({"web": {"at": 1, "pages": [{"name": "the shop", "rules": [rule("plain", "One column."), rule("saved-back", "For the shop. One card.")]}]}}, f)
+        got = {r["name"].split("/")[-1]: r["text"] for r in design.rules_for("web", d)}
+        self.assertEqual(got, {"plain": "For the shop. One column.", "saved-back": "For the shop. One card."})
+
+
 class PageText(unittest.TestCase):
     def test_blocks_are_numbered_in_drawing_order_and_children_name_parents(self):
         design._collecting.found = []
