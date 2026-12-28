@@ -188,7 +188,10 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
             # pack as kept names one: the node's when its copy is the pack
             # as kept, and what an update brings when it is behind it.
             if pack.get("version") and i.get("installed") and not behind and not i.get("unknown"):
-                version = pack["version"]
+                # ...and none while its install is on its way: the pack as
+                # kept is then the one being installed, and the card read
+                # its version as installed while the update still ran.
+                version = "" if i["name"] in coming else pack["version"]
             if pack.get("version") and behind:
                 latest = pack["version"]
             # The index pinning a newer commit is an update of what is

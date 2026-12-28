@@ -191,6 +191,13 @@ class Rows(unittest.TestCase):
         r = row({"name": "kit", "installed": True, "version": "aaaaaaaa", "latest": "aaaaaaaa", "state": "current", "pack": pack}, moved)
         self.assertEqual((r["update"], r["latest"], r["verb"], r["repin"]["commit"]), (True, "newer", "update", b))
         self.assertTrue(library.STANDS["update"](r))
+        # Its update pressed: the newer pin is kept and the job runs. The version kept is not here yet.
+        newer = {**pack, "commit": b, "version": "1.5.0"}
+        item = {"name": "kit", "installed": True, "version": "aaaaaaaa", "latest": "aaaaaaaa", "state": "current", "pack": newer}
+        r = next(r for r in library.rows({"items": [item], "job": {"running": True, "action": "install", "current": "kit"}}, [], moved, {}) if r["name"] == "kit")
+        self.assertEqual((r["version"], r["update"], r["updating"], r["repin"]), ("", False, True, None))
+        r = row(item, moved)
+        self.assertEqual((r["version"], r["updating"]), ("1.5.0", False), "the job over, it is what is installed")
         # ...and one kept here but not on this node is installed, not updated.
         r = row({"name": "kit", "installed": False, "pack": pack}, moved)
         self.assertEqual((r["update"], r["verb"], bool(r["repin"]), library.STANDS["update"](r)), (False, "install", True, False))
