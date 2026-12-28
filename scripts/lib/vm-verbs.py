@@ -45,6 +45,11 @@ def mine(d, name):
     return next((v for v in d.get("vms") or [] if v.get("project") == PROJECT and v.get("name") == name), None)
 
 
+# Made, and not in its node's report yet: it was started as it was made, and
+# has its address once it has booted.
+STATES = {"made": "starting"}
+
+
 def cmd_list(_args):
     d = read()
     rows = [v for v in d.get("vms") or [] if v.get("project") == PROJECT]
@@ -54,7 +59,7 @@ def cmd_list(_args):
         return
     for v in rows:
         snaps = v.get("snapshots") or []
-        print(f"{v['name']:<20} {v.get('doing') or v.get('state', '?'):<9} {v.get('os', ''):<13} {v.get('node_name', ''):<16} "
+        print(f"{v['name']:<20} {v.get('doing') or STATES.get(v.get('state'), v.get('state', '?')):<9} {v.get('os', ''):<13} {v.get('node_name', ''):<16} "
               f"{v.get('ip') or '-':<15} {v.get('vcpus')} vCPU {v.get('mem_mb')} MB {v.get('disk_gb')} GB"
               + (f"  snapshots: {', '.join(snaps)}" if snaps else "")
               + (f"\n    {said}" if (said := hw_said(v)) else "")
@@ -221,7 +226,7 @@ def cmd_new(args):
     v = wait_state(name, ("making",))
     if not v or v.get("state") == "failed":
         die(f"{name} was not made: {(v or {}).get('error') or 'its job on the Jobs page says why'}")
-    print(f"{SAY} {name} is made on {v.get('node_name')}: aerie vm ssh {name} once it has its address (aerie vm list)")
+    print(f"{SAY} {name} is made on {v.get('node_name')} and starting: it has its address within a minute or two (aerie vm list), then aerie vm ssh {name}")
 
 
 def cmd_action(verb, args):

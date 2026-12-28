@@ -1218,6 +1218,11 @@ class VmsMixin:
         # ones after a replug or a reboot: its hostdev pointed at
         # where it is now before the VM starts, by its serial or its port.
         kept = usb_kept(name)
+        # One running already is what was asked for: a VM is started as it is
+        # made, and virsh answered a start of it with a failure.
+        if self._vm_state(name, who) == "running":
+            job.say(f"{name} is running already\n")
+            return "succeeded", 0
         if self._vm_exists(name, who):
             xml = subprocess.run(VIRSH + ["dumpxml", name, "--inactive", "--security-info"], capture_output=True, text=True,
                                  check=False, **who).stdout

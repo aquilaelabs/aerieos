@@ -1471,6 +1471,20 @@ class Agent(unittest.TestCase):
                 self.assertEqual(a._vm_start(Job(), {}, "bbvm-web-db", {}), ("succeeded", 0))
             self.assertFalse(any("define" in x for x in ran), ran)
 
+    def test_a_start_of_one_that_runs_is_done_and_starts_nothing(self):
+        from unittest import mock
+        a = object.__new__(self.agent.Agent)
+        ran, said = [], []
+        job = mock.Mock(say=said.append)
+
+        def run(argv, **kw):
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "running\n" if "domstate" in argv else "", "")
+        with mock.patch.object(self.av.subprocess, "run", side_effect=run):
+            self.assertEqual(a._vm_start(job, {}, "bbvm-web-db", {}), ("succeeded", 0))
+        self.assertEqual(said, ["bbvm-web-db is running already\n"])
+        self.assertFalse(any("start" in x for x in ran), ran)
+
     def test_a_running_vm_s_screen_is_found_on_its_socket_or_its_old_port(self):
         from unittest import mock
         hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
