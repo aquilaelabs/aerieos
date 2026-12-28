@@ -14,6 +14,10 @@
 - A turn stopped with Escape left Codex or Gemini reading as working until its next prompt, and an agent stopped at its own question or its account's limit read so too. Each reads as waiting once its screen has been still for forty seconds (5558d78)
 - A machine that reaches the controller and cannot be reached back, as a VM on its host's own network, read as ready for sessions that could never open there. Its Sessions section says so now, with where the controller tried and what it met (8312d5e)
 - aerie version follow does every repository's part at once: one that waited for an Approve on the bell held the others for up to fifteen minutes (5f09416)
+- aerie rules add NAME "..." --files a b kept a as the files and put b into the rule's own words. A list without its quotes is refused, with how to write it (d5cab5a)
+- A finding's message on the Analysis page showed a link as it is written in Markdown, brackets and address: it is a link (c8cc886)
+- After Remove on the Scanners page, the Analysis page went on listing what that node had found until it was loaded again (86eae1d)
+- Remove on an Installed row asked whether to Uninstall, and taking a pack of your own off said it left the catalog, where it never was. An install's notice names the tool once, by its name and not its id (4813c5d)
 
 ### Upgrading
 
