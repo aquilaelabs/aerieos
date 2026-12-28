@@ -471,7 +471,7 @@ async function instAct(b, act, kind, name){
     // A coding agent's sessions there end before its program goes.
     : kind === "agent"
     ? `Remove ${r.label} from ${where}? Its sessions there end, and none starts there until it is installed again.`
-    : `Uninstall ${r.label} from ${where}? The files are deleted; installing it again re-downloads them.`;
+    : `Remove ${r.label} from ${where}? Its files are deleted, and installing it again downloads them again.`;
   if (!await askYes(ask)) return;
   busy(b, "Removing");
   await tcOn(instNode);

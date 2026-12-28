@@ -579,7 +579,7 @@ await section("Remove on the Installed page", async () => {
   await page.click(`${ROW} [data-instact="remove"]`);
   const ran = await untilTrue(() => page.evaluate(() => { const ok = inst?.job?.action === 'remove' && !inst.job.running && (inst.job.failed || []).includes('flutter');
     if (!ok) loadInstalled(); return ok; }), 30000, 500);
-  ok(page.dialogs.length === nd + 1 && !!label && page.dialogs[nd].startsWith(`Uninstall ${label} from sandbox?`),
+  ok(page.dialogs.length === nd + 1 && !!label && page.dialogs[nd].startsWith(`Remove ${label} from sandbox?`),
      `Remove on an Installed row asks first, naming it as its row does (${page.dialogs.slice(nd).join(' | ') || 'nothing asked'})`);
   await page.waitForSelector(`${ROW} .sub.bad`, { timeout: 15000 }).catch(() => {});
   const why = await page.$eval(`${ROW} .sub.bad`, e => e.textContent).catch(() => '');

@@ -179,11 +179,12 @@ function toastWhy(error){
   if (end > 0) s = s.slice(0, end);
   return s.length > 140 ? s.slice(0, 139).trimEnd() + "…" : s;
 }
-function notifyJob(id, label, onEnd){
+// stepSaid(step), when given, is the words for a step the job names.
+function notifyJob(id, label, onEnd, stepSaid = s => s){
   if (!id) return notify(label);
   const el = toastAdd(`${label}: queued`, "info");
   if (el){ el.classList.add("job"); el.left = Infinity; clearTimeout(el.timer); }
-  jobToasts.set(id, {el, label, onEnd});
+  jobToasts.set(id, {el, label, onEnd, stepSaid});
   postJSON("/api/job-follow", {job: id, label});
   jobToastsCheck();
 }
@@ -221,7 +222,7 @@ function jobToastSaid(id, t, j){
   }
   const over = ["succeeded", "failed", "canceled"].includes(j.state);
   const line = over ? `${t.label}: ${j.state}${j.state === "failed" && toastWhy(j.error) ? " (" + toastWhy(j.error) + ")" : ""}`
-    : `${t.label}: ${j.state === "running" && j.step ? j.step : j.state}`;
+    : `${t.label}: ${j.state === "running" && j.step ? t.stepSaid(j.step) : j.state}`;
   if (t.el?.isConnected) t.el.querySelector(".tmsg").textContent = line;
   if (!over) return true;
   jobToasts.delete(id);

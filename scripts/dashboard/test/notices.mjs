@@ -373,13 +373,19 @@ await section("a job's toast follows the job, and its end is kept", async () => 
     postJSON = (path, body) => path === '/api/job-follow' ? (out.kept.push(body.label ? 'followed' : 'ended'), Promise.resolve({ ok: true })) : realPost(path, body);
     try{
       answer = { error: 'the controller did not answer', unreached: true };
-      notifyJob(id, 'a followed job', j => { ended.push(j.state); });
+      notifyJob(id, 'a followed job', j => { ended.push(j.state); }, s => s === 'one' ? 'running' : s.toUpperCase());
       const el = jobToasts.get(id).el;
       await jobToastsCheck();
       out.blips.push([jobToasts.has(id), el.isConnected, ended.length]);
       answer = { error: 'the controller answered 502 Bad Gateway' };
       await jobToastsCheck();
       out.blips.push([jobToasts.has(id), el.isConnected, ended.length]);
+      out.steps = [];
+      for (const step of ['one', 'two', '']){
+        answer = { id, state: 'running', step };
+        await jobToastsCheck();
+        out.steps.push(el.querySelector('.tmsg').textContent);
+      }
       // Two checks asked at once over the job's end: it is said once.
       answer = { id, state: 'succeeded' };
       asked = 0;
@@ -400,6 +406,8 @@ await section("a job's toast follows the job, and its end is kept", async () => 
   });
   ok(JSON.stringify(followed.blips) === '[[true,true,0],[true,true,0]]',
      `a read of a followed job that is not answered, or answered by something in between, leaves it followed and its toast up (${JSON.stringify(followed.blips)})`);
+  ok(followed.steps?.join(' | ') === 'a followed job: running | a followed job: TWO | a followed job: running',
+     `...a step it names is said in the words of whoever pressed, once (${followed.steps?.join(' | ')})`);
   ok(followed.end && !followed.end.followed && followed.end.ended === 'succeeded' && followed.end.asked === 1
      && followed.end.said === 'a followed job: succeeded' && followed.kept.join() === 'followed,ended,followed',
      `...its end is said, handed to the history and told once when two checks are asked at once (${JSON.stringify(followed.end)} ${followed.kept.join(' | ')})`);

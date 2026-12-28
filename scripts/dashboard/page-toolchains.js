@@ -847,10 +847,10 @@ function tpDraw(first){
   const rmApp = m.querySelector("[data-tprmapp]");
   if (rmApp) rmApp.onclick = async () => {
     const id = rmApp.dataset.tprmapp;
-    if (!await askYes(`Remove the app ${tpForm.app.name || id}? It leaves the catalog; a container made from it keeps its own compose file.`)) return;
+    if (!await askYes(`Remove the app ${tpForm.app.name || id}? It leaves the Library; a container made from it keeps its own compose file.`)) return;
     const j = await postJSON("/api/nasapps", {action: "remove", app: id});
     if (j.error){ tpForm.error = j.error; tpDraw(); return; }
-    notify(`${tpForm.app.name || id} removed from the catalog`);
+    notify(`${tpForm.app.name || id} removed from the Library`);
     if (typeof cApps !== "undefined") cApps = null;
     tpClose(); loadLibrary();
   };
@@ -922,7 +922,7 @@ function tpDraw(first){
     const on = at.installed || [];
     if (!await askYes(on.length
       ? `Remove the tool pack ${n}? Nothing can install it after that. It stays installed on ${on.join(", ")} and goes on working there until it is removed on the Installed page.`
-      : `Remove the tool pack ${n}? It leaves the catalog, and spaces that use it lose it.`)) return;
+      : `Remove the tool pack ${n}? It leaves the Library, and spaces that use it lose it.`)) return;
     const j = await post({action: "remove", name: n});
     if (j.error){ tpForm.error = j.error; tpDraw(); return; }
     tpClose(); loadToolchains(); if (shown("library")) loadLibrary();
@@ -1062,11 +1062,14 @@ async function tcAct(action, only, {now, accept = [], asked = false} = {}){
     // job's toast reads "queued" beside it, one with no job of its own
     // says the word itself.
     const on = tcNode !== "local" ? " on " + ((nodesList || []).find(n => n.id === tcNode)?.name || "the node") : "";
+    const label = n => toolchains?.items?.find(t => t.name === n)?.label || n;
     const said = action === "check" ? "checking for updates" + on
       : action === "sysdeps" ? "installing the system packages" + on
-      : `${action === "remove" ? "removing" : "installing"} ${names.join(", ")}${on}`;
+      : `${action === "remove" ? "removing" : "installing"} ${names.map(label).join(", ")}${on}`;
     const behind = ahead || (j.waits ? "the job running there" : "");
-    notifyJob(j.job, behind ? queuedSaid(said, behind) : said);
+    // The job names the one it is at by its id: said by its label, and not
+    // again where it is the only one.
+    notifyJob(j.job, behind ? queuedSaid(said, behind) : said, null, s => names.length === 1 && s === names[0] ? "running" : label(s));
     loadToolchains();
     return j;
   }catch(e){ back(); notify("could not start: " + failWords(e), true); return null; }
