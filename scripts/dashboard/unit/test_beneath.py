@@ -110,6 +110,20 @@ class Beneath(Tree):
         with self.assertRaises(IsADirectoryError):
             beneath.link(self.root, "src/deep", "a.py")
 
+    def test_a_link_is_judged_from_where_its_folder_really_is(self):
+        """A folder on the way that is itself a link up (src/deep/up reads
+        ../..) ends the walk at the top, two folders above where the path
+        reads: a target of ../.. counted from the path stayed inside, and
+        from the top it is two folders out."""
+        os.symlink("../..", self.root / "src" / "deep" / "up")
+        with self.assertRaises(beneath.Outside):
+            beneath.link(self.root, "src/deep/up/escape", "../../outside")
+        self.assertFalse(os.path.lexists(self.root / "escape"))
+        with self.assertRaises(beneath.Outside):
+            beneath.link(self.root, "src/deep/up/escape", "../outside")
+        beneath.link(self.root, "src/deep/up/fine", "src/a.py")
+        self.assertEqual((self.root / "fine").read_text(), "one\n")
+
 
 class Writers(Tree):
     def setUp(self):

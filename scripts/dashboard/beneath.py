@@ -127,6 +127,14 @@ def link(root, rel, target, make=False, never=()):
         raise Outside(f"{rel} would lead out of {root}")
     fd = folder(root, head, make=make, never=never)
     try:
+        # And as the folder really is: a link on the way to it (a/b/sub
+        # that reads ../..) ends the walk higher than the path reads, and a
+        # target counted from the path then climbed out from there.
+        at = None
+        with contextlib.suppress(OSError):
+            at = os.path.relpath(os.readlink(f"/proc/self/fd/{fd}"), os.path.realpath(root))
+        if at is not None and (at.split("/")[0] == ".." or os.path.normpath(os.path.join(at, str(target))).split("/")[0] == ".."):
+            raise Outside(f"{rel} would lead out of {root}")
         with contextlib.suppress(FileNotFoundError):
             os.unlink(name, dir_fd=fd)
         os.symlink(target, name, dir_fd=fd)
