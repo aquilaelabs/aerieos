@@ -99,6 +99,21 @@ class Helper(unittest.TestCase):
         self.assertEqual(stat.S_IMODE((self.new / "tokens.env").stat().st_mode), 0o600)
         self.assertEqual((self.new / "ssh" / "id_ed25519").read_text(), "PRIVATE\n")
 
+    def test_a_value_with_a_single_quote_lands_as_a_line_the_start_reads(self):
+        """A value in double quotes may carry a single one. Written back
+        between single quotes it was a line the start leaves out, with the
+        landing saying it had placed the secret."""
+        body = b"SIGNING_SECRET=\"it's a passphrase\"\nNPM_TOKEN=npm_abc123\n"
+        r = run("land", self.new, tar_of({"tokens.env": body}))
+        self.assertEqual(r.returncode, 0, r.stdout.decode() + r.stderr.decode())
+        kept = [ln for ln in (self.new / "tokens.env").read_text().splitlines() if not ln.startswith("#")]
+        self.assertEqual(kept, ['SIGNING_SECRET="it\'s a passphrase"', "NPM_TOKEN='npm_abc123'"])
+        boot = HERE.parent.parent / "lib" / "boot.sh"
+        fn = re.search(r"^secrets_env_read\(\) \{.*?^\}", boot.read_text(), re.M | re.S).group(0)
+        out = subprocess.run(["bash", "-c", 'warn() { echo "WARN $*"; }\n' + fn + '\nsecrets_env_read "$1"; echo "$SIGNING_SECRET|$NPM_TOKEN"',
+                              "-", str(self.new / "tokens.env")], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(out, "it's a passphrase|npm_abc123")
+
     def test_anything_but_plain_files_of_its_own_names_refuses_it_all(self):
         for what, data in (("a link", tar_of({}, links=[("evil.env", "/etc/shadow")])),
                            ("a path out", tar_of({"../../etc/cron.d/x.env": b"NPM_TOKEN=a\n"})),
