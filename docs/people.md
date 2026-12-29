@@ -348,7 +348,9 @@ It can be put away for the day, not for good.
 
 An administrator can require a second factor of a role, with its box on the
 Roles page. An account in such a role without one meets the setup page at its
-next sign-in and reaches nothing else until it has added one.
+next sign-in and reaches nothing else until it has added one. Its phone is
+held the same way: the app's sign-in is refused, and one signed in before
+is answered nothing, until the factor is set up on the dashboard.
 
 An owner who has lost every factor gets back in from a shell on the
 controller: `aerie users reset-2fa NAME` removes that account's factors, and its

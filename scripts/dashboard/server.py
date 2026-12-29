@@ -7933,6 +7933,16 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return bool(roles.two_factor_required(users.get(who["name"]) or {}))
 
+    @staticmethod
+    def _device_owes(account):
+        """Why a person's device is held at the door, or "": a role of the
+        account requires a second factor it has not set up."""
+        u = users.get((account or {}).get("name") or "") or {}
+        uid = users.uid_of(u)
+        if not uid or mfa.enabled(uid) or not roles.two_factor_required(u):
+            return ""
+        return "a role of yours requires two-factor sign-in: set it up on the dashboard first, then sign in here"
+
     def _two_factor_gate(self, path):
         """True, with the answer written, when a role of this account
         requires a second factor it has not set up: it reaches the
@@ -11575,6 +11585,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "wrong username or password"}, 401)
             if kept_out(u):
                 return self._json({"error": MAINTENANCE_SAID, "maintenance": True}, 503)
+            # A role that requires a second factor the account has not set
+            # up: the dashboard holds such an account to its setup page, and
+            # a device is given no token to go round it with (one was
+            # minted and kept at every try, for an app whose first read was
+            # then refused).
+            if (why := self._device_owes(u)):
+                return self._json({"error": why, "two_factor_setup": True}, 403)
             # An app is signed in past the second factor too: a code
             # from the authenticator or a recovery code beside the password.
             if mfa.enabled(u["uid"]):
@@ -11604,6 +11621,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": MAINTENANCE_SAID, "maintenance": True}, 503)
         if self.command != "POST":
             return self._json({"error": "POST"}, 405)
+        # A device signed in before its person's role came to require a
+        # second factor is held as the dashboard holds them, until it is
+        # set up: it may still sign itself out.
+        if not auth.get("error") and verb != "signout" and (why := self._device_owes(auth.get("account"))):
+            return self._json({"error": why, "two_factor_setup": True}, 403)
         req = self._read_json()
         if req is None:
             return None
