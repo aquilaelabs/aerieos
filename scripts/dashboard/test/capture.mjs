@@ -6,7 +6,7 @@
 // says so and this skips rather than failing for a tool it never had.
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { ok, done, until, DIR, section, REPO } from './lib.mjs';
+import { ok, skip, done, until, DIR, section, REPO } from './lib.mjs';
 import { createServer } from 'node:net';
 
 // A port the machine says is free, for a small server of a check's own, not
@@ -29,7 +29,7 @@ const cap = (...a) => spawnSync('python3', [`${REPO}/scripts/lib/capture.py`, ..
 
 const ff = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' });
 if (ff.status !== 0){
-  ok(true, 'skipped: no ffmpeg on this node, which aerie capture reel says in its own words');
+  skip('a reel is read back from a video', 'no ffmpeg on this node, which aerie capture reel says in its own words');
 } else {
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi',
     '-i', 'color=c=navy:size=640x400:rate=10:duration=5',
@@ -457,7 +457,8 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
      && /is the controller's own dashboard, which is a person's page: a session's token opens none of it/.test(said)
      && /dev instance/.test(said) && /--emu/.test(said),
      `...and a shot of the controller's own dashboard is refused in words, with what a session photographs instead, nothing asked of the page (${home.status}: ${said.trim().slice(0, 90)})`);
-  ok(reelHeard === 'skipped' || (homeReel.status !== 0 && homeReelHeard === '' && /a person's page/.test((homeReel.stderr || '') + (homeReel.stdout || ''))),
+  if (reelHeard === 'skipped') skip("...a reel of the controller's own dashboard too", 'no ffmpeg on this node');
+  else ok(homeReel.status !== 0 && homeReelHeard === '' && /a person's page/.test((homeReel.stderr || '') + (homeReel.stdout || '')),
      `...a reel of it too (${homeReel.status}: ${String(homeReel.stderr || '').trim().slice(0, 70)})`);
 });
 await done();

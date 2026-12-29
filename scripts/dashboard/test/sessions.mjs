@@ -3,7 +3,7 @@
 // macros only on shell tabs, middle-click ends a session, findings tab
 // behavior, and the phone's bottom bar: flyout slides and swaps, the strip
 // arrows and reveal, and the remembered view.
-import { launch, newPage, ok, done, ready, until, tmuxNew, tmuxKill, tmuxFmt, layoutSettled, refreshUntil, URL, DIR, closePage, unfold, member, OWNER, section, holdsAgents, holdPoll, freePoll } from './lib.mjs';
+import { launch, newPage, ok, skip, done, ready, until, tmuxNew, tmuxKill, tmuxFmt, layoutSettled, refreshUntil, URL, DIR, closePage, unfold, member, OWNER, section, holdsAgents, holdPoll, freePoll } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -710,9 +710,11 @@ await section("A Resume press from the Sessions view turns Start to the row's ag
     n.agents = had; rmAgent = { project: '', agent: '' };
     return { other: add.name, on, off };
   }).finally(() => freePoll(phone));
-  ok(r.skip || (r.on.agent !== 'claude' && r.on.open && r.on.opts.length === 0 && r.on.state.startsWith(`No ${r.other} conversation here yet`)
-     && !r.off.open && r.off.said.some(([t, bad]) => bad && /is not installed on|is not on/.test(t))),
-     `phone: Resume from the Sessions view on another agent's row turns Start to that agent and shows its own band, and one not on the node is said, not another agent's conversation (${JSON.stringify(r)})`);
+  const resumeSaid = "phone: Resume from the Sessions view on another agent's row turns Start to that agent and shows its own band, and one not on the node is said, not another agent's conversation";
+  if (r.skip) skip(resumeSaid, 'no second coding agent is live on the node here');
+  else ok(r.on.agent !== 'claude' && r.on.open && r.on.opts.length === 0 && r.on.state.startsWith(`No ${r.other} conversation here yet`)
+     && !r.off.open && r.off.said.some(([t, bad]) => bad && /is not installed on|is not on/.test(t)),
+     `${resumeSaid} (${JSON.stringify(r)})`);
 });
 // ...where it can be seen. Pressing Claude on a project whose session has
 // ended opens this and NOTHING ELSE, so one drawn out of sight is a press

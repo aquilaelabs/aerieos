@@ -8,7 +8,7 @@
 // The harness's stub docker answers `compose config` and the build job, the
 // way devapp.mjs's New container tests use it, so this file proves the
 // asking, the routing, the reading and the answering.
-import { launch, newPage, ok, done, ready, URL, DIR, call as api, asUser, OWNER as owner, asSession, section, REPO } from './lib.mjs';
+import { launch, newPage, ok, skip, done, ready, URL, DIR, call as api, asUser, OWNER as owner, asSession, section, REPO } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -215,7 +215,7 @@ await section("a build from nowhere is refused before anybody is asked", async (
 // the project directory, and none of the ways that do not.
 await section("What counts as relative is compose's own answer, measured against the real", async () => {
   const real = ['/usr/bin/docker', '/usr/local/bin/docker'].find(f => existsSync(f));
-  if (!real) ok(true, 'skipped: no docker CLI here to ask compose what is relative');
+  if (!real) skip("what counts as relative is compose's own answer", 'no docker CLI here to ask compose what is relative');
   else {
     const dash = new globalThis.URL('..', import.meta.url).pathname;
     const said = JSON.parse(execFileSync('python3', ['-c', `
