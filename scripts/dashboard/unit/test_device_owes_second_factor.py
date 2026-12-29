@@ -30,6 +30,9 @@ class Asker:
     def _read_json(self):
         return self.body
 
+    def _q(self):
+        return {}
+
     def _peer(self):
         return "192.0.2.9"
 
