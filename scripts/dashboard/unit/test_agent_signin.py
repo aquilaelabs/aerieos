@@ -130,6 +130,22 @@ class Listed(unittest.TestCase):
         self.assertNotIn("copilot", self.listed()["agents"])
 
 
+    def test_forgetting_copilot_behind_a_seal_that_is_not_open_takes_the_link(self):
+        """Where sign-ins are sealed its config is a link to the opened copy,
+        and with none open there is nothing to take the sign-in out of: the
+        link stayed, read as a sign-in waiting to be opened, and the page
+        went on saying signed in after a sign-out that said it had worked."""
+        link = os.path.join(self.home, ".copilot", "config.json")
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        os.symlink("/run/bb-tokens/u_0123abcd/copilot.json.not-open-here", link)
+        self.assertIn("signed out of", self.sign_out("copilot"))
+        self.assertFalse(os.path.lexists(link))
+        # A link of the person's own to somewhere else is not ours to take.
+        os.symlink(os.path.join(self.home, "nowhere.json"), link)
+        self.sign_out("copilot")
+        self.assertTrue(os.path.islink(link))
+
+
 class Doctor(unittest.TestCase):
     """aerie doctor's line for each other agent reads the same files the list
     does, so it and the Installed page never disagree."""
@@ -189,6 +205,28 @@ class Flows(unittest.TestCase):
 
     def flow(self, agent, log, state="running"):
         return signin.NodeFlow(self.Nodes(log, state), "n1", "j_1", "box", uid="u_0123abcd", agent=agent).state()
+
+    def test_a_flow_that_ended_signed_in_is_its_rows_for_a_moment_and_no_longer(self):
+        """Kept for good, it held the row on 'reading the account' with no
+        button for a sign-in the program then refused, or one taken off in a
+        terminal, until the controller was restarted."""
+        nodes = self.Nodes("signed in\n", "succeeded")
+        nodes.j["ended"] = int(signin.time.time()) - 5
+        f = signin.NodeFlow(nodes, "n1", "j_1", "box", uid="u_0123abcd", agent="codex")
+        with signin._lock:
+            signin._flows["u_0123abcd"] = f
+        self.addCleanup(signin._flows.pop, "u_0123abcd", None)
+        st = signin.state("u_0123abcd")
+        self.assertTrue(st["done"] and st["ok"] and st["node"] == "n1", st)
+        f.seen_done -= signin.READING_S
+        self.assertEqual(signin.state("u_0123abcd"), {"running": False})
+        self.assertNotIn("u_0123abcd", signin._flows)
+        # One that failed stays, with why and Try again.
+        bad = self.Nodes("it did not take\n", "failed")
+        bad.j["ended"] = 1
+        with signin._lock:
+            signin._flows["u_0123abcd"] = signin.NodeFlow(bad, "n1", "j_2", "box", uid="u_0123abcd", agent="codex")
+        self.assertEqual(signin.state("u_0123abcd")["error"], "it did not take")
 
     def test_a_device_flow_shows_its_link_and_code_from_the_drivers_lines(self):
         for agent, url in (("codex", "https://auth.openai.com/codex/device"), ("copilot", "https://github.com/login/device")):

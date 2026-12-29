@@ -133,6 +133,7 @@ class NodeFlow:
         self.uid = str(uid or "")          # whose sign-in it is: theirs to type into
         self.agent = agent if flow_of(agent) else agents.default_id()
         self.sent = False
+        self.seen_done = 0
 
     def _log(self):
         j = self._nodes.job(self.job) or {}
@@ -189,7 +190,24 @@ class NodeFlow:
                 "on": self.node_name, "job": self.job, "error": why,
                 # When its job started on the node, for the seconds a card
                 # still waiting for the link says it has waited.
-                "since": int(j.get("started") or j.get("queued") or 0)}
+                "since": int(j.get("started") or j.get("queued") or 0),
+                # When it ended, for how long its row may go on saying it
+                # is reading the account (state, below).
+                "ended": self._ended(j, done)}
+
+    def _ended(self, j, done):
+        """When the flow's job ended: the job's own word, else the moment
+        this first saw it over."""
+        if not done:
+            return 0
+        if not self.seen_done:
+            self.seen_done = int(j.get("ended") or time.time())
+        return self.seen_done
+
+
+# How long a flow that ended signed in stays its row's: the node says whose
+# account it is at its next report, seconds later.
+READING_S = 90
 
 
 def start_on_node(nodes, node_id, uid, name="", token="", agent=""):
@@ -270,7 +288,17 @@ def state(uid):
     else."""
     with _lock:
         f = _flows.get(str(uid or ""))
-    return f.state() if f else {"running": False}
+    st = f.state() if f else {"running": False}
+    # A flow that ended signed in is the row's for the moment the node takes
+    # to say as whom, and no longer: kept, it held the row on "reading the
+    # account", with no button, for a sign-in the program then refused or
+    # one taken off in a terminal, until the controller was restarted.
+    if st.get("done") and st.get("ok") and time.time() - (st.get("ended") or 0) > READING_S:
+        with _lock:
+            if _flows.get(str(uid or "")) is f:
+                _flows.pop(str(uid or ""), None)
+        return {"running": False}
+    return st
 
 
 def running(uid):

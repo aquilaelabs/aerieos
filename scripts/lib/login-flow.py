@@ -348,6 +348,17 @@ def sign_out(agent, a):
     if flow.get("forget"):
         # No sign-out of its own: what its settings remember of the sign-in
         # is taken out of them, and the settings stay.
+        kept = os.path.join(home, flow["kept"])
+        if os.path.islink(kept) and not os.path.exists(kept) and os.readlink(kept).startswith(readers().OPEN_DIR + "/"):
+            # The node's link to a sealed copy that is not open: there is
+            # nothing here to take the sign-in out of, and the seal is the
+            # node's agent's to forget, which it does once this ends. The
+            # link goes now, so the check that follows reads signed out
+            # (left, it read as a sign-in waiting to be opened, and the
+            # page went on saying signed in).
+            os.unlink(kept)
+            say(f"signed out of {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
+            return 0
         if readers().forget(home, flow) != 0:
             say(f"{name}'s sign-in could not be taken out of {(flow['forget'].get('file') or flow['kept'])} in your home here")
             return 1

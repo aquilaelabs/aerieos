@@ -49,12 +49,13 @@ function signinCannot(n, id = ""){
   return "";
 }
 
-// This account's Claude sessions open on a node, as project names: signing
-// out there pulls the ground from under them.
+// This account's sessions of an agent open on a node, as project names:
+// signing out there pulls the ground from under them. Every slot of each,
+// as the server counts them (a second session alone left Sign out live,
+// and the press was refused).
 function signinBusy(n, id = ""){
   id = agentOr(id)?.id || id;
-  const open = new Set((state?.sessions || []).filter(s => s.node_id === n.id).map(s => s.name));
-  return (state?.projects || []).filter(p => open.has(myAgentSession(id, p.name))).map(p => p.name);
+  return (state?.projects || []).filter(p => mySlots(p.name).some(x => x.agent.id === id && x.row.node_id === n.id)).map(p => p.name);
 }
 
 // The sign-in's part of a node's Claude Code section. Every state is one
@@ -136,10 +137,13 @@ function signinBlock(n, id = ""){
         <button type="button" data-si="out"${dead ? " disabled" : ""}>Sign out</button></div>
       ${busy.length ? `<div class="hint warn">End your ${esc(a.name)} session${busy.length === 1 ? "" : "s"} on ${esc(busy.join(", "))} before signing out here.</div>`
         : cannot ? `<div class="hint warn">${esc(cannot)}.</div>` : ""}`;
-  } else if (mine && lg.done && lg.ok){
+  } else if (mine && lg.done && lg.ok && !agentRefused(id, n.id)){
     // The flow ended signed in and the node has not said as whom yet: a
     // second or two in which the card fell back to Sign in, as if it had
-    // not taken. It says it is signed in and what it is waiting for.
+    // not taken. It says it is signed in and what it is waiting for. Not
+    // where the program has since refused it: that row says so, with Sign
+    // in, and the server lets go of the flow a minute and a half after it
+    // ended (signin.state), so nothing holds a row here for good.
     inner = `
       <div class="actbar">${signinWaitWords(lg, `Signed in to ${a.name} on ${n.name}: reading the account`, false)}</div>`;
   } else {

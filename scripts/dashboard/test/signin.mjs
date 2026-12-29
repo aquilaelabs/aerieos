@@ -187,6 +187,24 @@ ok(await page.$eval(`[data-signin="${box.id}"] [data-si="out"]`, b => !b.disable
    'signed in, the row names the Anthropic account this node reported and offers Sign out');
 ok(await page.evaluate(id => !!agentOn('claude', id) && !state.agent_auth.claude.nodes[id].refused, box.id),
    '...and a sign-in that took lifts the refusal the record held for the same account on that node');
+await section("A flow that ended signed in does not hold its row", async () => {
+  // A flow that ended signed in, and a program that has since refused the
+  // sign-in: the row says so and offers Sign in. It was held on "reading
+  // the account", with no button, for as long as the flow was kept.
+  const row = await page.evaluate(id => {
+    const n = { id, name: 'box' }, was = [state.signin, state.agent_auth];
+    state.signin = { running: false, done: true, ok: true, node: id, agent: 'claude' };
+    state.agent_auth = { claude: { nodes: { [id]: { email: 'me@example.invalid', refused: 1 } } } };
+    const refused = signinBlock(n, 'claude');
+    state.agent_auth = { claude: { nodes: {} } };
+    const reading = signinBlock(n, 'claude');
+    [state.signin, state.agent_auth] = was;
+    return { again: /data-si="in"/.test(refused) && /sign in again/.test(refused) && !/reading the account/.test(refused),
+             reading: /reading the account/.test(reading) && !/data-si="in"/.test(reading) };
+  }, box.id);
+  ok(row.again && row.reading,
+     `a flow that ended signed in reads the account until the node says whose, and a sign-in the program has refused since is offered again (${JSON.stringify(row)})`);
+});
 ok(await page.evaluate(([a, b]) => agentOn('claude', a)?.email === 'tester@example.com' && agentOn('claude', b)?.email === 'me@example.invalid', [sandbox.id, box.id]),
    '...and another node\'s sign-in is its own: a different Anthropic account there is not this one\'s business');
 // The page is drawn while it is on show: brought to the front, it reads the
@@ -205,6 +223,15 @@ await redraw();
 await page.waitForFunction(id => document.querySelector(`[data-signin="${id}"] [data-si="out"]`)?.disabled, box.id, { timeout: 20000 });
 ok(/End your Claude session on beta before signing out here/.test(await block()),
    'Sign out is dead while this account has a Claude session open on the node, and the row says which');
+// A second session alone is in the way as much: the server counts every
+// slot, and the row left Sign out live for a press that was then refused.
+await beat({ sessions: [{ name: `${me}~claude-beta~2`, attached: false, cwd: '/workspace/beta', title: '' }] });
+await redraw();
+await page.waitForFunction(id => (state.sessions || []).some(s => /~2$/.test(s.name))
+  && document.querySelector(`[data-signin="${id}"] [data-si="out"]`)?.disabled, box.id, { timeout: 20000 }).catch(() => {});
+ok(/End your Claude session on beta before signing out here/.test(await block())
+   && await page.$eval(`[data-signin="${box.id}"] [data-si="out"]`, b => b.disabled),
+   '...and while its only session there is a second one of the same space');
 await beat({ sessions: [] });
 await redraw();
 await page.waitForFunction(id => document.querySelector(`[data-signin="${id}"] [data-si="out"]`)?.disabled === false, box.id, { timeout: 20000 });

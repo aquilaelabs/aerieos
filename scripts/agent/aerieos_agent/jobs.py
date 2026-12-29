@@ -756,6 +756,11 @@ class Job(threading.Thread):
         forget = getattr(self.agent, "token_forget", None)
         if forget and p.returncode == 0:
             forget(uid, agent)
+            # Said at once: the controller's list of what is sealed here
+            # otherwise named this sign-in until the next hello.
+            again = getattr(self.agent, "hello_again", None)
+            if again:
+                again(f"{uid} signed out of {agent}")
         return ("succeeded" if p.returncode == 0 else "failed"), p.returncode
 
     def exec(self, spec, own=False):
