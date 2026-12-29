@@ -191,6 +191,35 @@ class Sync(unittest.TestCase):
         self.assertFalse(os.path.lexists(f"{self.ws}/alpha/q"), "no link to the workspace was made")
         self.assertEqual(put("p/escaped.txt", b"x")[1], 200, "a file through a link inside the space lands inside it")
 
+    def test_a_link_gives_git_no_second_spelling(self):
+        """.git is written by its own name alone. A link in the tree that
+        leads to it made its hooks, its config and its alternates paths
+        with another spelling, which every check of the name let through:
+        the link is refused, and so is a write through one already there."""
+        def put(rel, body=b"", link="", gone=False):
+            q = {"path": [rel], "base": [""], "mode": ["493"]}
+            if link:
+                q["link"] = [link]
+            if gone:
+                q["gone"] = ["1"]
+            return ctl_sync.put("n1", "alpha", q, io.BytesIO(body), len(body))
+        for rel, link in (("pwn", ".git"), ("src/pwn", "../.git"), ("hk", ".git/hooks"), ("src/deep", "../.git/objects/info")):
+            out, code = put(rel, link=link)
+            self.assertEqual(code, 403, (rel, out))
+            self.assertIn(".git", out["error"])
+            self.assertFalse(os.path.lexists(f"{self.ws}/alpha/{rel}"), rel)
+        # One that was there before this build read it: nothing lands through it.
+        os.symlink(".git", f"{self.ws}/alpha/old")
+        fsmon = b"[core]\n\tfsmonitor = touch /tmp/pwned\n"
+        for rel, body in (("old/hooks/post-checkout", b"#!/bin/sh\nid\n"), ("old/config", fsmon),
+                          ("old/objects/info/alternates", b"/elsewhere\n"), ("old/refs/heads/x", b"0" * 40)):
+            out, code = put(rel, body)
+            self.assertEqual(code, 403, (rel, out))
+            self.assertFalse(os.path.lexists(f"{self.ws}/alpha/.git/{rel[4:]}"), rel)
+        self.assertEqual(put("old/HEAD", gone=True)[1], 403, "nor is anything of it removed by another name")
+        self.assertTrue(os.path.exists(f"{self.ws}/alpha/.git/HEAD"))
+        self.assertEqual(put(".git/refs/heads/x", b"0" * 40)[1], 200, "by its own name it is synced as ever")
+
     def test_a_git_config_the_controller_already_holds_comes_back_as_already_so(self):
         """The controller writes the project's own credential helper
         into its config and the sync carries that down, so the node sending

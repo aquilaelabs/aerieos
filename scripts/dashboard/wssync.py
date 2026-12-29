@@ -663,6 +663,30 @@ def _inside(root, p):
     return real == top or real.startswith(top + os.sep)
 
 
+def _lands(root, rel, link=""):
+    """Why a node's write to `rel` (a symlink to `link`, or a file) is
+    refused for where it really lands, its links followed, or "". git_guard
+    reads the path as it is spelled, and a link in the tree that leads to
+    .git made every path under it one of .git's with another spelling: its
+    hooks, its config and its alternates written past each check. So
+    nothing is written into .git by another name, and no link is made that
+    leads there."""
+    top = os.path.realpath(root)
+    parent = os.path.realpath((root / rel).parent)
+    if parent != top and not parent.startswith(top + os.sep):
+        return "a path or a link that leads out of the space"
+    real = os.path.relpath(os.path.join(parent, os.path.basename(rel)), top)
+    if real != rel and ".git" in real.split(os.sep):
+        return "a path that leads into .git through a link"
+    if link:
+        to = os.path.realpath(os.path.join(parent, link))
+        if to != top and not to.startswith(top + os.sep):
+            return "a path or a link that leads out of the space"
+        if ".git" in os.path.relpath(to, top).split(os.sep):
+            return "a link that leads into .git"
+    return ""
+
+
 def file_path(nid, project, rel):
     """The file a node asked for, or a refusal."""
     if (why := may(nid, project)):
@@ -906,9 +930,11 @@ def put(nid, project, q, stream, length):
     # Judged where it really lands, not as the path reads: a link to "."
     # then a link under it to ".." put the project's parent in reach, every
     # other project's tree read and written through it.
-    if not _inside(root, target.parent) or (link and not _inside(root, os.path.join(os.path.realpath(target.parent), link))):
-        _refused(nid, project, rel, "a path or a link that leads out of the space")
-        return {"error": "a path or a link that leads out of the space is not synced"}, 403
+    # And .git is written by its own name alone: a link to it gave its
+    # hooks, config and alternates a spelling no check above read.
+    if (why := _lands(root, rel, link)):
+        _refused(nid, project, rel, why)
+        return {"error": why + " is not synced"}, 403
     who = _who(nid)
     tmp = None
     try:
@@ -954,6 +980,12 @@ def put(nid, project, q, stream, length):
         elif link:
             sha = link_sha(link)
         with _lock(project):
+            # Judged again where nothing else writes this tree: a link
+            # another write made since the first look changes where this
+            # one lands.
+            if (why := _lands(root, rel, link)):
+                _refused(nid, project, rel, why)
+                return {"error": why + " is not synced"}, 403
             _look(project, root, rel)
             row = _load(project).get(rel)
             cur = row["sha"] if row and not row["gone"] else ""
