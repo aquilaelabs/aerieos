@@ -8475,7 +8475,8 @@ class Handler(BaseHTTPRequestHandler):
         name, inst, ctr = m.groups()
         if inst not in (devapp.instances(name) or []):
             return f"no instance {inst} of {name} on record here"
-        why = self._ctr_may(me, may, _ctr_owner(name, inst), devapp.instance_node(name, inst) or "")
+        owner = _ctr_owner(name, inst)
+        why = self._ctr_may(me, may, owner, devapp.instance_node(name, inst) or "" if owner == devapp.SYSTEM else "")
         if why:
             return why
         why = owned(name, inst)
@@ -11894,7 +11895,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             inst = field(req, "instance") or devapp.only_instance(name)
             own = devapp.owner_of(name, inst)
-            on = devapp.instance_node(name, inst) or ""
+            on = devapp.instance_node(name, inst) or "" if own == devapp.SYSTEM else ""
         reading = act in ("starter", "state", "probe")
         if own == devapp.SYSTEM:
             return not reading and self._refused_on_node("configure", on)
@@ -11938,7 +11939,7 @@ class Handler(BaseHTTPRequestHandler):
         # Write held Everywhere.
         act, name = field(req, "action"), field(req, "name")
         owner = field(req, "owner") if act == "create" else devapp.owner_of(name, devapp.MAIN) if name else ""
-        on = devapp.instance_node(name, devapp.MAIN) or "" if name and act != "create" else ""
+        on = devapp.instance_node(name, devapp.MAIN) or "" if owner == devapp.SYSTEM and name and act != "create" else ""
         if (self._refused_on_node("configure", on) if owner == devapp.SYSTEM
                 else self._refused("docker-write", owner) if owner and registry.is_project(owner)
                 else self._refused("docker-any")):
