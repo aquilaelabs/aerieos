@@ -6748,7 +6748,7 @@ ROUTES = (
     Route("POST", "prefix", "/api/container", "_container", ("handler", "node:configure", "docker-write", "docker-any", "space")),
     # A GPU's .rom given on the VMs page.
     Route("POST", "exact", "/api/vms", "_vms", ("handler", "admin", "node:nodes-write", "vms-write", "space"), session=True, max_body=3 * 1024 * 1024),
-    Route("POST", "prefix", "/api/dockerctl", "_docker_ctl", ("handler", "read", "docker-read", "docker-write", "node:read", "admin", "node", "space", "node:nodes-write", "instance:configure", "node:configure", "docker-any"), session=True),
+    Route("POST", "prefix", "/api/dockerctl", "_docker_ctl", ("handler", "read", "docker-read", "docker-write", "node:read", "admin", "node", "space", "node:nodes-write", "node:configure", "instance:configure", "docker-any"), session=True),
     Route("POST", "prefix", "/api/rename", "_rename", ("handler", "space", "rename", "git-auth")),
     # These two before the bare prefix, or startswith swallows them.
     Route("POST", "prefix", "/api/trash-restore", "_trash_restore", ("handler", "trash", "trash-any", "space")),
@@ -8435,14 +8435,17 @@ class Handler(BaseHTTPRequestHandler):
         return self._ctr_checks(_ARG_LOGCTR.match(arg), me, "not a container's log: log:ctr:NAME:INSTANCE:CONTAINER",
                                 "docker-read", lambda name, inst: self._not_on_list(me, _ctr_owner(name, inst)))
 
-    def _ctr_may(self, me, action, owner):
+    def _ctr_may(self, me, action, owner, nid=""):
         """Whether `me` may do `action` (docker-read for a log, terminal for a
         shell, docker-write) on a container of the space `owner`, asked of
         that space (asked of none, a grant on any
         space reached every container): one of AerieOS's own is a service,
-        Configure on every node; one of no space asks the area Everywhere."""
+        Configure on its node `nid` as starting and stopping it ask (asked
+        of every node, a person who held Configure on the one node could
+        start its services and not read their logs), on every node where
+        none is known; one of no space asks the area Everywhere."""
         if owner == devapp.SYSTEM:
-            return users.may_instance(me, "configure", "")
+            return users.may_node(me, "configure", nid) if nid else users.may_instance(me, "configure", "")
         if owner and registry.is_project(owner):
             return users.may(me, action, owner)
         return users.may(me, "containers-read" if action == "docker-read" else "docker-any")
@@ -8462,7 +8465,7 @@ class Handler(BaseHTTPRequestHandler):
         name, inst, ctr = m.groups()
         if inst not in (devapp.instances(name) or []):
             return f"no instance {inst} of {name} on record here"
-        why = self._ctr_may(me, may, _ctr_owner(name, inst))
+        why = self._ctr_may(me, may, _ctr_owner(name, inst), devapp.instance_node(name, inst) or "")
         if why:
             return why
         why = owned(name, inst)
@@ -8994,7 +8997,7 @@ class Handler(BaseHTTPRequestHandler):
         with devapp.on_node(nid or None):
             owner = containers.owner_named(name)
         # Containers Read on the container's own space, as its area says.
-        if why := self._ctr_may(me, "docker-read", owner) or self._not_on_list(me, owner):
+        if why := self._ctr_may(me, "docker-read", owner, nid or "") or self._not_on_list(me, owner):
             return None, why
         held = {"at": 0.0, "text": ""}
 
@@ -11841,7 +11844,7 @@ class Handler(BaseHTTPRequestHandler):
                 owner = containers.owner_named(name)
             # The seatbelt's own sentence first (a space not taken on, and
             # how to take it on), then what the account's roles say.
-            if act == "logs" and (why := self._ctr_may(me, "docker-read", owner)):
+            if act == "logs" and (why := self._ctr_may(me, "docker-read", owner, nid or "")):
                 return self._json({"error": why}, 403)
             if why := self._not_on_list(me, owner):
                 return self._json({"error": why}, 403)
@@ -11860,15 +11863,19 @@ class Handler(BaseHTTPRequestHandler):
         so Containers Write on one space changed another's): Containers Read
         there to read its state, Containers Write to change it, and a rebuild,
         an abort or a test either that or Spaces Write, whose sentence is
-        builds and tests; one of AerieOS's own, Configure on every node; one
-        of no space, Containers Write Everywhere to change it."""
+        builds and tests; one of AerieOS's own, Configure on the node it is on
+        (on every node for one being made, or on no node yet); one of no
+        space, Containers Write Everywhere to change it."""
+        on = ""
         if act == "new":
             own = field(req, "owner") or (name if registry.is_project(name) else "")
         else:
-            own = devapp.owner_of(name, field(req, "instance") or devapp.only_instance(name))
+            inst = field(req, "instance") or devapp.only_instance(name)
+            own = devapp.owner_of(name, inst)
+            on = devapp.instance_node(name, inst) or ""
         reading = act in ("starter", "state", "probe")
         if own == devapp.SYSTEM:
-            return not reading and self._refused_on_node("configure", "")
+            return not reading and self._refused_on_node("configure", on)
         if own and registry.is_project(own):
             if reading:
                 return self._refused("docker-read", own)
@@ -11904,11 +11911,13 @@ class Handler(BaseHTTPRequestHandler):
         # Asked of what the container is (Containers
         # Write on any space read and wrote every written container, its
         # environment's secrets among it): a space's, on that space; one of
-        # AerieOS's own, Configure on every node, as its page asks; one for no
-        # space, Containers Write held Everywhere.
+        # AerieOS's own, Configure on the node it is on (on every node for
+        # one being made, which has none yet); one for no space, Containers
+        # Write held Everywhere.
         act, name = field(req, "action"), field(req, "name")
         owner = field(req, "owner") if act == "create" else devapp.owner_of(name, devapp.MAIN) if name else ""
-        if (self._refused_on_node("configure", "") if owner == devapp.SYSTEM
+        on = devapp.instance_node(name, devapp.MAIN) or "" if name and act != "create" else ""
+        if (self._refused_on_node("configure", on) if owner == devapp.SYSTEM
                 else self._refused("docker-write", owner) if owner and registry.is_project(owner)
                 else self._refused("docker-any")):
             return
