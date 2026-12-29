@@ -106,6 +106,8 @@ ADDED = {
              "(agent.signin.also), removed once the first is sealed and on a sign-out",
     (8, 13): "a coding agent whose hooks have no word for its own question and whose pane's title does (agent.asking: the "
              "marks its title starts with while it waits for an answer), so the session reads as asking and the bell says so",
+    (8, 14): "a coding agent whose program reads its kept sign-in only where a file of its own stands beside it "
+             "(agent.signin.present: the files it wants there, each made empty before it is asked or run)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -1075,7 +1077,7 @@ KEYS = {
             "matchers": OWN,
         },
         "signin": {
-            "login": None, "file": None, "env": None, "also": None,
+            "login": None, "file": None, "env": None, "also": None, "present": None,
             "flow": {"answers": [{"when": None, "send": None}], "url": None, "prompt": None, "code_after": None, "refused": None,
                      "kept": None, "logout": None, "ends": None,
                      "who": {"file": None, "email": None, "plan": None, "key": None, "key_named": None, "named": None},

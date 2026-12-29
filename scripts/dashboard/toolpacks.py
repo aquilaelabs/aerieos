@@ -455,7 +455,8 @@ def _own_folder_errors(out):
     if isinstance(hf, str) and _own_folder(hf) and hf.startswith(_own_folder(hf) + "/"):
         own.add(_own_folder(hf))
     files = [("agent.allow.file", (out.get("allow") or {}).get("file")), ("agent.signin.file", signin.get("file")),
-             ("agent.signin.flow.kept", flow.get("kept")), *(("agent.signin.also", p) for p in signin.get("also") or []), ("agent.mcp.file", (out.get("mcp") or {}).get("file")),
+             ("agent.signin.flow.kept", flow.get("kept")), *(("agent.signin.also", p) for p in signin.get("also") or []),
+             *(("agent.signin.present", p) for p in signin.get("present") or []), ("agent.mcp.file", (out.get("mcp") or {}).get("file")),
              ("agent.plugins.installed", plugins.get("installed")), ("agent.plugins.enabled.file", (plugins.get("enabled") or {}).get("file")),
              ("agent.launch.view.own", (launch.get("view") or {}).get("own")), ("agent.launch.hook_trust.home", (launch.get("hook_trust") or {}).get("home"))]
     if not hooks.get("home"):
@@ -588,6 +589,17 @@ def _pack_agent(name, a, errors, newer=False, official=False):
                 errors.append("agent.signin.also lists up to 4 other files its program keeps the same sign-in in, under the account's home, beside its flow's kept")
             elif also:
                 out["signin"]["also"] = list(also)
+            # ...and the files its program wants standing before it reads
+            # that sign-in at all (8.14): beside the flow for the same
+            # reason, each made empty, the account's own, before the program
+            # is asked whether it is signed in, signed in or run.
+            present = si.get("present") if si.get("present") is not None else []
+            if not (isinstance(present, list) and len(present) <= 4
+                    and all(isinstance(p, str) and REL.fullmatch(p) and p != flow["kept"] and p not in (also if isinstance(also, list) else []) for p in present)):
+                errors.append("agent.signin.present lists up to 4 files its program wants standing before it reads its sign-in, under the account's home, "
+                              "none of them its flow's kept or one of signin.also")
+            elif present:
+                out["signin"]["present"] = list(present)
         elif newer:
             # Written for a later second number of the framework than this
             # build reads: a flow said in a way it does not
@@ -826,6 +838,9 @@ def _agent_uses(a):
         out.append(((8, 13), "agent.asking"))
     if ((a or {}).get("signin") or {}).get("also"):
         out.append(((8, 12), "agent.signin.also"))
+    # The files its program wants standing before it reads its sign-in (8.14).
+    if ((a or {}).get("signin") or {}).get("present"):
+        out.append(((8, 14), "agent.signin.present"))
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
         return out

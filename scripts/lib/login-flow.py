@@ -53,6 +53,7 @@ import sys
 import termios
 import time
 
+import agentids
 import dash
 import product
 
@@ -141,6 +142,17 @@ def kept_now(path):
         return False
 
 
+def kept_stamp(path):
+    """What says the file a sign-in is kept in is another than it was: the
+    name itself (a new file put in its place, or a link) and what it leads
+    to (written through a link to its opened copy). None for no file."""
+    try:
+        own, led = os.lstat(path), os.stat(path)
+    except OSError:
+        return None
+    return (own.st_ino, own.st_mtime_ns, led.st_ino, led.st_mtime_ns, led.st_size)
+
+
 def end(proc):
     """The program ended, its whole group: asked, then made to."""
     for sig, wait in ((signal.SIGTERM, 3), (signal.SIGKILL, 2)):
@@ -164,19 +176,35 @@ def sign_in(agent, a):
     # A program that ends itself is asked whatever its file says: it knows
     # a sign-in that has run out, where a file left in place does not.
     by_exit = flow.get("ends") == "exit"
+    stale = None
     if kept_now(kept) and not by_exit:
-        say(f"already signed in to {name} here: sign out first to sign in as somebody else")
-        return 0
+        # ...unless its own program says it is not signed in with that file
+        # there (a sign-in its provider stopped taking, or kept under a
+        # name the program no longer reads): "already signed in" then ended
+        # the flow as done, and the page waited for an account for good
+        # with no way to sign in. The sign-in is run, and what it keeps
+        # takes the old file's place.
+        if agentids.program_says(agent) is not False:
+            say(f"already signed in to {name} here: sign out first to sign in as somebody else")
+            return 0
+        say(f"{name} does not take the sign-in kept here any more: signing in again")
+        # ...and it is signed in when that file is another than this one.
+        stale = kept_stamp(kept)
     if not shutil.which(argv[0]):
         say(f"{a.get('product') or name} is not installed on this machine: Install on {name}'s card in the Library, with this node picked, puts it here")
         return 1
     # The folder its sign-in is kept in is there before it writes one.
     with contextlib.suppress(OSError):
         os.makedirs(os.path.dirname(kept), mode=0o700, exist_ok=True)
+    # ...and so is what the program wants standing before it reads or
+    # writes a sign-in there (signin.present): without it a program may keep
+    # the new sign-in under another name than the one waited for.
+    agentids.stand(agent, home)
     # A folder of its own to start in, empty and the account's: a program
     # that asks about the folder it is in is asked about this one.
     where = str(product.found(os.path.join(home, ".cache"), "{slug}/signin"))
     os.makedirs(where, mode=0o700, exist_ok=True)
+    arrived = lambda: kept_now(kept) and (stale is None or kept_stamp(kept) != stale)  # noqa: E731
     master, slave = os.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
     env = dict(os.environ, TERM="xterm-256color", COLUMNS=str(COLS), LINES=str(ROWS))
@@ -249,7 +277,7 @@ def sign_in(agent, a):
                             os.write(master, b"\r")
                         sent_at, since, typed_code = time.time(), "", got
                         say(f"the code is with {name}; waiting for it to keep the sign-in")
-            if not by_exit and kept_now(kept):
+            if not by_exit and arrived():
                 say(f"signed in to {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
                 return 0
             text = visible(raw)
@@ -285,7 +313,7 @@ def sign_in(agent, a):
             if proc.poll() is not None:
                 # Ended by itself: signed in where it says so by its exit,
                 # or where the file its sign-in is kept in is there.
-                if (by_exit and proc.returncode == 0) or (not by_exit and kept_now(kept)):
+                if (by_exit and proc.returncode == 0) or (not by_exit and arrived()):
                     say(f"signed in to {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
                     return 0
                 break
@@ -368,6 +396,7 @@ def main(argv):
         # they answer, with nothing of it read here.
         if not words:
             return 1
+        agentids.stand(argv[1])
         try:
             return subprocess.run(words, check=False).returncode
         except OSError as e:

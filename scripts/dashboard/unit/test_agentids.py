@@ -45,6 +45,46 @@ class TheList(unittest.TestCase):
             self.assertNotRegex(text, rf'(?m)^\s*{agent}\)\s+agent_name=', agent)
 
 
+class Standing(unittest.TestCase):
+    """The files a program wants standing before it reads its sign-in
+    (signin.present): made empty, the account's own, before it is asked."""
+
+    def rows(self, d, present):
+        p = os.path.join(d, "agents.json")
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"agents": [{"id": "heron", "signin": {"present": present}}, {"id": "plain"}]}, f)
+        return unittest.mock.patch.dict(os.environ, {"AERIE_AGENTS_JSON": p, "HOME": os.path.join(d, "home")})
+
+    def test_each_is_made_empty_and_private_once_and_its_folder_with_it(self):
+        with tempfile.TemporaryDirectory() as d, self.rows(d, [".heron/cli/token-session", ".heron/mark"]):
+            home = os.path.join(d, "home")
+            self.assertEqual(agentids.stand("heron"), [".heron/cli/token-session", ".heron/mark"])
+            for rel in (".heron/cli/token-session", ".heron/mark"):
+                st = os.stat(os.path.join(home, rel))
+                self.assertEqual((st.st_size, st.st_mode & 0o777), (0, 0o600), rel)
+            # There already: left as it is, whatever it holds.
+            with open(os.path.join(home, ".heron/mark"), "w") as f:
+                f.write("the program's own")
+            self.assertEqual(agentids.stand("heron"), [])
+            with open(os.path.join(home, ".heron/mark")) as f:
+                self.assertEqual(f.read(), "the program's own")
+            self.assertEqual(agentids.stand("plain"), [], "an agent that names none")
+            self.assertEqual(agentids.stand("nobody"), [], "no such agent")
+
+    def test_nothing_is_made_outside_the_home_or_through_a_link(self):
+        with tempfile.TemporaryDirectory() as d, self.rows(d, ["../out", ".heron/../../up", ".heron/link", ".heron/ok", ".heron/fifth"]):
+            home = os.path.join(d, "home")
+            os.makedirs(os.path.join(home, ".heron"))
+            os.symlink(os.path.join(d, "elsewhere"), os.path.join(home, ".heron", "link"))
+            self.assertEqual(agentids.stand("heron"), [".heron/ok"], "four names at most, and only the plain one of them made")
+            self.assertFalse(os.path.exists(os.path.join(d, "out")) or os.path.exists(os.path.join(d, "elsewhere")) or os.path.exists(os.path.join(d, "up")))
+            self.assertFalse(os.path.exists(os.path.join(home, ".heron", "fifth")))
+        with tempfile.TemporaryDirectory() as d, self.rows(d, ["/etc/aerie-x", 5, {}]):
+            self.assertEqual(agentids.stand("heron"), [])
+        with tempfile.TemporaryDirectory() as d, self.rows(d, "not a list"):
+            self.assertEqual(agentids.stand("heron"), [])
+
+
 class AFile(unittest.TestCase):
     def read(self, text):
         with tempfile.TemporaryDirectory() as d:

@@ -30,6 +30,7 @@ reads a sign-in with nothing else on its path (python3 -I login-list.py).
 import json
 import os
 import re
+import subprocess
 
 # An agent's id: its pack's name, letters and digits with no dash
 # (toolpacks.PACK_AGENT), which is what lets every name made from it be taken
@@ -154,6 +155,51 @@ def _asked():
 def row(agent):
     """An agent's row, {} for no such agent."""
     return next((r for r in rows() if r["id"] == str(agent or "")), {})
+
+
+def stand(agent, home=None):
+    """The files this agent's program wants standing before it reads its
+    sign-in (its row's signin.present), each made empty where it is not
+    there: the account's own and nobody else's to read, reached through no
+    link, the folder it is in made with it. A program that reads the
+    sign-in it keeps only beside such a file says it is not signed in
+    without it, with the sign-in there. The ones made, by name; a file that
+    cannot be made is passed over, and the program says what it says."""
+    home = home or os.environ.get("HOME") or ""
+    made = []
+    present = (row(agent).get("signin") or {}).get("present")
+    for rel in (present if isinstance(present, list) else [])[:4]:
+        if not (home and isinstance(rel, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", rel) and not rel.startswith("/")
+                and not any(p in ("", ".", "..") for p in rel.split("/"))):
+            continue
+        path = os.path.join(home, rel)
+        try:
+            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+            made.append(rel)
+        except OSError:
+            pass                            # there already, or not this account's to make
+    return made
+
+
+def program_says(agent, timeout=20):
+    """The agent's own program's word on whether it is signed in (its row's
+    launch.signed_in.status), True or False; None where it has no such verb
+    or could not be asked. What it wants standing is made first (stand)."""
+    said = (row(agent).get("launch") or {}).get("signed_in") or {}
+    if not (isinstance(said, dict) and said.get("status")):
+        return None
+    stand(agent)
+    try:
+        r = subprocess.run([str(w) for w in said["status"]], capture_output=True, text=True, timeout=timeout, check=False, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = (r.stdout or "") + (r.stderr or "")
+    if said.get("out_squeezed"):
+        return str(said["out_squeezed"]) not in "".join(out.split())
+    if said.get("out_starts"):
+        return not out.strip().lower().startswith(str(said["out_starts"]).lower())
+    return r.returncode == 0
 
 
 def ids():

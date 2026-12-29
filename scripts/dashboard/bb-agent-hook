@@ -992,6 +992,9 @@ def signed_in(agent):
     if row.get("model_from") == "router":
         return bool(env.get("AERIE_ROUTER_URL"))
     c = L.get("signed_in") or {}
+    # What its program wants standing before it reads its sign-in at all
+    # (signin.present): made here, before it is asked and before it runs.
+    agentids.stand(agent)
     if c.get("status"):
         try:
             got = subprocess.run([str(w) for w in c["status"]], capture_output=True, text=True, timeout=30, check=False)

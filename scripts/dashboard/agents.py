@@ -157,7 +157,8 @@ def row_of(name, adapter):
            "command": str(a.get("command") or name), "provider": str(a.get("provider") or ""),
            "hooks": a.get("hooks") if isinstance(a.get("hooks"), dict) else {}, "launch": launch,
            "signin": {"login": list(a.get("login") or []), **({"flow": si["flow"]} if isinstance(si.get("flow"), dict) and si["flow"] else {}),
-                      **({"also": list(si["also"])} if si.get("also") else {})},
+                      **({"also": list(si["also"])} if si.get("also") else {}),
+                      **({"present": list(si["present"])} if si.get("present") else {})},
            "transcripts": {k: str(tr.get(k) or "") for k in ("dir", "file", "session_key")},
            "models": list(a.get("models") or [])}
     for k in ("allow", "efforts", "model_from", "state_from", "title", "asking", "pasted", "log", "page", "mcp", "plugins", "skills", "elsewhere"):

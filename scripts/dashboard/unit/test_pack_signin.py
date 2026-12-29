@@ -36,6 +36,8 @@ LIB = os.path.join(HERE, "..", "..", "lib")
 FLOW = os.path.join(LIB, "login-flow.py")
 LIST = os.path.join(LIB, "login-list.py")
 KEPT = ".heron/cli/oauth-token"
+# A file the program wants standing before it reads that sign-in.
+MARK = ".heron/cli/oauth-token-session"
 LINK = "https://accounts.heron.example/o/oauth2/auth?client_id=heron-cli&scope=" + "+".join(f"scope{i}" for i in range(40)) + "&state=abc123"
 
 HERON = {"name": "heron", "format": 2, "framework": "2.1", "label": "Heron", "about": "A coding agent that signs in on a screen of its own.",
@@ -60,6 +62,13 @@ LINK = %(link)r
 KIND = os.environ.get("HERON_KIND", "paste")
 out = lambda s: (sys.stdout.write(s), sys.stdout.flush())
 home = os.environ["HOME"]
+# Whether the file it wants standing was there as it started, and its own
+# word on its sign-in, which it reads only beside that file.
+MARK = os.path.join(home, %(mark)r)
+if sys.argv[1:] == ["login", "--status"]:
+    print("Signed in as somebody." if os.path.exists(MARK) and os.path.exists(os.path.join(home, %(kept)r)) else "Error: not signed in; run 'heron login' to sign in")
+    sys.exit(0)
+open(os.path.join(home, "heron.mark"), "w").write(str(os.path.exists(MARK)))
 open(os.path.join(home, "heron.pid"), "w").write(str(os.getpid()))
 open(os.path.join(home, "heron.cols"), "w").write(str(os.get_terminal_size().columns))
 open(os.path.join(home, "heron.token"), "w").write(os.environ.get("AERIE_TOKEN", ""))
@@ -104,7 +113,7 @@ while True:
     out("\r\n\u28ef Signing in...")
     time.sleep(0.3)
     out("\r\u28df \x1b[31mThat code was not accepted. Try again.\x1b[0m\r\n > ")
-''' % {"link": LINK, "kept": KEPT}
+''' % {"link": LINK, "kept": KEPT, "mark": MARK}
 
 
 def cleaned(m=HERON):
@@ -129,6 +138,14 @@ def with_also(files):
     return dict(m, framework="8.12")
 
 
+def with_present(files, also=None):
+    m = with_flow()
+    m["agent"]["signin"]["present"] = files
+    if also is not None:
+        m["agent"]["signin"]["also"] = also
+    return dict(m, framework="8.14")
+
+
 def at_2_2(m):
     """The same manifest, saying the framework version that holds how a
     flow ends and a link of several beginnings."""
@@ -148,6 +165,30 @@ class TheFlowAsData(unittest.TestCase):
         # A sign-out removes them: none is outside the agent's own folder.
         for also in ([KEPT], ["../.ssh/id_ed25519"], ["/etc/passwd"], "x", [1], [f".heron/{n}" for n in range(5)], [".ssh/id_ed25519"], [".other/token"]):
             self.assertTrue(any("signin.also" in e for e in toolpacks.validate(with_also(also))[1]), also)
+
+    def test_the_files_a_program_wants_standing_are_named_under_its_own_folder(self):
+        # A program that reads its kept sign-in only beside a file of its
+        # own (a marker it once wrote at sign-in and no longer does): the
+        # manifest names it, and it is made before the program is asked.
+        got, errors = toolpacks.validate(with_present([MARK]))
+        self.assertEqual((errors, got["pack_agent"]["signin"]["present"]), ([], [MARK]))
+        self.assertNotIn("present", toolpacks.validate(with_flow())[0]["pack_agent"]["signin"], "none named, none kept")
+        # Never the sign-in itself, a file removed as a second copy of it,
+        # or anything outside the agent's own folder.
+        for present, also in (([KEPT], None), ([".heron/cli/old"], [".heron/cli/old"]), (["../.ssh/authorized_keys"], None), (["/etc/passwd"], None),
+                              ("x", None), ([1], None), ([f".heron/{n}" for n in range(5)], None), ([".ssh/authorized_keys"], None),
+                              ([".other/marker"], None), ([".heron/cli/m"], "not a list")):
+            self.assertTrue(any("signin.present" in e or "signin.also" in e or "own folder" in e for e in toolpacks.validate(with_present(present, also))[1]), (present, also))
+        # The word is the framework's 8.14: a manifest that says an earlier one is told.
+        said = toolpacks.validate(dict(with_present([MARK]), framework="8.13"))[1]
+        self.assertTrue(any("8.14" in e and "agent.signin.present" in e for e in said), said)
+
+    def test_the_controller_s_row_carries_them_to_the_node(self):
+        was = agents.pack_source
+        self.addCleanup(setattr, agents, "pack_source", was)
+        m = with_present([MARK])
+        agents.pack_source = lambda: ((m["name"], m["label"], cleaned(m)),)
+        self.assertEqual(agents.get("heron").row["signin"]["present"], [MARK])
 
     def test_a_manifest_with_a_flow_needs_no_newer_format_than_its_hooks_do(self):
         # What an earlier build leaves out without the rest meaning anything
@@ -337,6 +378,69 @@ class OnTheNode(unittest.TestCase):
                 break
         os.close(master)
         return log, p.wait(timeout=10)
+
+    def test_what_the_program_wants_standing_is_there_before_it_signs_in_or_is_asked(self):
+        m = with_present([MARK])
+        m["agent"]["launch"] = {"briefing": m["agent"].pop("briefing"),
+                                "signed_in": {"status": ["heron", "login", "--status"], "out_starts": "error: not signed in"}}
+        m["format"] = 8
+        self.assertEqual(toolpacks.validate(m)[1], [])
+        self.write_packs(m)
+        hook = [sys.executable, os.path.join(LIB, "..", "dashboard", "bb-agent-hook"), "--signed-in", "heron"]
+        # Signed in before the program wanted the file: its sign-in is kept
+        # and the file is not there, so the program itself says it is not
+        # signed in. Asked as a session's start asks, it is made first.
+        os.makedirs(os.path.dirname(os.path.join(self.home, KEPT)))
+        with open(os.path.join(self.home, KEPT), "w") as f:
+            f.write('{"access": "not-a-real-token"}')
+        said = subprocess.run(["heron", "login", "--status"], env=self.env, capture_output=True, text=True).stdout
+        self.assertTrue(said.startswith("Error: not signed in"), said)
+        self.assertEqual(subprocess.run(hook, env=self.env, capture_output=True, text=True).returncode, 0, "signed in, once the file stands")
+        st = os.stat(os.path.join(self.home, MARK))
+        self.assertEqual((st.st_size, st.st_mode & 0o777), (0, 0o600))
+        # ...and a sign-in from nothing finds it there as the program starts.
+        shutil.rmtree(os.path.join(self.home, ".heron"))
+        self.assertEqual(subprocess.run(hook, env=self.env, capture_output=True, text=True).returncode, 1, "not signed in: nothing is kept")
+        os.remove(os.path.join(self.home, MARK))
+        log, code = self.flow(("Paste code", "good-code"))
+        self.assertEqual(code, 0, log)
+        with open(os.path.join(self.home, "heron.mark")) as f:
+            self.assertEqual(f.read(), "True", "made before the program was run")
+        # One that names none is run as before.
+        self.write_packs(HERON)
+        os.remove(os.path.join(self.home, MARK)), os.remove(os.path.join(self.home, KEPT))
+        log, code = self.flow(("Paste code", "good-code"))
+        with open(os.path.join(self.home, "heron.mark")) as f:
+            self.assertEqual((code, f.read()), (0, "False"))
+
+    def test_a_kept_sign_in_its_own_program_refuses_is_signed_in_again(self):
+        # Sign in said "already signed in" and ended as done wherever the
+        # kept file stood, though the program itself said it was not signed
+        # in: the page then waited for an account that never came.
+        m = with_flow()
+        m["agent"]["launch"] = {"briefing": m["agent"].pop("briefing"),
+                                "signed_in": {"status": ["heron", "login", "--status"], "out_starts": "error: not signed in"}}
+        m["format"], m["framework"] = 8, "8.12"
+        self.assertEqual(toolpacks.validate(m)[1], [])
+        self.write_packs(m)
+        kept = os.path.join(self.home, KEPT)
+        os.makedirs(os.path.dirname(kept))
+        with open(kept, "w") as f:
+            f.write('{"access": "one the program reads no more"}')
+        os.utime(kept, (1, 1))
+        # The program reads it only beside a file this manifest does not name: it says no.
+        log, code = self.flow(("Paste code", "good-code"))
+        self.assertEqual(code, 0, log)
+        self.assertIn("[aerieos] Heron does not take the sign-in kept here any more: signing in again", log)
+        self.assertNotIn("already signed in", log)
+        self.assertEqual(signin.FLOW["url"].search(log).group(0), LINK, "its sign-in was run: the link came up")
+        with open(kept) as f:
+            self.assertEqual(f.read(), '{"access": "not-a-real-token"}', "and what it kept took the old file's place")
+        # Once the program says yes, a second press is told it is signed in already.
+        open(os.path.join(self.home, MARK), "w").close()
+        log, code = self.flow()
+        self.assertEqual(code, 0, log)
+        self.assertIn("already signed in to Heron here", log)
 
     def gone(self):
         with open(os.path.join(self.home, "heron.pid")) as f:

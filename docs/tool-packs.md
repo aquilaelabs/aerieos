@@ -993,6 +993,16 @@ beside the flow, in `signin.also` (framework 8.12): up to four, under the
 account's home and in the agent's own folder. Each is removed once `kept` is
 sealed, as often as the program writes it, and on a sign-out.
 
+A program that reads the sign-in it keeps only where another file of its own
+stands beside it names that file in `signin.present` (framework 8.14): up to
+four, under the account's home and in the agent's own folder, none of them
+`kept` or one of `signin.also`. Each is made empty, the account's own, before
+the program is asked whether it is signed in, before it signs in and before a
+session runs it, and is left as it is where it stands already. It is for a
+marker a program once wrote at sign-in and now only looks for: without it, an
+account signed in under the earlier version reads as signed out after an
+update, with its sign-in there.
+
 Every agent signs in this way: one pair of node jobs (`agent-login`,
 `agent-logout`) is told which agent, and one driver on the node runs that
 agent's sign-in from its manifest's flow. An agent that describes no flow
@@ -1101,6 +1111,7 @@ uses is never wrong.
 | 8.11 | A pack that is its agent skills alone (`"kind": "skills"`): it names no verb and installs nothing but its own files. A toolchain or a tool pack that carries skills beside its tools stays in the format it was written in. | Says the pack needs a later AerieOS, and adds nothing. | the release after 0.9.0-dev.7467 |
 | 8.12 | A coding agent whose program is given its own tree alone and has a setting that lets it work past it (`agent.elsewhere`), which a session of a space of several repositories starts with, as Gemini's does. And one that keeps the same sign-in in a second file as well (`agent.signin.also`), which is removed once the first is sealed and on a sign-out. | Takes the entry and leaves both out: that agent asks its person before it opens a file of the space's other repositories, and the second file stays beside the sealed one. | the release after 0.9.0-dev.7955 |
 | 8.13 | A coding agent whose hooks have no word for its own question and whose pane's title does (`agent.asking`: the marks its title starts with while it waits for an answer), as Gemini's does, so its session reads as asking and the bell says so. | Takes the entry and leaves the word out: a session of that agent that sits on its own question reads as working there. | the release after 0.9.0-dev.8042 |
+| 8.14 | A coding agent whose program reads its kept sign-in only where a file of its own stands beside it (`agent.signin.present`: the files it wants there), each made empty before the program is asked whether it is signed in, signs in or is run, as Gemini's wants the marker of its unified sign-in. | Takes the entry and leaves the word out: an account whose sign-in is from before the program wrote that file reads as signed out there until the file stands. | the release after 0.9.0-dev.8042 |
 
 ### What an entry is
 

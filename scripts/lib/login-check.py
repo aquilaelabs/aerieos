@@ -119,19 +119,7 @@ def program_says(agent):
     """The agent's own program's word on whether it is signed in (its row's
     launch.signed_in.status), True or False; None where it has no such verb
     or could not be asked."""
-    said = (agentids.row(agent).get("launch") or {}).get("signed_in") or {}
-    if not said.get("status"):
-        return None
-    try:
-        r = subprocess.run([str(w) for w in said["status"]], capture_output=True, text=True, timeout=20, check=False, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    out = (r.stdout or "") + (r.stderr or "")
-    if said.get("out_squeezed"):
-        return str(said["out_squeezed"]) not in "".join(out.split())
-    if said.get("out_starts"):
-        return not out.strip().lower().startswith(str(said["out_starts"]).lower())
-    return r.returncode == 0
+    return agentids.program_says(agent)
 
 
 def tell(ll, agent, a):
