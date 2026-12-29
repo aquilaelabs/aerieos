@@ -1,13 +1,10 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
-2c39e9d the lines of 4d0383e and 1f6a9ff say it: a pressed notification no longer closes the open terminal nor opens on the wrong dashboard
-abf41c2 the line of a9292dd says it: another dashboard's coding agents stayed on the screens
-3871f7c the line of 9cbefb9 says it: Restart goes on with the conversation the session is in
-5c0edac the phone app's contract names fields it already read: nothing a person meets
-78beb86 a button's color on the phone, as the dashboard has it
-b72fb84 the line of 61d2eec says it: a draft's or a signed release's link is a web address or no link
-963c353 the paste field is new in this release (e12ad1c) and its line says it
-cfaba2e the catalog floor's move for a release: nothing a person meets
-555f735 part of the bell's new layout, which 4aa5d15's lines say
-ef09698 a fix inside the new Notifications page, which no release has carried
-f47931b the test harness's own counter
-8841035 the wording of the question 5bd62af's line is about
+1ed0b0c a test suite's own words: nothing an install runs
+24d20cc release housekeeping: the catalog floor, the changelog's own lines and the README's pictures
+4e92ad7 release housekeeping: the catalog floor, the changelog's own lines and the README's pictures
+eda62cc release housekeeping: the catalog floor, the changelog's own lines and the README's pictures
+69c6f7e a part of a change no release has carried yet: its line is the change's own (the data folder's move, a node's own hostnames)
+bbf8b9f a part of a change no release has carried yet: its line is the change's own (the data folder's move, a node's own hostnames)
+2b17c79 parts of the silent-hooks notice, which no release has carried yet: its line is 5558d78's
+320324e parts of the silent-hooks notice, which no release has carried yet: its line is 5558d78's
+d283cec parts of the silent-hooks notice, which no release has carried yet: its line is 5558d78's

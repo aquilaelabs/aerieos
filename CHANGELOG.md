@@ -40,6 +40,16 @@
 - A machine holding only tools such as the Kubernetes ones said "no toolchains yet" under its charts. It names what its store holds (1d9e4d5)
 - After Gemini's update to Antigravity CLI 1.6.4, an account signed in before could not start a Gemini session: "This account is not signed in to Gemini", with the sign-in still there. The program reads its sign-in only beside a marker file earlier versions did not always write. A pack can name such files and AerieOS makes them before the program is asked or run; Gemini's entry in the catalog names its marker (1df9605)
 - Sign in on an agent's page did nothing where the agent's own program no longer took the sign-in kept on the node: the page said "Signed in: reading the account" and stayed there, with no Sign in or Sign out. The sign-in is run again (1df9605)
+- A machine that keeps a copy of a space could write into that space's .git on the controller under another name, through a link in the tree, and git runs the hooks and settings it finds there. Nothing is written into .git by another name, and no link is made that leads there (e65af01)
+- Restoring a space from a snapshot could put back a link that led out of the space, where a folder on the way to it was itself a link upward. It is refused (73e0cda)
+- An agent's sign-in could stay on "Signed in: reading the account", with no Sign in or Sign out, until the controller was restarted: where the agent's own program later refused the sign-in, or it was taken off in a terminal. The row says which, and offers Sign in (719a4f4)
+- Sign out of an agent was offered while your only session of it on that machine was a second one of its space, and the press was refused. It is dead there, and the row says which space (719a4f4)
+- On a machine that seals sign-ins, signing out of Copilot from the dashboard with no session of yours open there left its page saying signed in (719a4f4)
+- Terminals opened at the same moment on one machine, as a page that comes back opens every tab it had, could fail to open or lose their space's grant. Each opens (13b1473)
+- Moving a controller dropped a secret whose value holds a single quote, while saying it had placed it: the new controller left that line out at its start (425a563)
+- A person with Configure on one machine could start and stop AerieOS's own containers there and was refused their logs, their shell and Rebuild, Update, Edit and Remove. Each asks Configure on the machine the container is on (c48953a)
+- The phone app's sign-in was accepted for an account whose role requires a second factor it has not set up, and every read after it was refused. The sign-in is refused, saying to set the factor up on the dashboard first (b674b33)
+- A new install whose very first start was cut short could be left without part of its database for good. The next start finishes it (6cb05fd)
 
 ### Upgrading
 
