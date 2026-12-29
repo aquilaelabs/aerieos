@@ -2008,13 +2008,14 @@ def grants_of(account):
 
 
 @contextlib.contextmanager
-def kept_lock(path):
-    """One writer of a kept file at a time, from its read to its rename.
-    Each terminal that opens writes these, and a page that comes back
-    opens every tab it had at once: two that read the same file, then
-    wrote one working name, left a grant out, a file that did not parse or
-    a rename of a file the other had already moved."""
-    fd = os.open(path + ".lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+def kept_lock(folder):
+    """One writer at a time of the kept files in `folder`, from a file's
+    read to its rename. Each terminal that opens writes these, and a page
+    that comes back opens every tab it had at once: two that read the same
+    file, then wrote one working name, left a grant out, a file that did
+    not parse or a rename of a file the other had already moved. The lock
+    is on the folder itself, so nothing is left in it beside the records."""
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
@@ -2048,7 +2049,7 @@ def grant_keep(account, got):
     os.makedirs(GRANTS, mode=0o700, exist_ok=True)
     os.chmod(GRANTS, 0o700)
     path = os.path.join(GRANTS, account + ".json")
-    with kept_lock(path):
+    with kept_lock(GRANTS):
         all_ = grants_of(account)
         was = all_.get(project) if isinstance(all_.get(project), dict) else {}
         all_[project] = {k: sorted(set(_names(was.get(k))) | set(_names(got.get(k)))) for k in ("reads", "works", "sees")}
@@ -2081,7 +2082,7 @@ def repo_keep(got):
     if not PROJECT_DIR.fullmatch(project):
         return
     os.makedirs(os.path.dirname(REPOS), mode=0o700, exist_ok=True)
-    with kept_lock(REPOS):
+    with kept_lock(os.path.dirname(REPOS)):
         all_ = repos_kept()
         all_[project] = repo if REPO_NAME.fullmatch(repo) else ""
         keep_json(REPOS, all_)

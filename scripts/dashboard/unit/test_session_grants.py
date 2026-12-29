@@ -71,8 +71,7 @@ class Grants(unittest.TestCase):
         got = session.grants_of(ME)
         self.assertEqual(sorted(got), sorted(spaces))
         self.assertTrue(all(got[s]["reads"] == [s + "-lib"] for s in spaces), got)
-        left = [n for n in os.listdir(session.GRANTS) if n.endswith(".new")]
-        self.assertEqual(left, [])
+        self.assertEqual(os.listdir(session.GRANTS), [ME + ".json"], "nothing is left beside the record")
 
     def test_what_the_controller_granted_is_what_an_account_enters(self):
         with self.assertRaises(session.Refused) as e:

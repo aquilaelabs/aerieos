@@ -76,7 +76,8 @@ class Grants(unittest.TestCase):
         # The record's folder is root's from the start; were a link ever at
         # the name the next write uses, it is not followed.
         session.grant_keep(ME, {"project": "alpha"})
-        os.symlink(self.w.secret, os.path.join(session.GRANTS, ME + ".json.new"))
+        # The working name is the writing process's own (keep_json).
+        os.symlink(self.w.secret, os.path.join(session.GRANTS, f"{ME}.json.{os.getpid()}.new"))
         with self.assertRaises(OSError):
             session.grant_keep(ME, {"project": "beta"})
         self.assertEqual(self.w.intact(), "")
