@@ -356,6 +356,36 @@ class Migrate(unittest.TestCase):
         self.assertEqual(ctx2["ran"], ["t"], "the schema made, and nothing of /config's moved")
         self.assertEqual(sv.read(fresh), (5, "0.6.0"), "the stamp stays where the fresh install put it")
 
+    def test_a_first_start_that_ended_before_its_schema_files_ran_runs_them_at_the_next(self):
+        """The stamp is written before the database has its schema files. A
+        first start that ended between the two left a stamp at the newest
+        state, and every later start read it as nothing to do."""
+        (self.mig / "0004_add_t.sql").write_text("CREATE TABLE t (x INTEGER);\n")
+        (self.mig / "0005_add_u.sql").write_text("CREATE TABLE u (x INTEGER);\n")
+        fresh = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, fresh, True)
+        self.addCleanup(sv._COPY.pop, "fresh", None)
+        had = set()
+        ctx = {"ran": [], "sql": lambda text, num, name: (ctx["ran"].append(num), had.add(num)), "sql_applied": lambda: had}
+        sv._COPY.pop("fresh", None)
+        with redirect_stdout(io.StringIO()):
+            sv.gate(fresh, "0.6.0")
+        self.assertTrue((fresh / sv.FRESH_FILE).exists())
+        self.assertFalse(sv.used(fresh), "the mark is no record: the folder is still a new one")
+        # The process ends here. The next start: the stamp says 5 already,
+        # and one of the two files had landed before the end.
+        sv._COPY.pop("fresh", None)
+        had.add(4)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(sv.gate(fresh, "0.6.0"), 5)
+            self.assertEqual(sv.migrate(fresh, ctx, "0.6.0"), [5])
+        self.assertEqual(ctx["ran"], [5], "the file the database lacks, once")
+        self.assertFalse((fresh / sv.FRESH_FILE).exists())
+        # And the start after that has nothing to run.
+        with redirect_stdout(io.StringIO()):
+            sv.gate(fresh, "0.6.0")
+            self.assertEqual(sv.migrate(fresh, ctx, "0.6.0"), [])
+
     def listing(self):
         """Everything in the state but what a copy leaves where it is."""
         return {str(p.relative_to(self.state)): p.read_bytes() for p in sorted(self.state.rglob("*"))

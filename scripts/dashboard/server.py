@@ -17166,7 +17166,8 @@ def main():
     # once every module is configured: one needs project_list to answer,
     # which at import it could not. The gate at the top took the copy.
     migrated = stateversion.migrate(STATE, {"state": STATE, "workspace": WORKSPACE,
-                                            "project_names": lambda: project_names(users.ALL), "sql": db.script})
+                                            "project_names": lambda: project_names(users.ALL), "sql": db.script,
+                                            "sql_applied": db.applied})
     # The packs were read before the migrations ran; one that changed what is
     # kept (a carried agent made the catalog's entry) is read again, or the
     # Library would show the record as it was until the next start.

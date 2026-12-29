@@ -158,6 +158,15 @@ def script(text, version=None, name=""):
                         (int(version), str(name), int(time.time())))
 
 
+def applied():
+    """The numbers of the schema files this database says it has had."""
+    with _lock:
+        try:
+            return {r[0] for r in _db.execute("SELECT version FROM schema_migrations").fetchall()}
+        except sqlite3.Error:
+            return set()
+
+
 @contextlib.contextmanager
 def _whole():
     """One migration as one transaction, its CREATE and ALTER statements

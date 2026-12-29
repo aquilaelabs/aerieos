@@ -109,6 +109,12 @@ FAILED_FILE = "update-did-not-land.txt"
 # one commit, each with a migration more) takes a copy of its own, where it
 # reused this one and a failure put back the state from before the first.
 LANDED = ".landed"
+# In a new /config from its first stamp until its database has had its
+# schema files: a first start that ended between the two left a stamp that
+# said every migration had run and a database at the floor's schema, and no
+# later start ran the files. While this is there a start runs the ones the
+# database does not say it has had.
+FRESH_FILE = "state-fresh"
 # The version this start's copy was taken for (gate), which is how migrate
 # finds the copy to put back.
 _COPY = {"version": ""}
@@ -261,11 +267,16 @@ def gate(state, version=None):
     n, _ = read(state)
     if n is None and not used(state):
         with contextlib.suppress(OSError):
+            Path(state).mkdir(parents=True, exist_ok=True)
+            (Path(state) / FRESH_FILE).touch()
+        with contextlib.suppress(OSError):
             stamp(state, current(), version)
         # Its database starts at the floor's schema: migrate() runs the
         # schema files past it, and nothing else.
         _COPY["fresh"] = True
         return current()
+    # A first start that ended before its schema files ran: they run now.
+    _COPY["fresh"] = (Path(state) / FRESH_FILE).exists()
     n = n or 0
     if n < current():
         try:
@@ -457,10 +468,13 @@ def migrate(state, ctx, version=None):
     n, _ = read(state)
     n = n or 0
     fresh = bool(_COPY.get("fresh"))
+    # What the database says it has had, where it can be asked: a fresh
+    # start taken up again runs each schema file once.
+    had = set(ctx["sql_applied"]()) if fresh and ctx.get("sql_applied") else set()
     ran = []
     for num, path in migrations():
         sql = path.suffix == ".sql"
-        if num <= n and not (fresh and sql and num > SUPPORTED_FROM):
+        if num <= n and not (fresh and sql and num > SUPPORTED_FROM and num not in had):
             continue
         try:
             if sql:
@@ -484,6 +498,8 @@ def migrate(state, ctx, version=None):
             (Path(state) / BACKUPS / name / LANDED).touch()
     with contextlib.suppress(OSError):
         (Path(state) / FAILED_FILE).unlink(missing_ok=True)
+    with contextlib.suppress(OSError):
+        (Path(state) / FRESH_FILE).unlink(missing_ok=True)
     return ran
 
 
