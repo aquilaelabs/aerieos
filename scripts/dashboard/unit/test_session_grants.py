@@ -49,6 +49,31 @@ class Grants(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def test_terminals_opened_at_once_each_keep_their_grant(self):
+        """A page that comes back opens every tab it had at once, each a
+        bb-session of its own writing the account's grants: with one
+        working name and no lock, a grant was left out, the file did not
+        parse, or a rename failed for a file the other had moved."""
+        spaces = [f"space{i}" for i in range(12)]
+        kids = []
+        for s in spaces:
+            pid = os.fork()
+            if pid == 0:
+                code = 0
+                try:
+                    for _ in range(20):
+                        session.grant_keep(ME, {"uid": ME, "project": s, "reads": [s + "-lib"]})
+                except BaseException:
+                    code = 1
+                os._exit(code)
+            kids.append(pid)
+        self.assertEqual([os.waitpid(pid, 0)[1] for pid in kids], [0] * len(kids), "a write failed")
+        got = session.grants_of(ME)
+        self.assertEqual(sorted(got), sorted(spaces))
+        self.assertTrue(all(got[s]["reads"] == [s + "-lib"] for s in spaces), got)
+        left = [n for n in os.listdir(session.GRANTS) if n.endswith(".new")]
+        self.assertEqual(left, [])
+
     def test_what_the_controller_granted_is_what_an_account_enters(self):
         with self.assertRaises(session.Refused) as e:
             session.grant_hold(ME, {"project": "alpha"})

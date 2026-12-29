@@ -2007,6 +2007,36 @@ def grants_of(account):
         return {}
 
 
+@contextlib.contextmanager
+def kept_lock(path):
+    """One writer of a kept file at a time, from its read to its rename.
+    Each terminal that opens writes these, and a page that comes back
+    opens every tab it had at once: two that read the same file, then
+    wrote one working name, left a grant out, a file that did not parse or
+    a rename of a file the other had already moved."""
+    fd = os.open(path + ".lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def keep_json(path, data):
+    """`data` as the file at `path`, whole or not at all, under a working
+    name that is this process's own."""
+    tmp = f"{path}.{os.getpid()}.new"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
 def grant_keep(account, got):
     """The controller's answer for a terminal kept as what `account` may
     enter: the space it is for and what that space reads, works in and sees.
@@ -2017,15 +2047,13 @@ def grant_keep(account, got):
         return
     os.makedirs(GRANTS, mode=0o700, exist_ok=True)
     os.chmod(GRANTS, 0o700)
-    all_ = grants_of(account)
-    was = all_.get(project) if isinstance(all_.get(project), dict) else {}
-    all_[project] = {k: sorted(set(_names(was.get(k))) | set(_names(got.get(k)))) for k in ("reads", "works", "sees")}
-    all_[project]["at"] = int(time.time())
     path = os.path.join(GRANTS, account + ".json")
-    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(all_, f)
-    os.replace(path + ".new", path)
+    with kept_lock(path):
+        all_ = grants_of(account)
+        was = all_.get(project) if isinstance(all_.get(project), dict) else {}
+        all_[project] = {k: sorted(set(_names(was.get(k))) | set(_names(got.get(k)))) for k in ("reads", "works", "sees")}
+        all_[project]["at"] = int(time.time())
+        keep_json(path, all_)
 
 
 # The repository each space's CI logs are filed under, as the controller
@@ -2052,13 +2080,11 @@ def repo_keep(got):
     project, repo = str(got.get("project") or ""), str(got.get("repo") or "")
     if not PROJECT_DIR.fullmatch(project):
         return
-    all_ = repos_kept()
-    all_[project] = repo if REPO_NAME.fullmatch(repo) else ""
     os.makedirs(os.path.dirname(REPOS), mode=0o700, exist_ok=True)
-    fd = os.open(REPOS + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(all_, f)
-    os.replace(REPOS + ".new", REPOS)
+    with kept_lock(REPOS):
+        all_ = repos_kept()
+        all_[project] = repo if REPO_NAME.fullmatch(repo) else ""
+        keep_json(REPOS, all_)
 
 
 def repo_of(project):
