@@ -38,6 +38,8 @@
 - A container left the Containers page's Updates chip the moment its Update was pressed, where the update writes the newer image into its file first (one made from an app, nginx, another of AerieOS's own): with one due, the chip went with it and the page showed every container. Its row stays there until the update has ended (6169ca6)
 - A machine with more than forty toolchains, packs and agents installed showed no version for those past the fortieth. Two hundred are kept (1ee1bee)
 - A machine holding only tools such as the Kubernetes ones said "no toolchains yet" under its charts. It names what its store holds (1d9e4d5)
+- After Gemini's update to Antigravity CLI 1.6.4, an account signed in before could not start a Gemini session: "This account is not signed in to Gemini", with the sign-in still there. The program reads its sign-in only beside a marker file earlier versions did not always write. A pack can name such files and AerieOS makes them before the program is asked or run; Gemini's entry in the catalog names its marker (1df9605)
+- Sign in on an agent's page did nothing where the agent's own program no longer took the sign-in kept on the node: the page said "Signed in: reading the account" and stayed there, with no Sign in or Sign out. The sign-in is run again (1df9605)
 
 ### Upgrading
 
