@@ -14,6 +14,7 @@
 - On a bare-metal install, a start that could not take its port left the next start held, saying the last shutdown was not clean, though nothing had run. A start that never came up is no longer counted. (7ebb724)
 - A space made at the moment the page read the list of spaces could lose its repository: the space was listed empty under a numbered name, and its folder stayed in the workspace out of sight. The same could happen to one put back from the trash. A new space now keeps its repository whenever it is made. (b106f7e)
 - Every cloned space left an empty folder beside it in the workspace, named after it with a number and holding only a marker. None is made now; one already there can be deleted. (75d691d)
+- The Start dialog was drawn again whole each time its node's cpu and memory figures moved: a pulldown open in it shut by itself, and a press on New or Resume at that moment did nothing. It is now brought up to date where it is. (dd0df59)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
