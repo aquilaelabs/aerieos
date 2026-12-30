@@ -68,6 +68,7 @@ export const record = (suite, subject, said, since = 0) => {
 // and everything after it in the file went unrun and unsaid: the next
 // reader fixed the first failure to find the second. What was thrown is
 // said with where in the suite it was, and counts as one failure.
+const asking = new Set();     // the pages whose questions a suite answers
 export const section = async (name, fn) => {
   try { await fn(); }
   catch (e) {
@@ -81,6 +82,13 @@ export const section = async (name, fn) => {
     console.log(`FAIL  ${name}: this part stopped${where ? ` at ${where[1]}:${where[2]}` : ''} (${
       (lines[0] || 'it threw').slice(0, 220)}${waited ? `; ${waited.slice(2, 200)}` : ''})`);
     fail++;
+    // The answers the part queued for questions it never came to are its
+    // own: left in the queue, each answered a later part's question in that
+    // part's place (a Delete it meant to decline went through), and one
+    // stopped part read as three unrelated failures.
+    let left = 0;
+    for (const p of asking){ left += p.answers.length; p.answers.length = 0; }
+    if (left) console.log(`[part] ${left} answer(s) the stopped part had queued are dropped, so no later question is answered by them`);
   }
 };
 // The browser is optional: not every file here drives a page. version.mjs
@@ -463,6 +471,7 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
   // page.answers: an index into the choices, -1 for Cancel, {index, text}
   // for a question with a field, or a function of the question giving one.
   page.answers = [];
+  asking.add(page);
   await page.exposeFunction('__bbAsk', q => {
     page.dialogs.push(q.text || q.title);
     const a = page.answers.length ? page.answers.shift() : 0;
