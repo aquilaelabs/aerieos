@@ -8,6 +8,7 @@
 - A browser tab's title and icon count only the requests waiting on your own account. A member's tab counted an administrator's too (897e4fb)
 - A bug, a roadmap item or a rule a session adds says which coding agent's session it was: one a Gemini or Codex session filed read as Claude's. The briefing of a session of an agent other than Claude opens with the line that says which agent it is; the line was never added (9e7ff9f)
 - Right after the controller restarts, the Containers page could show a container as updating, queued, with Abort, for an update that had ended long before: it drew its last answer as if it were new. What it shows while it reads again carries no job, and says it is as last seen when it is more than a minute old (48aa8e5)
+- On a node's page, a path or a number typed while a Save was still on its way was dropped when the save answered, with Save disabled over it. What is typed meanwhile now stays typed and unsaved (84b831a)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
