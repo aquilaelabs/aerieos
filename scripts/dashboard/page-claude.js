@@ -669,7 +669,7 @@ function placeResumeMenu(){
   const dlg = resumeHostNow();
   const ns = claudeNodes(p), several = ns.length > 1;
   if (!p || !dlg || !resumeButton(p.name)){ resumeFor = null; return; }
-  const m = document.createElement("div");
+  let m = document.createElement("div");
   m.className = "box resumemenu";
   m.id = "resumemenu";
   // The second step takes the first's place.
@@ -814,13 +814,28 @@ function placeResumeMenu(){
   // space's model read again (a new session since) was never asked for.
   rmLastModel(p);
   if (was && was.dataset.for === p.name && !was.dataset.pick && was.dataset.sig === html) return;
-  // ...and one drawn again with something new (your conversations landing,
-  // another node or agent picked, Back from the second step) takes the old
-  // one's place without its entrance: it faded in twice on every open.
-  m.dataset.for = p.name;
-  m.dataset.sig = html;
-  drawHTML(m, html);
-  rmPut(dlg, m, was);
+  // ...and the same step drawn again with something new (its node's figures
+  // at each heartbeat, your conversations landing, another node or agent
+  // picked) is brought up to date where it is. Put in the old one's place,
+  // as it was, every button and pulldown was a new one: a press that began
+  // on New ended on a button no longer there and did nothing, and a pulldown
+  // open at the time shut.
+  if (was && was.dataset.for === p.name && !was.dataset.pick){
+    const had = was.contains(document.activeElement);
+    m = was;
+    m.dataset.sig = html;
+    patch(m, html, true);
+    // What had the focus is gone from it (a New whose slot was taken): the
+    // box has it, as a box put in another's place does.
+    if (had && !m.contains(document.activeElement)){ m.setAttribute("tabindex", "-1"); m.focus({preventScroll: true}); }
+  } else {
+    // The box as it opens, or in the place of another step's (Back from the
+    // second), which it takes without its entrance: it faded in twice.
+    m.dataset.for = p.name;
+    m.dataset.sig = html;
+    patch(m, html, true);
+    rmPut(dlg, m, was);
+  }
   m.querySelectorAll("[data-rmclose]").forEach(b => b.onclick = () => closeResumeMenu());
   const nsel = m.querySelector("#rmNodeSel");
   if (nsel) nsel.onchange = () => { rmNode = {project: p.name, node: nsel.value}; placeResumeMenu(); };

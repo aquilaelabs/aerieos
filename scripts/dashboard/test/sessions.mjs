@@ -759,10 +759,39 @@ const rest = await (await phone.waitForFunction(() => { const el = document.quer
            in: m.top >= 0 && m.bottom <= innerHeight + 1 }; }, null, { timeout: 10000 })).jsonValue();
 ok(rest.in && rest.dialog, `...a dialog over the page, wholly on the screen however the page under it is scrolled (${JSON.stringify(rest)})`);
 await phone.setViewportSize({ width: 400, height: 800 });
-// New opens it at once, on the model and effort under Start.
-await phone.click('.resumemenu [data-anew]');
-await phone.waitForFunction(() => tabs.some(t => t.arg === 'claude:alpha') && tabOf(panes[1])?.arg === 'claude:alpha' && dockUp);
-ok(true, 'phone: New conversation opens the Claude tab in the dock, pulled up');
+// The node's heartbeat moves the figures on its line, at every one on a
+// real node. The dialog is brought up to date where it is: put in again
+// whole, its New and its pulldowns were new elements each time, so a
+// pulldown open at the time shut and a press the heartbeat landed inside
+// did nothing.
+const deskBeat = cpu => fetch(URL.replace(/\/$/, '') + '/api/v1/agent/work', { method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + deskAgent.token },
+  body: JSON.stringify({ sample: { cpu_pct: cpu, mem_mb: 4096, mem_used_mb: 512,
+    sync: { alpha: { ready: true, rev: 1 } } }, running: [], wait: 0 }) });
+const rmLine = () => phone.evaluate(() => document.querySelector('.resumemenu .rmfacts')?.textContent || '');
+await phone.waitForFunction(() => rmConvs.rows !== null && !!document.querySelector('.resumemenu select'), null, { timeout: 10000 });
+await phone.evaluate(() => { const m = document.querySelector('.resumemenu'), s = m.querySelector('select');
+  m.__kept = 1; m.querySelector('[data-anew]').__kept = 1; s.__kept = 1; s.focus(); });
+await deskBeat(37);
+await refreshUntil(phone, () => /cpu 37%/.test(document.querySelector('.resumemenu .rmfacts')?.textContent || ''), { timeout: 15000 });
+const beaten = await phone.evaluate(() => { const m = document.querySelector('#rmModal:not([hidden]) .resumemenu');
+  return { box: m?.__kept === 1, anew: m?.querySelector('[data-anew]')?.__kept === 1, sel: m?.querySelector('select')?.__kept === 1,
+           focus: document.activeElement?.__kept === 1 && document.activeElement.tagName === 'SELECT' }; });
+ok(beaten.box && beaten.anew && beaten.sel && beaten.focus,
+   `the Start dialog is brought up to date where it is when its node's figures move: the same box, the same New, the same pulldown with the focus still in it (${JSON.stringify({ ...beaten, line: await rmLine() })})`);
+// New opens it at once, on the model and effort under Start: pressed with
+// a heartbeat landing between the press and its release.
+const anewAt = await phone.$eval('.resumemenu [data-anew]', b => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+await phone.mouse.move(anewAt.x, anewAt.y);
+await phone.mouse.down();
+await deskBeat(52);
+await refreshUntil(phone, () => /cpu 52%/.test(document.querySelector('.resumemenu .rmfacts')?.textContent || ''), { timeout: 15000 });
+await phone.mouse.up();
+await phone.waitForFunction(() => tabs.some(t => t.arg === 'claude:alpha') && tabOf(panes[1])?.arg === 'claude:alpha' && dockUp, null, { timeout: 60000 })
+  .catch(async e => { throw new Error(`${String(e.message).split('\n')[0]}: New was pressed and no session opened (${JSON.stringify(await phone.evaluate(() => ({
+    menu: !!document.querySelector('#rmModal:not([hidden]) .resumemenu'), resumeFor, open: [...document.querySelectorAll('.modal:not([hidden])')].map(x => x.id),
+    tabs: tabs.map(t => t.arg), dockUp })))})`); });
+ok(true, 'phone: New conversation opens the Claude tab in the dock, pulled up, a heartbeat landing inside the press');
 // ...and alpha goes back to having no node, which is how every other file
 // here finds it.
 await bapi('/api/prefs', { project: 'alpha', node: '' });
