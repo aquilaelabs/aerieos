@@ -1308,6 +1308,41 @@ await section("the configuration plane on the row", async () => {
     const ownRec = (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id).config.desired;
     ok(own.length === 1 && /the folder AerieOS put this node's artifacts store in before/.test(own[0]) && ownRec.stores.artifacts === '/srv/full2/shed',
        `the folder nested for the node before, typed itself, is adopted as it is (${own.length} asked; ${ownRec.stores.artifacts})`);
+    // What is typed while a Save is on its way stays typed: the answer
+    // used to drop the whole draft, so a path typed as the button still
+    // read Saving was gone with nothing said, and Save asleep over it.
+    await page.evaluate(() => {
+      window.__cfgAct = nodeAct;
+      // The body as it stood at the press, as a request already sent holds it.
+      nodeAct = b => b.action === 'config'
+        ? new Promise(res => { const sent = JSON.parse(JSON.stringify(b)); window.__cfgLand = () => { const a = window.__cfgAct(sent); res(a); return a; }; })
+        : window.__cfgAct(b);
+    });
+    page.answers.push(() => 0);
+    await page.fill(`${ROW} [data-k="store:cache"]`, '/scratch/held');
+    await page.click(`${ROW} [data-nsave]`);
+    await page.waitForFunction(() => typeof window.__cfgLand === 'function', null, { timeout: 15000 });
+    await page.fill(`${ROW} [data-k="store:data"]`, '/srv/typed-meanwhile');
+    await page.evaluate(() => { const land = window.__cfgLand; nodeAct = window.__cfgAct; land(); });
+    await page.waitForFunction(id => nodesList.find(n => n.id === id)?.config?.desired?.stores?.cache === '/scratch/held',
+                               minted.id, { timeout: 15000 }).catch(() => {});
+    // Looked at once the press has ended and the page come to rest, not at
+    // the first moment it reads right: the reload inside the save draws the
+    // draft before the answer's own handling drops it.
+    await page.waitForFunction(row => document.querySelector(row + ' [data-nsave]')?.textContent.trim() === 'Save', ROW, { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+    const typedKept = await page.evaluate(row => {
+      const b = document.querySelector(row + ' [data-nsave]');
+      return document.querySelector(row + ' [data-k="store:data"]')?.value === '/srv/typed-meanwhile' && !!b && !b.disabled;
+    }, ROW);
+    const meanwhile = await page.evaluate(([row, id]) => ({
+      field: document.querySelector(row + ' [data-k="store:data"]')?.value, saved: document.querySelector(row + ' [data-k="store:cache"]')?.value,
+      save: document.querySelector(row + ' [data-nsave]')?.disabled === false, dirty: !!nodesConf[id]?.dirty,
+      record: nodesList.find(n => n.id === id)?.config?.desired?.stores?.data || '' }), [ROW, minted.id]);
+    page.answers.length = 0;
+    ok(typedKept && meanwhile.saved === '/scratch/held' && meanwhile.dirty && meanwhile.record !== '/srv/typed-meanwhile',
+       `a path typed while a Save is on its way stays typed and unsaved, Save awake for it (${JSON.stringify(meanwhile)})`);
+    await page.evaluate(id => { const c = nodesConf[id]; if (c){ c.draft = null; c.dirty = false; } readMoved('nodes'); drawPanes(); }, minted.id);
     // A store pointed into a mount saved here and not on the node yet is
     // told so: what is on the share cannot be seen
     // until Apply mounts it, so no folder is chosen from what is there now.
@@ -1734,6 +1769,35 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       await page.waitForFunction(([f, row, id]) => document.querySelector(f)?.value === '25'
         && document.querySelector(row + ' [data-nd="sess-save"]')?.disabled && nodeOf(id)?.config?.room_floor_gb === 25,
         [F, ROW, minted.id], { timeout: 15000 }).catch(() => {});
+      // A number typed in the section while its Save is on its way stays
+      // typed: the answer used to drop every draft of the section, the one
+      // typed since the press with them.
+      const M = `${ROW} [data-room="room_mem_pct"]`;
+      await page.evaluate(() => {
+        window.__roomAct = nodeAct;
+        nodeAct = b => b.action === 'room'
+          ? new Promise(res => { window.__roomLand = () => { const a = window.__roomAct(b); res(a); return a; }; })
+          : window.__roomAct(b);
+      });
+      await page.fill(F, '30');
+      await woke();
+      await page.click(SAVE);
+      await page.waitForFunction(() => typeof window.__roomLand === 'function', null, { timeout: 15000 });
+      await page.fill(M, '80');
+      await page.evaluate(() => { const land = window.__roomLand; nodeAct = window.__roomAct; land(); });
+      await page.waitForFunction(id => nodeOf(id)?.config?.room_floor_gb === 30, minted.id, { timeout: 15000 }).catch(() => {});
+      // Looked at once the press has ended and the page come to rest: the
+      // reload inside the save draws the draft before the save's end drops it.
+      await page.waitForFunction(save => document.querySelector(save)?.textContent.trim() === 'Save', SAVE, { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(1500);
+      const sect = await page.evaluate(([m, f, save, id]) => ({ typed: document.querySelector(m)?.value, saved: document.querySelector(f)?.value,
+        awake: document.querySelector(save)?.disabled === false, draft: nodesConf[id]?.draft?.['room.room_mem_pct'] ?? null,
+        record: nodeOf(id)?.config?.room_mem_pct ?? null }), [M, F, SAVE, minted.id]);
+      const numKept = sect.typed === '80' && sect.awake && sect.draft === '80';
+      ok(numKept && sect.saved === '30' && sect.record === null,
+         `a number typed in the Sessions section while its Save is on its way stays typed and unsaved, Save awake for it (${JSON.stringify(sect)})`);
+      await page.fill(M, '');
+      await page.waitForFunction(save => document.querySelector(save)?.disabled === true, SAVE, { timeout: 8000 }).catch(() => {});
       await page.fill(F, '');
       await page.click(`${ROW} [data-nd="sess-save"]`);
       const back = await until(async () => !('room_floor_gb' in ((await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id)?.config || {})), 10000, 200);

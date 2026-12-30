@@ -3019,6 +3019,9 @@ function wireNodesTab(root){
         const n0 = nodeOf(id) || {}, conf = n0.config || {};
         const val = k => box.querySelector(`[data-k="${k}"]`);
         const said = [];
+        // The section's drafts as they stood at the press: one typed over
+        // while the save was on its way is not this save's to drop.
+        const pressed = {...(nodesConf[id]?.draft || {})};
         const step = async (el, was, body, line) => {
           if (!el) return true;
           const now = el.type === "checkbox" ? el.checked : String(Number(el.value) || 0);
@@ -3047,8 +3050,9 @@ function wireNodesTab(root){
         }
         const c = nodesConf[id];
         if (ok && roomOk && c && c.draft){
-          for (const k of ["rootAsks", "portsLocal", "turnsText", "workersText"]) c.draft[k] = undefined;
-          for (const [k] of ND_ROOM) c.draft[`room.${k}`] = undefined;
+          for (const k of ["rootAsks", "portsLocal", "turnsText", "workersText", ...ND_ROOM.map(([r]) => `room.${r}`)]){
+            if (c.draft[k] === pressed[k]) c.draft[k] = undefined;
+          }
         }
         if (said.length) notify(said.join("; "));
         await loadNodes();
@@ -3173,8 +3177,11 @@ function wireNodePaths(box, id){
   };
   const save = async (list, btn) => {
     busy(btn, "Saving");
+    // The form this Save was pressed in: one opened while the save was on
+    // its way is left open.
+    const mine = c.pathEdit;
     const r = await nodeAct({action: "paths", id, paths: list.map(([h, t]) => `${h}:${t}`).join(", ")});
-    if (!r.error){ c.pathEdit = null; readMoved("nodes"); drawPanes(); }
+    if (!r.error){ if (c.pathEdit === mine) c.pathEdit = null; readMoved("nodes"); drawPanes(); }
   };
   const add = box.querySelector("[data-padd]");
   if (add) add.onclick = () => open(-1, {here: "", there: ""});
@@ -3198,6 +3205,30 @@ function wireNodePaths(box, id){
     if (!await askYes(`Delete the path mapping of ${pairs()[i]?.[0] || "this path"}?`)) return;
     return save(pairs().filter((_, j) => j !== i), b);
   }));
+}
+
+// A config Save has answered: the draft goes back to what the record
+// holds, and over that whatever was typed while the save was on its way (a
+// field that moved since `sent`), which stays typed and unsaved. The whole
+// draft used to be dropped when the answer came, so a store's path typed as
+// the button still read Saving was gone with nothing said, and so was a
+// number typed in the Sessions section, whose drafts ride the same record
+// and were never this Save's to drop.
+function ndConfSaved(n, c, sent){
+  const typed = c.draft || {}, was = JSON.parse(sent);
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  c.draft = null; c.dirty = false;
+  if (!n) return;
+  const d = nodeDraft(n).draft;
+  for (const k of Object.keys(typed)){
+    if (k === "stores" || k === "network"){
+      for (const f of Object.keys(typed[k] || {})){
+        if (!same(typed[k][f], was[k]?.[f])){ d[k][f] = typed[k][f]; c.dirty = true; }
+      }
+    } else if (k === "mounts"){
+      if (!same(typed.mounts, was.mounts)){ d.mounts = typed.mounts; d.fromNode = typed.fromNode; c.dirty = true; }
+    } else if (k !== "fromNode" && typed[k] !== undefined) d[k] = typed[k];
+  }
 }
 
 function wireNodeConf(row, id){
@@ -3354,8 +3385,9 @@ function wireNodeConf(row, id){
     busy(save, "Checking");
     if (!await ndStoreAsk(nodeOf(id), c)){ unbusy(save, was); return; }
     busy(save, "Saving");
+    const sent = JSON.stringify(c.draft);
     const r = await nodeAct({action: "config", id, config: c.draft});
-    if (!r.error){ c.dirty = false; c.draft = null; readMoved("nodes"); drawPanes(); }
+    if (!r.error){ ndConfSaved(nodeOf(id), c, sent); readMoved("nodes"); drawPanes(); }
   }); });
   fold.querySelectorAll("[data-napply]").forEach(b => b.onclick = async () => {
     const what = b.dataset.napply;
