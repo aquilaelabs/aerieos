@@ -1323,6 +1323,16 @@ await section("the configuration plane on the row", async () => {
     await page.click(`${ROW} [data-nsave]`);
     await page.waitForFunction(() => typeof window.__cfgLand === 'function', null, { timeout: 15000 });
     await page.fill(`${ROW} [data-k="store:data"]`, '/srv/typed-meanwhile');
+    // ...and through a redraw, which hands a pressed button back as its
+    // markup has it: the markup draws this one at work while it saves.
+    const deadMeanwhile = await page.evaluate(row => {
+      const look = () => { const x = document.querySelector(row + ' [data-nsave]'); return { busy: x?.getAttribute('aria-busy') === 'true', dead: !!x?.disabled }; };
+      const typed = look();
+      readMoved('nodes'); drawPanes();
+      return { typed, drawn: look() };
+    }, ROW);
+    ok(deadMeanwhile.typed.busy && deadMeanwhile.typed.dead && deadMeanwhile.drawn.busy && deadMeanwhile.drawn.dead,
+       `the Save at work stays dead as the path is typed, and through a redraw: it cannot be pressed into a second save (${JSON.stringify(deadMeanwhile)})`);
     await page.evaluate(() => { const land = window.__cfgLand; nodeAct = window.__cfgAct; land(); });
     await page.waitForFunction(id => nodesList.find(n => n.id === id)?.config?.desired?.stores?.cache === '/scratch/held',
                                minted.id, { timeout: 15000 }).catch(() => {});
@@ -1784,6 +1794,14 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       await page.click(SAVE);
       await page.waitForFunction(() => typeof window.__roomLand === 'function', null, { timeout: 15000 });
       await page.fill(M, '80');
+      const sessDead = await page.evaluate(save => {
+        const look = () => { const x = document.querySelector(save); return { busy: x?.getAttribute('aria-busy') === 'true', dead: !!x?.disabled }; };
+        const typed = look();
+        readMoved('nodes'); drawPanes();
+        return { typed, drawn: look() };
+      }, SAVE);
+      ok(sessDead.typed.busy && sessDead.typed.dead && sessDead.drawn.busy && sessDead.drawn.dead,
+         `the Sessions Save at work stays dead as the number is typed, and through a redraw (${JSON.stringify(sessDead)})`);
       await page.evaluate(() => { const land = window.__roomLand; nodeAct = window.__roomAct; land(); });
       await page.waitForFunction(id => nodeOf(id)?.config?.room_floor_gb === 30, minted.id, { timeout: 15000 }).catch(() => {});
       // Looked at once the press has ended and the page come to rest: the

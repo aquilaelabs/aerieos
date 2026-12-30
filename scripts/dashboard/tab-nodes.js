@@ -1143,12 +1143,13 @@ function nodeSessSettings(n){
   const t = n.turns || {};
   // Sessions, said so: under the test workers' field it read as them.
   const now = host ? "" : `${t.working || 0} session${(t.working || 0) === 1 ? "" : "s"} working now${t.limit ? ` of ${t.limit}` : ""}${t.waiting ? `, ${t.waiting} waiting for a turn` : ""}`;
-  const dirty = nodeSessDirty(n);
+  // Its Save at work is drawn at work, as the storage Save is.
+  const dirty = nodeSessDirty(n), saving = !!nodesConf[n.id]?.sessSaving;
   // One form: its switches and numbers on the form's grid, its Save
   // and Revert at the foot, ending where the fields end.
   return `<div class="ndsettings">${host ? "" : nodeSessFacts(n)}${formBox({groups: [set, nodeRoomGroup(n)],
     state: `<span class="state${t.waiting ? " warn" : ""}">${esc(now)}</span>`,
-    foot: [`<button type="button" data-nd="sess-save"${dirty ? "" : " disabled"}>Save</button>`,
+    foot: [`<button type="button" data-nd="sess-save"${dirty && !saving ? "" : " disabled"}${saving ? ' aria-busy="true"' : ""}>Save</button>`,
       `<button type="button" class="caution" data-nd="sess-revert"${dirty ? "" : " disabled"}>Revert</button>`]})}
   </div>`;
 }
@@ -1860,7 +1861,10 @@ function nodeConfSections(n){
   const [status, statusCls] = lineFor("network");
   // Save and Revert in the save bar's order (saveBar), Revert putting the
   // fields back to what is saved; Apply after them.
-  const saveBtn = [`<button type="button" data-nsave ${c.dirty ? "" : "disabled"}
+  // A Save at work is drawn at work: a redraw while it saves hands a
+  // pressed button back as its markup has it, and with something typed
+  // meanwhile that was a live Save to press into a second one.
+  const saveBtn = [`<button type="button" data-nsave ${c.dirty && !c.saving ? "" : "disabled"}${c.saving ? ' aria-busy="true"' : ""}
       title="save these settings; Apply puts them on the node">Save</button>`,
     `<button type="button" class="caution" data-nrevert ${c.dirty ? "" : "disabled"}
       title="put the fields back to what is saved">Revert</button>`];
@@ -3022,6 +3026,10 @@ function wireNodesTab(root){
         // The section's drafts as they stood at the press: one typed over
         // while the save was on its way is not this save's to drop.
         const pressed = {...(nodesConf[id]?.draft || {})};
+        // Drawn at work until the last of its actions has answered.
+        const sc = nodesConf[id];
+        if (sc) sc.sessSaving = true;
+        try{
         const step = async (el, was, body, line) => {
           if (!el) return true;
           const now = el.type === "checkbox" ? el.checked : String(Number(el.value) || 0);
@@ -3055,6 +3063,7 @@ function wireNodesTab(root){
           }
         }
         if (said.length) notify(said.join("; "));
+        } finally{ if (sc){ sc.sessSaving = false; readMoved("nodes"); drawPanes(); } }
         await loadNodes();
         return;
       }
@@ -3137,7 +3146,9 @@ function wireNodesTab(root){
     // The Sessions section's drafts: each change wakes its one Save and
     // Revert, which sleep again when every field is back where it was.
     const sessWake = () => { const dirty = nodeSessDirty(nodeOf(id) || {});
-      box.querySelectorAll('[data-nd="sess-save"], [data-nd="sess-revert"]').forEach(x => { x.disabled = !dirty; }); };
+      box.querySelectorAll('[data-nd="sess-save"], [data-nd="sess-revert"]').forEach(x => {
+        // A Save at work stays dead until it answers, whatever is typed.
+        x.disabled = !dirty || x.getAttribute("aria-busy") === "true"; }); };
     for (const [k, key] of [["rootasks", "rootAsks"], ["portslocal", "portsLocal"]]){
       const el = box.querySelector(`[data-k="${k}"]`);
       if (el) el.onchange = () => { const c = nodeDraft(nodeOf(id)); c.draft[key] = el.checked; sessWake(); };
@@ -3267,7 +3278,9 @@ function wireNodeConf(row, id){
       else {
         // Both editors carry a Save and the status line: one record, two
         // sections, so every copy moves.
-        fold.querySelectorAll("[data-nsave]").forEach(b => { b.disabled = false; });
+        // ...but one at work stays dead until its save answers: a keystroke
+        // woke it under its ring, to be pressed into a second save.
+        fold.querySelectorAll("[data-nsave]").forEach(b => { if (b.getAttribute("aria-busy") !== "true") b.disabled = false; });
         fold.querySelectorAll("[data-napply]").forEach(x => { x.disabled = true; });
         fold.querySelectorAll(".ndconfstate").forEach(st => {
           st.textContent = "Unsaved: press Save, then Apply.";
@@ -3386,8 +3399,12 @@ function wireNodeConf(row, id){
     if (!await ndStoreAsk(nodeOf(id), c)){ unbusy(save, was); return; }
     busy(save, "Saving");
     const sent = JSON.stringify(c.draft);
-    const r = await nodeAct({action: "config", id, config: c.draft});
-    if (!r.error){ ndConfSaved(nodeOf(id), c, sent); readMoved("nodes"); drawPanes(); }
+    c.saving = true;
+    let r;
+    try{ r = await nodeAct({action: "config", id, config: c.draft}); }
+    finally{ c.saving = false; }
+    if (!r.error) ndConfSaved(nodeOf(id), c, sent);
+    readMoved("nodes"); drawPanes();
   }); });
   fold.querySelectorAll("[data-napply]").forEach(b => b.onclick = async () => {
     const what = b.dataset.napply;
