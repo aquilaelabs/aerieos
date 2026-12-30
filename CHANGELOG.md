@@ -12,6 +12,8 @@
 - On a node's page, Save could be pressed a second time while it was still saving, once something was typed. It now stays disabled, with its ring, until the save has answered (570b431)
 - On a node's page, a store saved while a mount's Save was still on its way (or a mount while the stores' Save was) could be undone by the other with nothing said, and the store's question did not know of the new mount. The second write now waits for the first. (a868022)
 - On a bare-metal install, a start that could not take its port left the next start held, saying the last shutdown was not clean, though nothing had run. A start that never came up is no longer counted. (7ebb724)
+- A space made at the moment the page read the list of spaces could lose its repository: the space was listed empty under a numbered name, and its folder stayed in the workspace out of sight. The same could happen to one put back from the trash. A new space now keeps its repository whenever it is made. (b106f7e)
+- Every cloned space left an empty folder beside it in the workspace, named after it with a number and holding only a marker. None is made now; one already there can be deleted. (75d691d)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
