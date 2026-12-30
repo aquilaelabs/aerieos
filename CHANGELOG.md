@@ -6,6 +6,7 @@
 
 - A request a session put on the bell reaches a dashboard page that was open before it was made, without a reload: a page that had been asleep (a phone's) could miss one that arrived as another ended. An Approve whose request did not reach the controller leaves the request on the page to answer, and an approved command that could not be started tells the session why, where it was told nobody had answered (2d22e3f)
 - A browser tab's title and icon count only the requests waiting on your own account. A member's tab counted an administrator's too (897e4fb)
+- A bug, a roadmap item or a rule a session adds says which coding agent's session it was: one a Gemini or Codex session filed read as Claude's. The briefing of a session of an agent other than Claude opens with the line that says which agent it is; the line was never added (9e7ff9f)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
