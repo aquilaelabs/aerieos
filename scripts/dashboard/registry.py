@@ -125,6 +125,16 @@ def _folders(top):
     return out
 
 
+def _there(top, name):
+    """Whether folder `name` is in `top` now, by a look at it alone: what
+    a listing read a moment ago cannot say of a folder made or moved
+    since."""
+    try:
+        return (top / name).is_dir()
+    except OSError:
+        return False
+
+
 def _on_disk():
     """(live dirs, trashed dirs) as the workspace holds them now, or None
     where it could not be read whole. A listing cut short is no answer: a
@@ -208,7 +218,15 @@ def _bring(d, live, gone, first):
         if st == "live" and name not in live:
             if absent:
                 continue
-            r["state"] = "trashed" if name in gone else "purged"
+            # The folders were listed before the records were read: one
+            # made since (a create's, claimed in between) or put back
+            # since is in the workspace though the listing lacks it, and
+            # its record was purged, the space listed with nothing in it
+            # and the folder left unlisted. The folder is looked at itself
+            # before its record leaves it; the next listing has it.
+            if _there(WORKSPACE, name):
+                continue
+            r["state"] = "trashed" if name in gone or _there(WORKSPACE / TRASH, name) else "purged"
             changed = True
         elif st == "trashed" and name in live and name not in gone:
             # Put back by hand with a mv: the same folder, so the same
@@ -218,6 +236,10 @@ def _bring(d, live, gone, first):
             r["state"] = "live"
             changed = True
         elif st == "trashed" and name not in gone and name not in live:
+            # In neither listing, and in one of the two now: moved while
+            # they were read (put back as the trash was listed).
+            if _there(WORKSPACE / TRASH, name) or _there(WORKSPACE, name):
+                continue
             r["state"] = "purged"
             changed = True
     return changed

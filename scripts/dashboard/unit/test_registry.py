@@ -171,6 +171,61 @@ class Registry(unittest.TestCase):
         shutil.rmtree(self.ws / "beta")
         self.assertEqual(registry.sync()["projects"]["beta"]["state"], "purged", "one gone while others are there is one gone")
 
+    def test_a_folder_made_or_moved_after_the_listing_is_not_taken_for_gone(self):
+        # The folders are listed before the records are read. A create that
+        # makes its folder and claims it in between was met as a live
+        # record with no folder and purged, which has no way back.
+        registry.sync()
+        real = registry._on_disk
+
+        def then(after):
+            def listed():
+                got = real()
+                after()
+                return got
+            return listed
+
+        def create():
+            (self.ws / "made").mkdir()
+            registry.claim("made", "made")
+        registry._on_disk = then(create)
+        self.addCleanup(setattr, registry, "_on_disk", real)
+        self.assertEqual(registry.sync()["projects"]["made"]["state"], "live", "claimed after the listing: its folder is there")
+        registry._on_disk = real
+        self.assertEqual(registry.sync()["projects"]["made"]["state"], "live")
+        # Put back as the two folders were listed: out of the trash after
+        # the workspace was read and before the trash was, so in neither.
+        (self.ws / "made").rename(self.ws / ".trash" / "made")
+        self.assertEqual(registry.sync()["projects"]["made"]["state"], "trashed")
+        real_folders = registry._folders
+
+        def moving(top):
+            got = real_folders(top)
+            if Path(top) == self.ws:
+                (self.ws / ".trash" / "made").rename(self.ws / "made")
+            return got
+        registry._folders = moving
+        self.addCleanup(setattr, registry, "_folders", real_folders)
+        self.assertEqual(registry.sync()["projects"]["made"]["state"], "trashed", "in neither listing, and in the workspace: not purged")
+        registry._folders = real_folders
+        self.assertEqual(registry.sync()["projects"]["made"]["state"], "live", "...and the next listing has it")
+        # The same move with its record already live again, as Put back leaves it.
+        (self.ws / "made").rename(self.ws / ".trash" / "made")
+        registry.sync()
+
+        def back(top):
+            got = real_folders(top)
+            if Path(top) == self.ws:
+                (self.ws / ".trash" / "made").rename(self.ws / "made")
+                registry.mark("made", "live")
+            return got
+        registry._folders = back
+        self.assertEqual(registry.sync()["projects"]["made"]["state"], "live")
+        registry._folders = real_folders
+        # One that is gone is still gone.
+        shutil.rmtree(self.ws / "made")
+        self.assertEqual(registry.sync()["projects"]["made"]["state"], "purged")
+
     def test_a_directory_is_never_handed_out_twice(self):
         registry.sync()
         self.assertEqual(registry.new_dir("alpha"), "alpha-2")
