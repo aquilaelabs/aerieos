@@ -243,17 +243,25 @@ await section('a kept Containers answer says nothing only a read just made can',
   });
   ok(!!key, `the Containers page's answer is kept in the tab (${key})`);
   const mine = route => /\/api\/docker(\?|$)/.test(new globalThis.URL(route.request().url()).pathname + new globalThis.URL(route.request().url()).search);
+  // The read is held until the page has been looked at, not for a time: a
+  // page slow to load would have its answer before the look.
+  let release;
+  const held = new Promise(r => { release = r; });
   await page.route('**/api/docker*', async route => {
     if (route.request().method() !== 'GET' || !mine(route)) return route.continue();
-    await sleep(3000);
+    await held;
     await route.continue().catch(() => {});
   });
   await page.reload();
-  await page.waitForFunction(() => typeof dockerList !== 'undefined' && dockerList && dockerList.last_at !== undefined, null, { timeout: 2600 }).catch(() => {});
+  // Kept and drawn: the list is set a moment before the pane is.
+  await page.waitForFunction(() => typeof dockerList !== 'undefined' && dockerList && dockerList.last_at !== undefined
+    && !!document.querySelector('.pane .doc.on .dmtab'), null, { timeout: 20000 }).catch(() => {});
+  await page.waitForFunction(() => !!document.querySelector('.pane .doc.on .dmtab.dmstale'), null, { timeout: 3000 }).catch(() => {});
   const early = await page.evaluate(() => ({ kept: Number(dockerList?.last_at) > 0, job: dockerList?.job ?? null, stale: !!dockerList?.stale,
     marked: !!document.querySelector('.pane .doc.on .dmtab.dmstale'), abort: !!dockerJob() }));
   ok(early.kept && early.job === null && !early.abort, `drawn from the day-old answer, the page shows no job at work (${JSON.stringify(early)})`);
-  ok(early.stale && early.marked, '...and says the list is as last seen');
+  ok(early.stale && early.marked, `...and says the list is as last seen (${JSON.stringify({ stale: early.stale, marked: early.marked })})`);
+  release();
   await page.waitForFunction(() => dockerList && dockerList.last_at === undefined, null, { timeout: 12000 }).catch(() => {});
   const late = await page.evaluate(() => ({ fresh: !!dockerList && dockerList.last_at === undefined, stale: !!dockerList?.stale }));
   ok(late.fresh && !late.stale, `the read's own answer replaces it, as read (${JSON.stringify(late)})`);
