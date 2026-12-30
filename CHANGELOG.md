@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A request a session put on the bell reaches a dashboard page that was open before it was made, without a reload: a page that had been asleep (a phone's) could miss one that arrived as another ended. An Approve whose request did not reach the controller leaves the request on the page to answer, and an approved command that could not be started tells the session why, where it was told nobody had answered (2d22e3f)
+- A browser tab's title and icon count only the requests waiting on your own account. A member's tab counted an administrator's too (897e4fb)
+
 ## 0.9.0-dev.8114: 2026-12-29
 
 ### Changed
