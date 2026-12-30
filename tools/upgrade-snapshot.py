@@ -121,7 +121,11 @@ NOT_IN_SNAPSHOT = {
 NOT_STATE = ("agent-words.json", "bbapp.json", "bbtool.json", "bundle.json", "diagnostics.json",
              "fresh.json", "history.json", "index.json", "manifest.json", "package-lock.json", "seed.json",
              "toolchains.json", "vm-images.json", "service-images.json", "lab-record.json", "runner-pins.json",
-             "unfound.json", "carried.json", "recipes.json")
+             "unfound.json", "carried.json", "recipes.json",
+             # The agents' rows a relayed verb's process is handed: a file
+             # of the server's own run, outside /config, written again at
+             # each start.
+             "agents.json")
 
 
 def totp(secret, at=None):
