@@ -11,6 +11,7 @@
 - On a node's page, a path or a number typed while a Save was still on its way was dropped when the save answered, with Save disabled over it. What is typed meanwhile now stays typed and unsaved (84b831a)
 - On a node's page, Save could be pressed a second time while it was still saving, once something was typed. It now stays disabled, with its ring, until the save has answered (570b431)
 - On a node's page, a store saved while a mount's Save was still on its way (or a mount while the stores' Save was) could be undone by the other with nothing said, and the store's question did not know of the new mount. The second write now waits for the first. (a868022)
+- On a bare-metal install, a start that could not take its port left the next start held, saying the last shutdown was not clean, though nothing had run. A start that never came up is no longer counted. (7ebb724)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
