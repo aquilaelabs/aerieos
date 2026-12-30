@@ -99,7 +99,9 @@ function phFetch(body, probe){
 // `held` is the ask an answer took off the page as it was pressed.
 async function phSend(body, held){
   const j = await postJSON("/api/phone", {node: phNode, ...body});
-  phLanded(j, true);
+  // An answer that met no controller is said as that: the ask may be root's
+  // or a container's, and "phone:" before it named the wrong thing.
+  phLanded(j, true, held && j.unreached ? "Your answer did not reach the controller: the request still waits for it" : "");
   // An answer that did not land left its ask off this page with the
   // controller still waiting on it, and nothing moves there to read it back
   // on: the ask is put back to answer, and the list read again, which says
@@ -134,8 +136,8 @@ function phGone(key, body, row){
 // A read of its own that met a controller not answering is the poll's to
 // say (its light and the line under the header), not a failure to keep;
 // a press is told either way.
-function phLanded(j, pressed){
-  if (j.error){ if (pressed || !j.unreached) notify(j.unreached ? "phone: " + j.error : j.error, true); }
+function phLanded(j, pressed, said = ""){
+  if (j.error){ if (pressed || !j.unreached) notify(said || (j.unreached ? "phone: " + j.error : j.error), true); }
   else ph = j;
   // What an Approve started, said to whoever pressed it: the install a
   // session asked for (aerie tool install), as its job's own toast.

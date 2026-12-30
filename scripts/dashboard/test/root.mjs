@@ -335,8 +335,9 @@ await section("an ask that ends as another arrives", async () => {
   const back = await page.waitForFunction(i => !!document.querySelector(`.ndask [data-rallow="${i}"]`) && !phBusy, comes.body.id, { timeout: 15000 })
     .then(() => true, () => false);
   await page.unroute('**/api/phone', fail);
-  ok(back && await page.evaluate(n => notes.length > n, notes0),
-     'an Approve whose request did not land says so and leaves the ask on the page to answer');
+  const told = await page.evaluate(n => notes.slice(0, Math.max(0, notes.length - n)).map(x => x.text).join(' | '), notes0);
+  ok(back && /Your answer did not reach the controller: the request still waits for it/.test(told),
+     `an Approve whose request did not land says so and leaves the ask on the page to answer (${told.slice(0, 120)})`);
   ok((await api('/api/phone', { action: 'outcome', id: comes.body.id })).body.state === 'pending',
      '...which the controller still waits on');
   await api('/api/phone', { action: 'deny', id: comes.body.id });
