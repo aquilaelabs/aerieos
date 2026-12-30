@@ -89,7 +89,10 @@ function renderSessionsInto(i){
     // keep showing the last thing it happened to be doing.
     const task = s.claude?.task && s.claude.state === "working"
       ? `<div class="sub" title="${esc(s.claude.task)}">working on: ${esc(s.claude.task)}</div>` : "";
-    return `<div class="row sessrow" data-sess="${esc(s.name)}">${tblLine(SESS_COLS, [
+    // Its key is the session: a row arriving above it or leaving takes none
+    // of this one's buttons with it (matched by place, its Open and End were
+    // new elements each time, and a press under way on one did nothing).
+    return `<div class="row sessrow" data-sess="${esc(s.name)}" data-key="${esc(s.name)}">${tblLine(SESS_COLS, [
       `<span class="name go" data-go="${esc(s.name)}" title="${esc(tip)}">${stateDot(s.claude)}${
         esc(names.get(s.name) || s.name)}</span>${t && panes.indexOf(t.id) !== -1 ? ` <span class="pill ok">on screen</span>` : ""}${task}`,
       proj ? esc(projLabel(proj)) : `<span class="dim">workspace</span>`,

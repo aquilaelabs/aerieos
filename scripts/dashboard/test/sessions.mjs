@@ -31,6 +31,21 @@ await section("and a session on the controller itself says when it started, as a
   });
   ok(/ago|now/.test(started || ''), `a session here says when it started (${JSON.stringify(started)})`);
 });
+// A session that starts or ends elsewhere leaves every other row's buttons
+// the ones they were: a press on End under way as another row arrived did
+// nothing, the button under it a new one.
+await section("a session that starts or ends elsewhere leaves the other rows' buttons in place", async () => {
+  await page.evaluate(() => { document.querySelectorAll('.sesstbl .sessrow button').forEach(b => { b.__kept = 1; }); });
+  const had = await page.evaluate(() => document.querySelectorAll('.sesstbl .sessrow button').length);
+  tmuxNew('arrives-first');
+  await refreshUntil(page, () => !!document.querySelector('.sesstbl .sessrow[data-sess="arrives-first"]'), { timeout: 20000 });
+  const withIt = await page.evaluate(() => [...document.querySelectorAll('.sesstbl .sessrow:not([data-sess="arrives-first"]) button')].filter(b => b.__kept !== 1).map(b => b.dataset.k || b.dataset.a || b.dataset.min));
+  tmuxKill('arrives-first');
+  await refreshUntil(page, () => !document.querySelector('.sesstbl .sessrow[data-sess="arrives-first"]'), { timeout: 20000 });
+  const without = await page.evaluate(() => [...document.querySelectorAll('.sesstbl .sessrow button')].filter(b => b.__kept !== 1).map(b => b.dataset.k || b.dataset.a || b.dataset.min));
+  ok(had >= 4 && withIt.length === 0 && without.length === 0,
+     `a session arriving and one leaving replace no other row's button (${had} marked; new beside the arrival: ${JSON.stringify(withIt)}; new after it left: ${JSON.stringify(without)})`);
+});
 const btn = n => row(n).locator('button').first();
 
 ok((await btn('shell-9').textContent()).trim() === 'Open', 'minimized session shows Open');
