@@ -197,6 +197,19 @@ const DM_SLOW_MS = 600;
 // view: what Cards and List move between (morphThrough).
 const DM_ROWS = ".pane .doc.on .dmtab .row[data-inst]";
 let dmSlowTimer = null, dmSlow = false;
+// A kept answer (getLast gives it last_at, in ms) stands on the page while
+// the read behind it is on its way, and it may be a day old: the first page
+// after a restart is handed what the controller last answered. What only a
+// read just made can say is not drawn from it, the node's job and which rows
+// an update is at work on (a job long ended read as queued, with Abort), and
+// one older than DM_KEPT_OLD_MS is said as last seen, as a listing from
+// before the node's job is.
+const DM_KEPT_OLD_MS = 60000;
+function dmKept(got){
+  if (!got || got.last_at === undefined) return got;
+  return {...got, job: null, stale: !!got.stale || Date.now() - got.last_at > DM_KEPT_OLD_MS,
+          instances: (got.instances || []).map(i => i.updating ? {...i, updating: false} : i)};
+}
 function loadDocker(){
   return reading("docker", async overtaken => {
     const asked = dockerNode;
@@ -204,11 +217,11 @@ function loadDocker(){
     dmSlowTimer = setTimeout(() => {
       if (readBusy("docker")){ dmSlow = true; readMoved("docker"); drawPanes(); }
     }, DM_SLOW_MS);
-    const got = await getLast("/api/docker" + (asked ? "?node=" + encodeURIComponent(asked) : ""), loadDocker, {slow: true,
+    const got = dmKept(await getLast("/api/docker" + (asked ? "?node=" + encodeURIComponent(asked) : ""), loadDocker, {slow: true,
       // A node's daemon is asked through its agent, and one that is busy
       // or out of reach answers late or not at all: said with its name.
       asking: () => ({el: document.querySelector(".pane .doc.on .dmtab"),
-        said: `Still asking ${(nodesList || []).find(n => n.id === (asked || dockerNode))?.name || "the node"} for its containers`})});
+        said: `Still asking ${(nodesList || []).find(n => n.id === (asked || dockerNode))?.name || "the node"} for its containers`})}));
     if (got.error && !got.containers) got.containers = [];
     // Every answer is that node's in the cache, the page falling back to it
     // while it has no list; reading lands them in the order asked, so an

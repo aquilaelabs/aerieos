@@ -1424,9 +1424,9 @@ function nbCoreLoadDocker(nb){
     try{
       // What it last read at once (a reload, or a tab with nothing of its
       // own handed the controller's), the node asked behind it.
-      nb.dkGot = await getLast(url(node), () => nbCoreLoadDocker(nb), {slow: true,
+      nb.dkGot = dmKept(await getLast(url(node), () => nbCoreLoadDocker(nb), {slow: true,
         asking: () => ({el: $("dkList") || $("dkHint")?.parentElement,
-          said: `Still asking ${(nodesList || []).find(n => n.id === node)?.name || "the node"} for this space's containers`})});
+          said: `Still asking ${(nodesList || []).find(n => n.id === node)?.name || "the node"} for this space's containers`})}));
     }catch(e){ glanceBad($("dkHint"), "docker", e); return; }
     dockerSeen[nb.dkGot.node || node || ""] = nb.dkGot;
     const rest = (nb.dkGot.nodes || []).map(n => n.id).filter(id => id !== (nb.dkGot.node || node));

@@ -212,4 +212,53 @@ await section('a read still out after four seconds says what it is asking', asyn
   await page.unroute('**/api/git?*');
 });
 
+// A kept answer stands on the page while its read is on its way, and may
+// be a day old (the first page after a restart is handed the controller's
+// last): a Containers row read UPDATING, queued, with Abort, for an update
+// that had ended the day before.
+await section('a kept Containers answer says nothing only a read just made can', async () => {
+  const cut = await page.evaluate(() => {
+    const day = Date.now() - 86400000, job = { id: 'j_1', running: true, state: 'queued' };
+    const old = dmKept({ node: 'n', last_at: day, job, instances: [{ name: 'a', updating: true }, { name: 'b' }] });
+    const young = dmKept({ node: 'n', last_at: Date.now() - 2000, job, instances: [{ name: 'a', updating: true }] });
+    const live = { node: 'n', job, instances: [{ name: 'a', updating: true }] };
+    return { old: [old.job, old.stale, old.instances.some(i => i.updating)], young: [young.job, young.stale, young.instances.some(i => i.updating)],
+             live: dmKept(live) === live };
+  });
+  ok(JSON.stringify(cut.old) === '[null,true,false]' && JSON.stringify(cut.young) === '[null,false,false]' && cut.live,
+     `a kept answer loses its job and its updating rows, an old one is said as last seen, and an answer just read is left as it is (${JSON.stringify(cut)})`);
+  await page.evaluate(() => openDocker());
+  await page.waitForFunction(() => typeof dockerList !== 'undefined' && dockerList && !dockerList.error && dockerList.last_at === undefined, null, { timeout: 20000 });
+  await sleep(400);
+  const key = await page.evaluate(() => {
+    // With its node named and without: whichever the next page life asks by.
+    const ks = Object.keys(sessionStorage).filter(k => /^bb\.last\.\/api\/docker(\?|$)/.test(k));
+    for (const k of ks){
+      const v = JSON.parse(sessionStorage.getItem(k));
+      v.at = Date.now() - 86400000;
+      v.j.job = { id: 'j_longgone', running: true, state: 'queued', project: 'x', instance: 'main' };
+      sessionStorage.setItem(k, JSON.stringify(v));
+    }
+    return ks.join(' ');
+  });
+  ok(!!key, `the Containers page's answer is kept in the tab (${key})`);
+  const mine = route => /\/api\/docker(\?|$)/.test(new globalThis.URL(route.request().url()).pathname + new globalThis.URL(route.request().url()).search);
+  await page.route('**/api/docker*', async route => {
+    if (route.request().method() !== 'GET' || !mine(route)) return route.continue();
+    await sleep(3000);
+    await route.continue().catch(() => {});
+  });
+  await page.reload();
+  await page.waitForFunction(() => typeof dockerList !== 'undefined' && dockerList && dockerList.last_at !== undefined, null, { timeout: 2600 }).catch(() => {});
+  const early = await page.evaluate(() => ({ kept: Number(dockerList?.last_at) > 0, job: dockerList?.job ?? null, stale: !!dockerList?.stale,
+    marked: !!document.querySelector('.pane .doc.on .dmtab.dmstale'), abort: !!dockerJob() }));
+  ok(early.kept && early.job === null && !early.abort, `drawn from the day-old answer, the page shows no job at work (${JSON.stringify(early)})`);
+  ok(early.stale && early.marked, '...and says the list is as last seen');
+  await page.waitForFunction(() => dockerList && dockerList.last_at === undefined, null, { timeout: 12000 }).catch(() => {});
+  const late = await page.evaluate(() => ({ fresh: !!dockerList && dockerList.last_at === undefined, stale: !!dockerList?.stale }));
+  ok(late.fresh && !late.stale, `the read's own answer replaces it, as read (${JSON.stringify(late)})`);
+  await page.unroute('**/api/docker*');
+  await ready(page);
+});
+
 await done(browser);
