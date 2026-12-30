@@ -6045,7 +6045,10 @@ def _revisions(who=None, projects=None):
         "findings": _mtime(STATE / "findings-log.json"),
         "reports": findings.reports_mtime(),
         # In memory, free to read.
-        "phone.asks": len(phone.requests_open()),
+        # The asks waiting on whoever asks, which their tab's title counts;
+        # every ask where nobody in particular does (the server itself).
+        "phone.asks": len(phone.requests_open() if who is None or who is users.ALL
+                          else phone.requests_open(users.uid_of(who), users.is_admin(who))),
         # ...and which they are, and how each stands: what the page re-reads
         # its asks on, since the count alone is the same after one ends and
         # another arrives.

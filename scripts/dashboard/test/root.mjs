@@ -49,6 +49,9 @@ ok((await api('/api/phone', undefined, other)).body.asks.filter(a => a.kind === 
    'a user account is not asked: a root request waits on administrators alone');
 ok((await api('/api/phone')).body.asks.some(a => a.id === asked.body.id && a.kind === 'root' && a.asker === 'test'),
    '...and the administrator is, with the request marked as a root one and naming whose session asked');
+// The count a tab's title wears is of the asks waiting on its own account.
+ok((await api('/api/revs?p=', undefined, other)).body['phone.asks'] === 0 && (await api('/api/revs?p=')).body['phone.asks'] === 1,
+   "...and the user's tab counts none waiting, the administrator's one");
 // A second administrator is not asked about the first one's own request:
 // the answer is routed to the session that asked, when it can be.
 execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'add', 'ops', '--role', 'admin'],
