@@ -242,7 +242,10 @@ def place(listed=None):
             shown = registry.label(dirname)
             if registry.live_named(shown, kind="repos"):
                 shown = f"{shown} ({registry.pid(dirname)})"
-            got = create(shown)
+            # No folder of the space's own: its repository goes into it in
+            # the next line. Made, it stayed in the workspace as NAME-2
+            # holding a marker, beside every clone.
+            got = create(shown, folder=False)
             if got.get("error"):
                 continue
             add(got["key"], dirname)

@@ -116,6 +116,18 @@ class Repos(unittest.TestCase):
         self.assertEqual((repos.members(keys["app"]), repos.project_of("server")), (["app"], shop))
         self.assertEqual(repos.place(), [], "a second time, nothing to place")
 
+    def test_a_placed_repository_s_space_takes_no_folder_of_its_own(self):
+        # A space with no repository has a folder under its key; one made
+        # around a repository does not, and left NAME-2 beside every clone.
+        repos.configure(state=self.tmp, write_json=write_json, registry=registry, workspace=self.ws)
+        self.addCleanup(repos.configure, state=self.tmp, write_json=write_json, registry=registry)
+        before = sorted(p.name for p in self.ws.iterdir())
+        made = repos.place()
+        self.assertEqual(len(made), 4)
+        self.assertEqual(sorted(p.name for p in self.ws.iterdir()), before, "no folder made")
+        empty = repos.create("Plans")["key"]
+        self.assertTrue((self.ws / empty / repos.MARK).is_file(), "one with no repository still has its own")
+
     def test_a_repository_added_to_a_project_is_in_it_before_a_status_read_can_place_it(self):
         # Claimed alone, a status read during git init gave it a
         # project of its own, and the one it was added to refused it.
