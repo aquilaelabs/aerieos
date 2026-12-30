@@ -149,6 +149,13 @@ await section("An open diff is read once, not on every redraw of the view", asyn
   g('reset', '-q', '--soft', 'HEAD~2'); g('reset', '-q', '--', 'other.txt', 'other2.txt');
   rmSync(`${B}/other.txt`); rmSync(`${B}/other2.txt`);
   writeFileSync(`${B}/a.txt`, 'one\ntwo\nthree\n');
+  // ...and the page has heard of it before anything below presses a row of
+  // the history. The list is patched in place: with the two commits still
+  // drawn, the read that takes them away moved every row up two, and a press
+  // on the feature commit's row landing with it picked the commit drawn
+  // there then (the old one, two rows down), under load, a few times a week.
+  await page.waitForFunction(sel => !(document.querySelector(sel)?.textContent || '').includes('for the redraw'),
+    NB, { timeout: patience(30000) });
 });
 // One section open at a time: History is opened.
 await openFold(page, `${NB} [data-sect="git:history"]`);
@@ -180,14 +187,22 @@ await page.click(`${NB} .grow[data-sha="${merge.sha}"]`);
 await page.waitForSelector(`${NB} #gitDetail .gcommit`, { timeout: 10000 });
 ok(await page.$eval(`${NB} #gitDetail`, e => /Merge feature/.test(e.textContent) && /merge/.test(e.textContent)),
    'picking a commit opens its detail under the list');
+// The rows in their order as the press finds them, and again after it: the
+// list is patched in place, so a row is the same element whatever commit a
+// later answer draws into it, and a press that lands as the order moves
+// picks the commit drawn there then. Said where the pick is another's.
+const rowsNow = () => page.$$eval(`${NB} .grow[data-sha]`, rs => rs.map(r => r.dataset.sha.slice(0, 7)));
+const orderWas = await rowsNow();
 await page.click(`${NB} .grow[data-sha="${feat.sha}"]`);
 // The press answers at once: the first commit's detail is gone from the box
 // before the second's is read, however long that read waits its turn.
 const swap = await page.evaluate(nb => { const e = document.querySelector(`${nb} #gitDetail`);
   return { sha: e?.dataset.sha || '', lit: [...document.querySelectorAll(`${nb} .grow.on`)].map(r => r.dataset.sha.slice(0, 7)),
            says: (e?.textContent || '').trim().slice(0, 120), waits: !!e?.querySelector('.skel') }; }, NB);
+const orderIs = await rowsNow();
 ok(swap.sha === feat.sha && !/Merge feature/.test(swap.says),
-   `...and a second pick takes the first one's detail away on the press (${JSON.stringify({ ...swap, sha: swap.sha.slice(0, 7), want: feat.sha.slice(0, 7) })})`);
+   `...and a second pick takes the first one's detail away on the press (${JSON.stringify({ ...swap, sha: swap.sha.slice(0, 7), want: feat.sha.slice(0, 7),
+     ...(swap.sha === feat.sha ? {} : { rowsBefore: orderWas, rowsAfter: orderIs }) })})`);
 // What the detail held when the second pick never drew: which row is lit,
 // whose commit the box says it is, and its words (a pick undone, another
 // row's, or a read that failed all time out the same way).
