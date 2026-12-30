@@ -30,9 +30,12 @@ account's `aerie` right on the project between admit() and run(). Which words
 travel, whose project a token names and what a session may push are this
 module's; both answer (payload, status).
 """
+import atexit
 import sys
 import os
+import shutil
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
 
@@ -58,6 +61,35 @@ VERBS = frozenset((HERE.parent / "lib" / "relay-verbs").read_text().split())
 # bb_relay reads on the node's side: a name added there is added here.
 PROJECT_VARS = ("AERIE_ROADMAP_PROJECT", "AERIE_BUG_PROJECT", "AERIE_VERSION_PROJECT",
                 "AERIE_TESTS_PROJECT", "AERIE_CILOG_PROJECT", "AERIE_FINDINGS_PROJECT")
+
+# The agents' rows as a file, for the process a relayed verb runs in.
+_rows_kept = {"text": None, "path": ""}
+_rows_lock = threading.Lock()
+
+
+def agent_rows_file():
+    """This controller's agent rows in a file, its path: what a relayed
+    verb's process is handed as a node is handed its bundle's
+    (AERIE_AGENTS_JSON, agentids.rows_file). The agents are made in the
+    server from the packs it keeps (agents.computed), and a verb runs in a
+    process of its own, which had none: a record a session made never named
+    its agent, and a briefing never said which agent it was for. Written
+    again when the rows are other ones, in place of the last in one move,
+    so a verb that is reading meets a whole file."""
+    text = agents.rows_json()
+    with _rows_lock:
+        if text != _rows_kept["text"] or not os.path.isfile(_rows_kept["path"]):
+            if not _rows_kept["path"] or not os.path.isdir(os.path.dirname(_rows_kept["path"])):
+                d = tempfile.mkdtemp(prefix=f"{product.SLUG}-relay-")
+                atexit.register(shutil.rmtree, d, ignore_errors=True)
+                _rows_kept["path"] = os.path.join(d, "agents.json")
+            tmp = _rows_kept["path"] + ".new"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, _rows_kept["path"])
+            _rows_kept["text"] = text
+        return _rows_kept["path"]
+
 
 # How many relayed bb verbs run at once, across every session.
 _SLOTS = threading.BoundedSemaphore(8)
@@ -381,7 +413,10 @@ def run(me, req, project):
                 # 1): a verb whose answer changed with a number answers an
                 # older command as it did.
                 "AERIE_CLI_API": str(req.get("api") if isinstance(req.get("api"), int) and not isinstance(req.get("api"), bool) and 0 < req.get("api") < 1000 else 1),
-                f"{product.PREFIX}_ROLE": "controller"})
+                f"{product.PREFIX}_ROLE": "controller",
+                # The agents this controller has, for a process that makes
+                # none of its own.
+                "AERIE_AGENTS_JSON": agent_rows_file()})
     # Which seat the caller sits in, so a node's session is the same one
     # here: it is what says whether the roadmap has moved since that
     # session last read it, and whether a change was its own (#26, #27).

@@ -137,7 +137,7 @@ def show(target=None, full=False):
         # a box that is never ticked is a column of nothing. Shelved is worth
         # a column, because it is the one state that changes whether a line is
         # asking for anything.
-        who = " (claude)" if r.get("by") == SESSION else ""
+        who = f" ({r.get('agent') or SESSION})" if r.get("by") == SESSION else ""
         mark = "~" if r.get("shelved") else " "
         steps = r.get("steps") or []
         left = sum(1 for st in steps if not st.get("done"))
@@ -248,7 +248,7 @@ elif op == "show":
         dump_records([r], as_of_now())
         roadmap.mark_seen(proj, _who, "roadmap")
         sys.exit(0)
-    who = " (claude)" if r.get("by") == SESSION else ""
+    who = f" ({r.get('agent') or SESSION})" if r.get("by") == SESSION else ""
     when = time.strftime("%d %b", time.localtime(r["done_at"])) if r.get("done_at") else ""
     print(f"  {R(r['id'])}  {r['text']}{who}"
           + (f"  [for {r['target']}]" if r.get("target") else "")

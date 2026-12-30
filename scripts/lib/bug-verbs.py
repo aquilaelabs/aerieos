@@ -123,7 +123,8 @@ def show(b):
             # Beside how, whether it does.
             print(f"  {'happens':>8}: {bugs.REPRODUCES_WORDS.get(b.get('reproduces') or 'untried', '?')}")
     when = time.strftime("%d %b %H:%M", time.localtime(b.get("at", 0)))
-    print(f"  {'by':>8}: {b.get('by', '?')} · {when}"
+    # A session's record by the agent whose session it was, where it says.
+    print(f"  {'by':>8}: {b.get('agent') or b.get('by', '?')} · {when}"
           + (f" · {b['status']}: {b.get('status_note', '')}"
              if b.get("status") != "open" else ""))
     # The versions (roadmap #6): blank where the report predates the stamp
