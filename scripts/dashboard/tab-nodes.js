@@ -1762,18 +1762,32 @@ function nodeMountForm(f, i, nid){
 // Save the mounts as `mounts`, with the rest of the node's configuration as
 // it is saved (a store being typed stays a draft of its own); the draft's
 // mounts follow.
-async function nodeMountsSave(id, c, mounts, btn){
-  const n = nodeOf(id);
-  const d = n?.config?.desired || {};
-  const config = {stores: {...(d.stores || {})}, keep: [...(d.keep || [])],
-    network: {mode: "dhcp", address: "", gateway: "", dns: [], interface: "", routes: [], ...(d.network || {})}, mounts};
+// One write of a node's stored config at a time. A mount's Save and the
+// stores' Save each send the whole record (mounts, stores, network) as the
+// page held it at the press: two on their way at once each carried the
+// other's part as it was before, the stores' question did not know of the
+// mount, and whichever landed last undid the other (a mount just saved gone
+// again, or a store back where it was). The second waits for the first and
+// reads the record that one left.
+function ndWrite(c, fn){
+  const p = (c.writing || Promise.resolve()).then(fn);
+  c.writing = p.catch(() => {});
+  return p;
+}
+function nodeMountsSave(id, c, mounts, btn){
   busy(btn, "Saving");
-  const r = await nodeAct({action: "config", id, config});
-  if (r.error) return;
-  c.mountEdit = null;
-  c.draft.mounts = mounts.map(m => ({...m}));
-  c.draft.fromNode = false;
-  readMoved("nodes"); drawPanes();
+  return ndWrite(c, async () => {
+    const n = nodeOf(id);
+    const d = n?.config?.desired || {};
+    const config = {stores: {...(d.stores || {})}, keep: [...(d.keep || [])],
+      network: {mode: "dhcp", address: "", gateway: "", dns: [], interface: "", routes: [], ...(d.network || {})}, mounts};
+    const r = await nodeAct({action: "config", id, config});
+    if (r.error) return;
+    c.mountEdit = null;
+    const now = nodeOf(id), dr = c.draft || (now && nodeDraft(now).draft);
+    if (dr){ dr.mounts = mounts.map(m => ({...m})); dr.fromNode = false; }
+    readMoved("nodes"); drawPanes();
+  });
 }
 
 // The configuration plane (docs/nodes.md §12) as three sections: the
@@ -3396,14 +3410,18 @@ function wireNodeConf(row, id){
   fold.querySelectorAll("[data-nsave]").forEach(save => { save.onclick = () => pressing(save, async () => {
     const was = save.textContent;
     busy(save, "Checking");
-    if (!await ndStoreAsk(nodeOf(id), c)){ unbusy(save, was); return; }
-    busy(save, "Saving");
-    const sent = JSON.stringify(c.draft);
+    // At work from the press, which may wait its turn behind a mount's
+    // Save: drawn so, a redraw meanwhile does not hand it back to press.
     c.saving = true;
-    let r;
-    try{ r = await nodeAct({action: "config", id, config: c.draft}); }
-    finally{ c.saving = false; }
-    if (!r.error) ndConfSaved(nodeOf(id), c, sent);
+    try{
+      await ndWrite(c, async () => {
+        if (!await ndStoreAsk(nodeOf(id), c)){ unbusy(save, was); return; }
+        busy(save, "Saving");
+        const sent = JSON.stringify(c.draft);
+        const r = await nodeAct({action: "config", id, config: c.draft});
+        if (!r.error) ndConfSaved(nodeOf(id), c, sent);
+      });
+    } finally{ c.saving = false; }
     readMoved("nodes"); drawPanes();
   }); });
   fold.querySelectorAll("[data-napply]").forEach(b => b.onclick = async () => {

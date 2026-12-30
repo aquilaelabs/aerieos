@@ -1368,11 +1368,105 @@ await section("the configuration plane on the row", async () => {
     disk['/srv/newshare/tc'] = { exists: true, dir: true, files: true };     // the node's own disk, under it
     await page.click(`${ROW} [data-nsave]`);
     await page.waitForFunction(id => nodesList.find(n => n.id === id)?.config?.desired?.stores?.toolchains === '/srv/newshare/tc',
-                               minted.id, { timeout: 15000 });
+                               minted.id, { timeout: 15000 }).catch(async e => {
+      // A save that never landed says where it stood: asked or not, still
+      // checking or saving, and what the page said of it.
+      console.log('[diag] store Save into the new mount: ' + JSON.stringify(await page.evaluate(([row, id]) => {
+        const b = document.querySelector(row + ' [data-nsave]'), c = nodesConf[id], n = nodesList.find(x => x.id === id);
+        return { save: b && { dead: b.disabled, busy: b.getAttribute('aria-busy'), says: b.getAttribute('aria-label') || b.textContent.trim() },
+                 dirty: !!c?.dirty, saving: !!c?.saving, draft: c?.draft?.stores?.toolchains, draftMounts: (c?.draft?.mounts || []).map(m => m.path),
+                 record: n?.config?.desired?.stores?.toolchains, recordMounts: (n?.config?.desired?.mounts || []).map(m => m.path),
+                 state: document.querySelector(row + ' .ndconfstate')?.textContent,
+                 toasts: [...document.querySelectorAll('#toast > *')].map(t => t.textContent.trim().slice(0, 160)) };
+      }, [ROW, minted.id]).catch(x => String(x))) + ` asked ${told.length}: ${told.map(t => t.slice(0, 80)).join(' / ')}; answers left ${page.answers.length}`);
+      throw e;
+    });
     page.answers.length = 0;
     ok(told.some(m => /inside \/srv\/newshare, a mount saved here that the node does not have yet/.test(m) && /the apply fails/.test(m))
        && !told.some(m => /a folder for this node inside it/.test(m)),
        `a store pointed into a mount not on the node yet says so, and no folder is picked from what the node's disk holds now (${told.length} asked)`);
+    // A store's Save pressed while a mount's Save is on its way waits for
+    // it. Each sends the node's whole record (mounts, stores, network) as
+    // the page held it at the press: sent together, the store's went without
+    // the mount and its question did not know of it, and the mount's then
+    // landed with the store as it was before, so one of the two was undone.
+    {
+      await page.evaluate(() => {
+        window.__mntAct = nodeAct; window.__mntSent = 0; window.__mntHeld = false; window.__mntLand = null;
+        nodeAct = b => {
+          if (b.action !== 'config') return window.__mntAct(b);
+          if (window.__mntHeld){ window.__mntSent++; return window.__mntAct(b); }
+          window.__mntHeld = true;
+          return new Promise(res => { const sent = JSON.parse(JSON.stringify(b)); window.__mntLand = () => { const a = window.__mntAct(sent); res(a); return a; }; });
+        };
+      });
+      const asked = [];
+      for (let i = 0; i < 4; i++) page.answers.push(q => { asked.push(JSON.stringify(q)); return 0; });
+      await page.click(`${ROW} [data-madd]`);
+      await page.fill(`${NEW} [data-mf="source"]`, 'nas:/mnt/user/held');
+      await page.fill(`${NEW} [data-mf="path"]`, '/srv/heldshare');
+      await page.click(`${NEW} [data-msave]`);
+      await page.waitForFunction(() => typeof window.__mntLand === 'function', null, { timeout: 15000 });
+      await page.fill(`${ROW} [data-k="store:artifacts"]`, '/srv/heldshare/art');
+      disk['/srv/heldshare/art'] = { exists: true, dir: true, files: true };
+      await page.click(`${ROW} [data-nsave]`);
+      await page.waitForTimeout(1500);
+      const waited = { sent: await page.evaluate(() => window.__mntSent), asked: asked.length };
+      await page.evaluate(() => { const land = window.__mntLand; land(); });
+      await page.waitForFunction(id => {
+        const d = nodesList.find(n => n.id === id)?.config?.desired;
+        return d?.stores?.artifacts === '/srv/heldshare/art' && (d.mounts || []).some(m => m.path === '/srv/heldshare');
+      }, minted.id, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(row => ![...document.querySelectorAll(row + ' [data-nsave], ' + row + ' [data-msave]')].some(x => x.getAttribute('aria-busy') === 'true'),
+                                 ROW, { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(600);
+      await page.evaluate(() => { nodeAct = window.__mntAct; });
+      page.answers.length = 0;
+      const both = (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id).config.desired;
+      const said = { artifacts: both.stores.artifacts, mounts: both.mounts.map(m => m.path), asked: asked.length,
+                     knew: asked.some(m => /inside \/srv\/heldshare, a mount saved here that the node does not have yet/.test(m)) };
+      ok(waited.sent === 0 && waited.asked === 0,
+         `a store's Save pressed while a mount's Save is on its way waits for it: nothing asked and nothing sent meanwhile (${JSON.stringify(waited)})`);
+      ok(said.artifacts === '/srv/heldshare/art' && said.mounts.includes('/srv/heldshare') && said.knew,
+         `...and both are on the record after it, the store's question knowing of the mount (${JSON.stringify(said)})`);
+    }
+    // ...and the other way round: a mount's Save pressed while the stores'
+    // Save is on its way waits for that one, and leaves its store saved.
+    {
+      await page.evaluate(() => {
+        window.__mntSent = 0; window.__mntHeld = false; window.__mntLand = null;
+        nodeAct = b => {
+          if (b.action !== 'config') return window.__mntAct(b);
+          if (window.__mntHeld){ window.__mntSent++; return window.__mntAct(b); }
+          window.__mntHeld = true;
+          return new Promise(res => { const sent = JSON.parse(JSON.stringify(b)); window.__mntLand = () => { const a = window.__mntAct(sent); res(a); return a; }; });
+        };
+      });
+      page.answers.push(() => 0);
+      await page.fill(`${ROW} [data-k="store:cache"]`, '/scratch/mirror');
+      await page.click(`${ROW} [data-nsave]`);
+      await page.waitForFunction(() => typeof window.__mntLand === 'function', null, { timeout: 15000 });
+      await page.click(`${ROW} [data-madd]`);
+      await page.fill(`${NEW} [data-mf="source"]`, 'nas:/mnt/user/mirror');
+      await page.fill(`${NEW} [data-mf="path"]`, '/srv/mirror');
+      await page.click(`${NEW} [data-msave]`);
+      await page.waitForTimeout(1500);
+      const sentMeanwhile = await page.evaluate(() => window.__mntSent);
+      await page.evaluate(() => { const land = window.__mntLand; land(); });
+      await page.waitForFunction(id => {
+        const d = nodesList.find(n => n.id === id)?.config?.desired;
+        return d?.stores?.cache === '/scratch/mirror' && (d.mounts || []).some(m => m.path === '/srv/mirror');
+      }, minted.id, { timeout: 15000 }).catch(() => {});
+      await page.waitForFunction(row => !document.querySelector(row + ' .ndmount.open')
+        && ![...document.querySelectorAll(row + ' [data-nsave]')].some(x => x.getAttribute('aria-busy') === 'true'), ROW, { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(600);
+      await page.evaluate(() => { nodeAct = window.__mntAct; });
+      page.answers.length = 0;
+      const rec = (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id).config.desired;
+      const mirror = { sentMeanwhile, cache: rec.stores.cache, mounts: rec.mounts.map(m => m.path) };
+      ok(sentMeanwhile === 0 && mirror.cache === '/scratch/mirror' && mirror.mounts.includes('/srv/mirror') && mirror.mounts.includes('/srv/heldshare'),
+         `a mount's Save pressed while the stores' Save is on its way waits for it, and the store and every mount are on the record after (${JSON.stringify(mirror)})`);
+    }
     await napi('/api/v1/nodes', { action: 'config', id: minted.id, config: after });
     await page.evaluate(async id => { await loadNodes(); const c = nodesConf[id]; if (c){ c.draft = null; c.dirty = false; } readMoved('nodes'); drawPanes(); }, minted.id);
     // A system folder is refused before anything is asked or saved.
