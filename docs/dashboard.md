@@ -444,7 +444,7 @@ does: `/api/revs` returns one token per thing that can change, a view
 registers what it depends on, and it is told:
 
 ```js
-onRev("phone.asks", () => phFetch());
+onRev("phone.reqs", () => phFetch());
 onRev(() => `dist:${project}`, () => loadArtifacts());
 ```
 

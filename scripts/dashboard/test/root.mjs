@@ -304,6 +304,43 @@ await section("a machine log off the node, which is the same root job", async ()
   await census(null);
 });
 
+// ---- an ask that ends as another arrives, and an answer that did not land ----
+// The page read its asks again when the count of those waiting moved, which
+// it does not when one ends as another arrives between two of its looks: the
+// new one was on no page until a reload. And an Approve whose request failed
+// left its ask off the page with the controller still waiting on it.
+await section("an ask that ends as another arrives", async () => {
+  await page.evaluate(() => openNodesTab());
+  const has = id => page.waitForFunction(i => (ph?.asks || []).some(a => a.id === i), id, { timeout: 15000 }).then(() => true, () => false);
+  const ends = await api('/api/phone', { action: 'ask', kind: 'root', why: 'the one that ends', cmd: ['true'], project: 'alpha' });
+  ok(await has(ends.body.id), 'an ask made while the page is open is read onto it');
+  const waiting = () => page.evaluate(() => revs['phone.asks']);
+  const before = await waiting();
+  // Both inside one look of the page: as many wait after as before.
+  await page.evaluate(() => clearTimeout(revTimer));
+  await api('/api/phone', { action: 'deny', id: ends.body.id });
+  const comes = await api('/api/phone', { action: 'ask', kind: 'root', why: 'the one that arrives', cmd: ['true'], project: 'alpha' });
+  await page.evaluate(() => { pollRevs().finally(reschedRevs); });
+  ok(await has(comes.body.id) && await waiting() === before,
+     `one ask ending as another arrives is read onto the page, with as many waiting as before (${before})`);
+  // The press takes the ask off the page; its request fails; the ask is back.
+  await page.waitForFunction(i => !!document.querySelector(`.ndask [data-rallow="${i}"]`), comes.body.id, { timeout: 15000 });
+  const fail = route => route.request().method() === 'POST' ? route.abort() : route.continue();
+  await page.route('**/api/phone', fail);
+  const notes0 = await page.evaluate(() => notes.length);
+  await page.click(`.ndask [data-rallow="${comes.body.id}"]`);
+  const back = await page.waitForFunction(i => !!document.querySelector(`.ndask [data-rallow="${i}"]`) && !phBusy, comes.body.id, { timeout: 15000 })
+    .then(() => true, () => false);
+  await page.unroute('**/api/phone', fail);
+  ok(back && await page.evaluate(n => notes.length > n, notes0),
+     'an Approve whose request did not land says so and leaves the ask on the page to answer');
+  ok((await api('/api/phone', { action: 'outcome', id: comes.body.id })).body.state === 'pending',
+     '...which the controller still waits on');
+  await api('/api/phone', { action: 'deny', id: comes.body.id });
+  // The failed request is the browser's own console line, not the page's.
+  page.errors = page.errors.filter(e => !/Failed to load resource|net::ERR_FAILED|NetworkError|Load failed|access control checks/.test(e));
+});
+
 ok(page.errors.length === 0, `zero console errors${page.errors.length ? ': ' + page.errors[0] : ''}`);
 if (page.errors.length) console.log(page.errors);
 await api('/api/users', { action: 'remove', name: 'visitor' });

@@ -40,6 +40,7 @@ import ipaddress
 import re
 import threading
 import time
+import traceback
 from pathlib import Path
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
@@ -858,6 +859,18 @@ def requests_open(uid=None, admin=False, project=""):
                 if r["state"] == "pending" and (uid is None or _for(r, uid, admin))]
 
 
+def asks_rev():
+    """A token for "an ask came, was answered, ended or ran out", for the
+    revisions poll: every ask kept, by its number, its moment and its state.
+    The count of those waiting stood still when one ask ended as another
+    arrived, and a page that looked before and after (a phone's, back from
+    sleep) never read the new one until it was loaded again."""
+    requests_open()                      # an ask past its wait is expired first
+    with _lock:
+        said = ",".join(f"{r['id']}:{r['at']}:{r['state']}" for r in _reqs)
+    return hashlib.sha256(said.encode()).hexdigest()[:12]
+
+
 # How long an ask that ended stays in the bell's Earlier section.
 ENDED_SHOWN_S = 86400
 
@@ -1520,6 +1533,29 @@ def decide(rid, allow, uid, name="", admin=False, session=False, at=None):
             _trust_names[key] = r.get("asker") or ""
     if not allow:
         return {"ok": True}
+    try:
+        return _carry_out(r, rid, name)
+    except Exception as e:
+        # Whatever stopped it is said to both sides: an ask left `running`
+        # with nothing running reads to its session as nobody answering.
+        traceback.print_exc()
+        return {"error": _not_run(r, e)}
+
+
+def _not_run(r, e):
+    """An approved ask ends here when carrying it out raised: its record is
+    done and failed, with the reason for the session that waits on it. The
+    sentence is handed back for whoever pressed Approve."""
+    said = f"approved, and the controller could not run it: {type(e).__name__}: {str(e)[:200]}"
+    with _lock:
+        if r["state"] == "running":
+            r.update(state="done", code=1, out=said)
+    return said
+
+
+def _carry_out(r, rid, name):
+    """What an approved ask does, by its kind: the answer for whoever
+    pressed Approve, with the ask's record written as it ends."""
     if r.get("kind") == "rebuild":
         # Answered at once and not on a thread: the rebuild is a JOB, so
         # starting it returns as soon as it is queued, and the session that
@@ -1742,7 +1778,14 @@ def decide(rid, allow, uid, name="", admin=False, session=False, at=None):
         # not hang for it. The request is `running` meanwhile, the session
         # polls its outcome, and the record is what the thread updates.
         def finish():
-            res = _root(r["node"], r["cmd"], r["why"], by=f"user:{name}")
+            try:
+                res = _root(r["node"], r["cmd"], r["why"], by=f"user:{name}")
+            except Exception as e:
+                # Nobody is left to hand it to but the record: the thread's
+                # own end would leave the ask running for good.
+                traceback.print_exc()
+                _not_run(r, e)
+                return
             with _lock:
                 r.update(state="done", out=res["out"][-8000:], code=res["code"])
         threading.Thread(target=finish, daemon=True, name=f"root-{rid}").start()

@@ -22,6 +22,12 @@ import bbapi
 from say import SAY, EXIT_DENIED, EXIT_UNANSWERED, ended, need
 
 
+# How long what a person approved may run before the verb stops waiting on
+# it, in seconds: a root command's ten minutes, its way to the node and
+# back, and a margin (phone.decide, nodes.root_wait).
+RUN_SECONDS = 720
+
+
 def outcome(auth, rid, denied, unanswered="nothing was done, and the ask is over: ask again when a person is there to answer"):
     """What became of ask #rid, once a second for up to fifteen minutes: the
     outcome once it is done. A refusal from the API ends the verb with its
@@ -29,14 +35,21 @@ def outcome(auth, rid, denied, unanswered="nothing was done, and the ask is over
     quarter hour's and what became of it, which is nothing: an ask nobody
     answered is over on the controller too and leaves the bell. Each of the
     two ends with an exit code of its own (say.EXIT_DENIED,
-    EXIT_UNANSWERED)."""
+    EXIT_UNANSWERED).
+
+    An ask a person approved is answered, however late in the quarter hour:
+    from then the wait is for what it started (RUN_SECONDS), and one that
+    has not ended by then is said as that, never as nobody answering."""
     # A read that nothing answered (a timeout, a restart) is asked again, a
     # minute's worth in a row, before the verb gives up saying the ask was
     # made and its number (one slow read ended it with a bare 'The
     # read operation timed out').
-    missed = 0
-    for _ in range(900):
+    missed = waited = ran = 0
+    while ran < RUN_SECONDS if ran else waited < 900:
         time.sleep(1)
+        waited += 1
+        if ran:
+            ran += 1
         st, o = bbapi.request("/api/phone", {"action": "outcome", "id": rid}, auth=auth)
         if st is None:
             missed += 1
@@ -52,6 +65,11 @@ def outcome(auth, rid, denied, unanswered="nothing was done, and the ask is over
             return o
         if o["state"] == "expired":
             break
+        if o["state"] == "running" and not ran:
+            ran = 1
+    if ran:
+        sys.exit(f"{SAY} ERROR: ask #{rid} was approved, and what it started has not ended after "
+                 f"{RUN_SECONDS // 60} minutes: a person reads what became of it on the Jobs page")
     ended(f"{SAY} nobody answered within fifteen minutes: {unanswered}", EXIT_UNANSWERED)
 
 

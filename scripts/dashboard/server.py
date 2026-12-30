@@ -6046,6 +6046,10 @@ def _revisions(who=None, projects=None):
         "reports": findings.reports_mtime(),
         # In memory, free to read.
         "phone.asks": len(phone.requests_open()),
+        # ...and which they are, and how each stands: what the page re-reads
+        # its asks on, since the count alone is the same after one ends and
+        # another arrives.
+        "phone.reqs": phone.asks_rev(),
         "phone.dev": phone.device_rev(),
         "toolchains": toolchains.job_rev(),
         # Google's image index read ending, landed or not; its start is not

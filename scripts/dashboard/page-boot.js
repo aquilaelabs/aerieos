@@ -802,7 +802,9 @@ function bootAway(){
   });
   // The Phone tab's data (tab-phone.js): fetched here too, because the bell
   // carries the same asks whether or not the tab is open.
-  onRev("phone.asks", () => phFetch());
+  // On which asks there are and how each stands, not on how many: as many
+  // wait after one ends and another arrives, and the new one was never read.
+  onRev("phone.reqs", () => phFetch());
   // The badge follows the count directly rather than waiting for the fetch, so
   // the tab strip is right even if the page is throttled too hard to redraw.
   onRev("phone.asks", k => setBadge(revs[k] || 0));

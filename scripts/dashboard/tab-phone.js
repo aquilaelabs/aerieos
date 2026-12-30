@@ -82,21 +82,32 @@ const mayPhone = () => true;
 // A press's ask is sent at once and its answer drawn; a read of the list
 // goes through reading(), one at a time.
 function phFetch(body, probe){
-  // An answer leaves the list the moment it is given: the server
-  // drops an allowed or denied ask at once, but this request returns only
-  // when what was allowed has run, which for a root command is minutes.
-  // The answer that comes back is the list either way.
+  // An answer leaves the list the moment it is given, before its request
+  // has come back: the answer that comes back is the list either way, and
+  // one that did not land reads it again (phSend).
+  let held = null;
   if (body && (body.action === "allow" || body.action === "deny") && ph?.asks){
+    held = ph.asks.find(a => a.id === body.id) || null;
     ph.asks = ph.asks.filter(a => a.id !== body.id);
     readMoved("phone");
     if (["phone", "nodes", "docker", "notices"].some(shown)) drawPanes();
     drawBell();
   }
-  if (body) return phSend(body);
+  if (body) return phSend(body, held);
   return reading("phone", () => phRead(probe));
 }
-async function phSend(body){
-  phLanded(await postJSON("/api/phone", {node: phNode, ...body}), true);
+// `held` is the ask an answer took off the page as it was pressed.
+async function phSend(body, held){
+  const j = await postJSON("/api/phone", {node: phNode, ...body});
+  phLanded(j, true);
+  // An answer that did not land left its ask off this page with the
+  // controller still waiting on it, and nothing moves there to read it back
+  // on: the ask is put back to answer, and the list read again, which says
+  // whether it still waits.
+  if (j.error && held && ph?.asks){
+    if (!ph.asks.some(a => a.id === held.id)) ph.asks = [...ph.asks, held];
+    phFetch();
+  }
   readMoved("phone");
   // The Nodes tab draws the root asks from the same answer, and the Docker
   // tab the rebuild ones.
