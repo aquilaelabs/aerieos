@@ -1329,8 +1329,8 @@ await section("the configuration plane on the row", async () => {
     // Looked at once the press has ended and the page come to rest, not at
     // the first moment it reads right: the reload inside the save draws the
     // draft before the answer's own handling drops it.
-    await page.waitForFunction(row => document.querySelector(row + ' [data-nsave]')?.textContent.trim() === 'Save', ROW, { timeout: 8000 }).catch(() => {});
-    await page.waitForTimeout(1200);
+    await page.waitForFunction(row => ![...document.querySelectorAll(row + ' [data-nsave]')].some(x => x.getAttribute('aria-busy') === 'true'), ROW, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(600);
     const typedKept = await page.evaluate(row => {
       const b = document.querySelector(row + ' [data-nsave]');
       return document.querySelector(row + ' [data-k="store:data"]')?.value === '/srv/typed-meanwhile' && !!b && !b.disabled;
@@ -1788,8 +1788,8 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       await page.waitForFunction(id => nodeOf(id)?.config?.room_floor_gb === 30, minted.id, { timeout: 15000 }).catch(() => {});
       // Looked at once the press has ended and the page come to rest: the
       // reload inside the save draws the draft before the save's end drops it.
-      await page.waitForFunction(save => document.querySelector(save)?.textContent.trim() === 'Save', SAVE, { timeout: 8000 }).catch(() => {});
-      await page.waitForTimeout(1500);
+      await page.waitForFunction(save => document.querySelector(save)?.getAttribute('aria-busy') !== 'true', SAVE, { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(600);
       const sect = await page.evaluate(([m, f, save, id]) => ({ typed: document.querySelector(m)?.value, saved: document.querySelector(f)?.value,
         awake: document.querySelector(save)?.disabled === false, draft: nodesConf[id]?.draft?.['room.room_mem_pct'] ?? null,
         record: nodeOf(id)?.config?.room_mem_pct ?? null }), [M, F, SAVE, minted.id]);
