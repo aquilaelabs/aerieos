@@ -17271,6 +17271,11 @@ def main():
     # word and the certificates ran out some ninety days later.
     threading.Thread(target=nginxproxy.renew_loop, args=(containers, devactions, devapp),
                      name="nginx-acme", daemon=True).start()
+    # The port taken before the start is counted as one: a start that cannot
+    # have it ends here, having come up as nothing, and the start after it
+    # is not held for a shutdown that was not clean. Read after the bind,
+    # nothing is answered until serve_forever below.
+    srv = Server(("0.0.0.0", PORT), Handler)
     # A bare-metal install's start held or not, read now, and
     # the clean-shutdown marker written when the service stops it cleanly.
     if BARE_METAL:
@@ -17287,7 +17292,7 @@ def main():
             held.shutdown_clean()
             raise SystemExit(0)
         signal.signal(signal.SIGTERM, _on_term)
-    Server(("0.0.0.0", PORT), Handler).serve_forever()
+    srv.serve_forever()
 
 
 if __name__ == "__main__":

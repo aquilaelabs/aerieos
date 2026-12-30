@@ -152,8 +152,11 @@ await section("a bare-metal install's first run", async () => {
   // under the first process.
   const ctrls = [];
   process.on('exit', () => ctrls.forEach(p => { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } }));
-  const controller = async (kind, { noOwner = false } = {}) => {
-    const w = `${DIR}/firstrun-${kind}`;
+  // `as` names its directory where a second of a kind runs beside the
+  // first; `takenFirst` has its first start meet a port already taken, the
+  // way a whole run's load makes it now and then.
+  const controller = async (kind, { noOwner = false, as = kind, takenFirst = false } = {}) => {
+    const w = `${DIR}/firstrun-${as}`;
     rmSync(w, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     for (const d of ['config', 'workspace', 'home']) mkdirSync(`${w}/${d}`, { recursive: true });
     const env = { ...process.env, DASHBOARD_STATE: `${w}/config`, WORKSPACE: `${w}/workspace` };
@@ -165,10 +168,12 @@ await section("a bare-metal install's first run", async () => {
     // it in that gap: the server then ends on Address already in use.
     // Started again on another port when that is what ended it,
     // three times at most; any other end is the answer, its log saying why.
-    let proc, base;
-    for (let tries = 1; ; tries++){
+    let proc, base, tries = 1;
+    for (; ; tries++){
       const from = (() => { try { return readFileSync(`${w}/server.log`, 'utf8').length; } catch { return 0; } })();
       const port = await freePort();
+      const taken = takenFirst && tries === 1 ? await new Promise((res, rej) => {
+        const s = createServer(); s.once('error', rej); s.listen(port, '0.0.0.0', () => res(s)); }) : null;
       const out = openSync(`${w}/server.log`, 'a');
       proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
         ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`,
@@ -183,7 +188,8 @@ await section("a bare-metal install's first run", async () => {
       base = `http://127.0.0.1:${port}`;
       // Its own server, which under a whole run's load took more than 30 s to
       // answer; when it never does, its log says why, not "fetch failed".
-      const up = await until(async () => ended || (await fetch(`${base}/login`)).status === 200, 90000, 250);
+      const up = await until(async () => ended || (!taken && (await fetch(`${base}/login`)).status === 200), 90000, 250);
+      if (taken) await new Promise(res => taken.close(res));
       const log = (() => { try { return readFileSync(`${w}/server.log`, 'utf8'); } catch { return ''; } })();
       if (up && !ended) break;
       if (ended && tries < 3 && /Address already in use/.test(log.slice(from))) continue;
@@ -207,7 +213,7 @@ await section("a bare-metal install's first run", async () => {
         { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }) };
     };
     const finish = () => post('/api/settings', { set: { setup_done: true } });
-    return { base, proc, enroll, finish, land: () => post('/api/move-land', {}), stop: () => proc.kill('SIGTERM') };
+    return { base, proc, enroll, finish, tries, land: () => post('/api/move-land', {}), stop: () => proc.kill('SIGTERM') };
   };
 
   // The own machine's disks: the stick it runs from, three
@@ -815,13 +821,26 @@ await section("a bare-metal install's first run", async () => {
   const h0 = await page.evaluate(() => state?.held || null);
   ok(h0 && h0.held === false && h0.armed === false, `a bare-metal install's first start is not held (${JSON.stringify(h0)})`);
   const bmH = { Authorization: 'Basic ' + Buffer.from(`${OWNER.username}:${OWNER.password}`).toString('base64'), 'Content-Type': 'application/json' };
-  const bmApi = async (path, body) => (await fetch(bm.base + path, body === undefined ? { headers: bmH } : { method: 'POST', headers: bmH, body: JSON.stringify(body) })).json();
+  const bmApiOf = base => async (path, body) => (await fetch(base + path, body === undefined ? { headers: bmH } : { method: 'POST', headers: bmH, body: JSON.stringify(body) })).json();
+  const bmApi = bmApiOf(bm.base);
   const armed = await bmApi('/api/v1/nodes', { action: 'hold-next', on: true });
   const h1 = await bmApi('/api/status');
   ok(armed.ok && armed.armed === true && h1.held?.armed === true, `Hold the next start arms the restart after this one (${JSON.stringify(armed)})`);
   await bmApi('/api/v1/nodes', { action: 'hold-next', on: false });
   const started = await bmApi('/api/v1/nodes', { action: 'start-held' });
   ok(started.ok && /not held/.test(started.note || ''), `Start with nothing held says so (${JSON.stringify(started)})`);
+  // A start that could not have its port came up as nothing: the start
+  // after it is not held for a shutdown that was not clean. Counted before
+  // the port was taken, it was, and this suite's own second try at a port
+  // (above) then met a held controller: a walk that spoke of the old
+  // system's disks, and a Start with something to lift.
+  {
+    const again = await controller('bare', { as: 'bare-port', takenFirst: true });
+    const h = (await bmApiOf(again.base)('/api/status')).held || null;
+    ok(again.tries === 2 && h && h.held === false && !(h.why || []).length,
+       `a bare-metal start that could not take its port is not counted as one: the start after it is not held (${JSON.stringify({ tries: again.tries, held: h })})`);
+    again.stop();
+  }
   // ...and holding the next start is an action of its own in Advanced, as
   // Reboot is: its row says while it is armed and its button takes it back,
   // with no tick that writes on its click and nothing in the page's head.
