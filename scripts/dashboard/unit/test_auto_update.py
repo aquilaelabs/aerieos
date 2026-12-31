@@ -21,6 +21,17 @@ class World(unittest.TestCase):
     def setUp(self):
         nodes.configure(state=tempfile.mkdtemp())
         nodes._auto_tried.clear()
+        # An unsigned build unless a test says otherwise, and never whatever
+        # stands in the tree's own scripts/agent/agent.sig: another test of
+        # this tier signs the tree's agent there for a moment
+        # (test_agent_release_sig), under a key of its own, and a test here
+        # that named a signature and no key read that key as the build's, a
+        # key its node had not pinned, so nothing was sent (three tests
+        # failing in a whole run and passing alone).
+        for name, said in (("agent_sig", lambda digest=None: ""), ("agent_sig_key", lambda: ""), ("agent_spare_said", dict)):
+            p = mock.patch.object(nodes, name, said)
+            p.start()
+            self.addCleanup(p.stop)
         mint = nodes.enroll_mint("user:test", "box")
         nodes.enroll(nodes.authenticate(mint["token"]), {"cpu": 2, "mem_mb": 4096, "arch": "x86_64",
                                                          "system": "linux", "session": {"up": True, "user": "b"}},
