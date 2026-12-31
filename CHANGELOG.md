@@ -25,6 +25,7 @@
 - A new space with no commit yet files a bug and shows its version at once: each read of its history waited half a second to fail again, two seconds for a bug and four for the version. (512bf46, 7820ab3)
 - The Spaces tour's ring stands around the part of a card's back it is about on a slow machine too: it was drawn a moment after the card began to turn, whether or not the turn had ended, and could stand narrower than the part and beside it. (73dc3b9)
 - A space's settings opened again right after a Save show what was saved: the bar says Saving until the page holds it, where on a slow controller the old value came back and the next Save was refused as changed by someone else (8280cf0)
+- What a press changed shows on a page still on its first read: a tool pack or an app added in the Library gets its card, where on a slow controller the page could go on showing the moment before the press until something else read it again (709b4cd)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
