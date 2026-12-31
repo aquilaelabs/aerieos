@@ -1,7 +1,7 @@
-"""A container compose is replacing is not a part of its instance: while a
-service's container is made again the old one stands for a second beside
-the new, stopped and renamed to its own id before its name, and a list read
-in that second said the row was partly up, 1 of 2."""
+"""The container that stands aside while compose makes a service's container
+again is not a part of its instance: for a second there are two, one under
+the service's name and one named for a container's id before that name, and
+a list read in that second said the row was partly up, 1 of 2."""
 import os
 import sys
 import unittest
@@ -18,7 +18,13 @@ class Replaced(unittest.TestCase):
     def names(self, cs):
         return [x["name"] for x in devapp._not_replaced(cs)]
 
-    def test_the_old_container_of_a_recreate_is_left_out(self):
+    def test_the_new_container_not_yet_named_is_left_out(self):
+        # As compose 5 does it, seen at a daemon: the new one created under
+        # the id's name while the old runs, then the old dead a moment.
+        self.assertEqual(self.names([c("c693a96be190_app-web-1", "created"), c("app-web-1", "running")]), ["app-web-1"])
+        self.assertEqual(self.names([c("c693a96be190_app-web-1", "created"), c("app-web-1", "dead")]), ["app-web-1"])
+
+    def test_the_old_container_moved_aside_is_left_out(self):
         self.assertEqual(self.names([c("0a1b2c3d4e5f_app-web-1", "exited"), c("app-web-1", "running")]), ["app-web-1"])
         self.assertEqual(self.names([c("0a1b2c3d4e5f_app-web-1", "removing"), c("app-web-1", "created")]), ["app-web-1"],
                          "the new one not up yet: the old is still not a part")

@@ -1755,11 +1755,14 @@ def containers():
 
 
 def _not_replaced(cs):
-    """`cs` without the containers compose is replacing that moment: while
-    it makes a service's container again (an update, a rebuild) the old one
-    stands for a second beside the new, stopped and renamed to its own id
-    before its name (0a1b2c3d4e5f_app-web-1), and a list read in that second
-    counted it as a part that was down: a row said partly up, 1 of 2, as
+    """`cs` without the container that stands aside while compose makes a
+    service's container again (an update, a rebuild). For a second there are
+    two: one under the service's name and one named for a container's id
+    before that name (0a1b2c3d4e5f_app-web-1). Compose today makes the new
+    one under that name, created and not started, while the old still runs,
+    then removes the old and gives the new its name; an older compose moved
+    the old one aside under it. Either way a list read in that second
+    counted two parts with one down, and a row said partly up, 1 of 2, as
     its update ended. One not running, named so after another in the list,
     is not a part of the instance."""
     names = {c.get("name", "") for c in cs}
