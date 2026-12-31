@@ -51,11 +51,18 @@ def fails_and_causes(logs):
     stopped with no check failed says how many had passed and the last of
     them; one whose part shows neither a failed check nor an error it knows,
     and did not end with every check passed, says the last line it printed,
-    so no flake is on record with nothing of how it failed."""
+    so no flake is on record with nothing of how it failed. An error line
+    that checks went on passing after was not what the part stopped on, and
+    a part that ended with every check passed stopped on nothing: a suite
+    that checks a refusal prints the refused verb's own ERROR line in every
+    run, and that line, from the first engine's clean part, was on record
+    as the stop of a suite that failed somewhere else (wiki, 21 times)."""
     out, lasts = {}, {}
 
     def close(suite, check, cause, passed, last, tail, clean):
         if not suite or suite in out:
+            return
+        if check is None and clean:
             return
         if check is None and cause:
             cause += (f" (after {passed} checks passed, the last '{last}')" if passed
@@ -87,8 +94,11 @@ def fails_and_causes(logs):
                     if line.startswith("FAIL") and check is None:
                         check = " ".join(line[4:].split())[:200]
                     elif cause is None and (WAITED.match(line) and check is not None or STOPPED.match(line)):
-                        cause = " ".join(line.split())[:240]
-                    elif line.startswith("PASS") and check is None and cause is None:
+                        # ...and one after the part's total is a stop still (a suite ended for its time).
+                        cause, clean = " ".join(line.split())[:240], False
+                    elif line.startswith("PASS") and check is None:
+                        # Still passing: whatever error line came before was said in passing.
+                        cause = None
                         passed, last = passed + 1, " ".join(line[4:].split())[:80]
                 close(suite, check, cause, passed, last, tail, clean)
         except OSError:

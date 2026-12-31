@@ -137,6 +137,29 @@ class Record(unittest.TestCase):
         self.assertIn("the run's log kept nothing of how it failed",
                       flakes.said([(1794700000, "x", "8", "1", "", "")], "x"))
 
+    def test_an_error_line_checks_went_on_passing_after_is_not_the_stop(self):
+        # A suite that checks a refusal prints the refused verb's own ERROR
+        # line in every run. From the first engine's clean part it was on
+        # record as the stop of a suite that failed in another engine, with
+        # that part's count of checks (wiki: "no page called 'Faq'", 21 times).
+        p = os.path.join(self.d, "worker-4.log")
+        said = f"{product.said} ERROR: no page called 'Faq' in alpha's wiki\n"
+        with open(p, "w") as f:
+            f.write("[dashboard-test] == wiki.mjs [chromium] ==\nPASS  one\n" + said + "PASS  held, not written\n2 passed, 0 failed\n"
+                    "[dashboard-test] == wiki.mjs [firefox] ==\nPASS  [firefox] one\n" + said + "PASS  [firefox] held, not written\n"
+                    "page.click: Timeout 30000ms exceeded.\n"
+                    "[dashboard-test] == pending.mjs ==\nPASS  one\n" + said + "PASS  two\n2 passed, 0 failed\n"
+                    "[dashboard-test] == slow.mjs ==\nPASS  one\n1 passed, 0 failed\n"
+                    f"{product.said} ERROR: slow.mjs took longer than its limit and was ended\n"
+                    "[dashboard-test] == verb.mjs ==\nPASS  one\n" + said)
+        got = flakes.fails_and_causes([p])
+        self.assertEqual(got["wiki"], ("", "page.click: Timeout 30000ms exceeded. "
+                                           "(after 2 checks passed, the last '[firefox] held, not written')"))
+        self.assertNotIn("pending", got, "every check passed: it stopped on nothing")
+        self.assertIn("took longer than its limit", got["slow"][1], "a stop after the total is a stop still")
+        self.assertIn("no page called 'Faq'", got["verb"][1], "the last thing a part said, with no check after it, is its stop")
+        self.assertIn("(after 1 checks passed, the last 'one')", got["verb"][1])
+
     def test_the_load_on_record_is_the_one_the_workers_ran_under(self):
         # Measured as the workers end, before the reruns, and handed to the
         # record: read at the end of the run it was the load of a machine
