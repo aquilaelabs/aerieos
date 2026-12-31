@@ -75,7 +75,8 @@ function nbRulesView({$, nb, project}){
       const editing = ed && ed.i === i;
       const here = !off.has(g.name);
       return `
-        <details class="bug chev grule${editing ? " editing" : ""}" data-gi="${i}"${editing ? " open" : sectAttr(`rules:global:${project}|${g.name || i}`)}>
+        <details class="bug chev grule${editing ? " editing" : ""}" data-gi="${i}" data-key="${
+            editing || !g.name ? `gedit:${i}` : esc(`global:${g.name}`)}"${editing ? " open" : sectAttr(`rules:global:${project}|${g.name || i}`)}>
           <summary><span class="btitle">${esc(g.name || "(new)")}</span>
             <span class="rlkind ${cond(g) ? "cond" : ""}">${cond(g) ? "on its triggers" : "every session"}</span>
             <span class="pill">global</span>${
@@ -122,8 +123,8 @@ function nbRulesView({$, nb, project}){
       const d = nb.ruleData, was = d?.global;
       if (!drawn || !was) return null;
       d.global = drawn(was.map(g => ({...g})));
-      drawRules();
-      return () => { if (nb.ruleData === d){ d.global = was; drawRules(); } };
+      drawRules(true);
+      return () => { if (nb.ruleData === d){ d.global = was; drawRules(true); } };
     };
     const j = await nb.writing(() => drawNow(now, () => postJSON("/api/global-rules", {action: "save",
       rules: own.map(g => ({name: g.name, text: g.text, paths: g.paths || [], words: g.words || [],
@@ -147,12 +148,18 @@ function nbRulesView({$, nb, project}){
   function ruleStage(fn){
     nb.rulePending = (nb.rulePending || (nb.ruleData?.rules || [])).map(r => ({...r}));
     fn(nb.rulePending);
-    drawRules();
+    drawRules(true);
     nb.syncSave();
   }
 
 
-  function drawRules(){
+  // `whole` is what a press passes: the box written whole, as it always was
+  // (a form put away, a Revert's fields back). A read's draw (the rules
+  // read again, the code base's numbers landing, what a session is sent
+  // changing because one filed a bug) is patched into what is there:
+  // written whole, a rule being typed was a new field each time, the focus
+  // on the page and the next keys lost.
+  function drawRules(whole = false){
     nb.briefingHead();
     const box = $("rulesBox");
     if (!box) return;
@@ -175,7 +182,8 @@ function nbRulesView({$, nb, project}){
       <div class="addline"><div class="hint">How you want this space worked on. A session reads these at the start and cannot change yours.</div>
       ${ro ? "" : `<div class="addbar ctlrow" data-add="rule"><button type="button" id="rlAdd">Add a rule</button></div>`}</div>
       <div class="field" id="rlList">${rows.map((r, i) => `
-        <details class="bug chev rulerow${nb.ruleEditing.has(i) ? " editing" : ""}" data-i="${i}"${
+        <details class="bug chev rulerow${nb.ruleEditing.has(i) ? " editing" : ""}" data-i="${i}" data-key="${
+            nb.ruleEditing.has(i) || !r.name ? `edit:${i}` : esc(`rule:${r.name}`)}"${
             nb.ruleEditing.has(i) || nb.ruleOpen.has(i) ? " open" : ""}>
           <summary>
             <span class="btitle rlNameRO">${esc(r.name || "(unnamed)")}</span>
@@ -244,8 +252,8 @@ function nbRulesView({$, nb, project}){
       what: () => "the edited rules",
       save: async () => (await saveRules()) ? "" : null,
       revert: () => { nb.rulePending = null; nb.globalOffPending = null; nb.globalEditing = null;
-                      nb.ruleEditing.clear(); nb.ruleOpen.clear(); nb.ruleWas.clear(); drawRules(); }});
-    drawHTML(box, nb.codebaseSection()
+                      nb.ruleEditing.clear(); nb.ruleOpen.clear(); nb.ruleWas.clear(); drawRules(true); }});
+    (whole ? drawWhole : patch)(box, nb.codebaseSection()
       + nb.briefSection()
       + docSection("briefing", "rules", briefTitle("rules"),
       rows.length ? `${rows.length}` : "none", clash + body + nb.sectBar("briefing:rules"),
@@ -256,7 +264,7 @@ function nbRulesView({$, nb, project}){
       // Last, because it CONTAINS the two above: the rules in full, then the
       // open roadmap and bugs. Reading it before them is reading the summary
       // before the thing.
-      + nb.preambleSection());
+      + nb.preambleSection(), true);
     const keep = box.querySelector("#rlKeepTheirs"), mine = box.querySelector("#rlUseMine");
     // Their list, my edits dropped: the staged copy and the band go first,
     // or the read drew nothing over a dirty list, the band stayed, and the
@@ -301,7 +309,7 @@ function nbRulesView({$, nb, project}){
       if (ed) ed.onclick = () => {
         const r = (nb.rulePending || nb.ruleData?.rules || [])[i];
         nb.ruleWas.set(i, {...r, paths: [...(r.paths || [])], words: [...(r.words || [])], refuse: [...(r.refuse || [])]});
-        nb.ruleEditing.add(i); nb.ruleOpen.add(i); drawRules();
+        nb.ruleEditing.add(i); nb.ruleOpen.add(i); drawRules(true);
       };
       // Back to reading it, as it read before Edit. If that leaves the list
       // exactly as it is on disk there is nothing staged any more, and the
@@ -321,7 +329,7 @@ function nbRulesView({$, nb, project}){
           (r.paths || []).join(","), (r.words || []).join(","), r.doc || "", r.check || "",
           (r.refuse || []).join(","), r.replaces || "", r.why || ""]));
         nb.rulePending = seen(rs) === seen(nb.ruleData?.rules || []) ? null : rs;
-        drawRules(); nb.syncSave();
+        drawRules(true); nb.syncSave();
       };
       // The same tween the bug reports open with, bound on the summary
       // rather than toggle, which fires after the browser has snapped it.
@@ -355,15 +363,15 @@ function nbRulesView({$, nb, project}){
         const was = new Set(gs.filter(x => x.off_here).map(x => x.name));
         const same = off.size === was.size && [...off].every(n => was.has(n));
         nb.globalOffPending = same ? null : off;
-        drawRules(); nb.syncSave();
+        drawRules(true); nb.syncSave();
       };
       // Off or on everywhere, and Remove, show on the press: the row flips
       // or goes, and comes back saying why if the server refuses.
       on(".grEvery", () =>
         saveGlobal((own, shippedOff) => { if (g.disabled) shippedOff.delete(g.name); else shippedOff.add(g.name); },
                    rows => rows.map(x => x.builtin && x.name === g.name ? {...x, disabled: !g.disabled} : x)));
-      on(".grEdit", () => { nb.globalEditing = {i, r: {...g, paths: [...(g.paths || [])], words: [...(g.words || [])]}}; drawRules(); });
-      on(".grCancel", () => { nb.globalEditing = null; drawRules(); });
+      on(".grEdit", () => { nb.globalEditing = {i, r: {...g, paths: [...(g.paths || [])], words: [...(g.words || [])]}}; drawRules(true); });
+      on(".grCancel", () => { nb.globalEditing = null; drawRules(true); });
       on(".grRm", async () => {
         if (!await askYes(`Remove the global rule ${g.name}? Every space's sessions stop being handed it.`)) return;
         return saveGlobal(own => { const k = own.findIndex(x => x.name === g.name); if (k >= 0) own.splice(k, 1); },
@@ -389,7 +397,7 @@ function nbRulesView({$, nb, project}){
       });
     });
     const addG = $("grAddHere");
-    if (addG) addG.onclick = () => { nb.globalEditing = {i: -1, r: {name: "", text: "", paths: [], words: []}}; drawRules(); };
+    if (addG) addG.onclick = () => { nb.globalEditing = {i: -1, r: {name: "", text: "", paths: [], words: []}}; drawRules(true); };
   }
 
   // Typed into rather than redrawn: a repaint on every keystroke would take
@@ -435,14 +443,14 @@ function nbRulesView({$, nb, project}){
     nb.globalOffPending = null;
     nb.ruleEditing.clear();                   // written: back to reading them
     nb.ruleOpen.clear(); nb.ruleWas.clear();
-    drawRules();
+    drawRules(true);
     return true;
   }
   // Somebody else wrote these rules while they were open here. Nothing is
   // written and nothing typed is dropped: the staged copy stays, and the
   // band puts the choice where the rules are.
   const postRules = nbPoster(nb, "/api/rules", {proj: () => project, hold: false,
-    conflict: j => { nb.ruleClash = j.conflict.current; drawRules(); return j; }});
+    conflict: j => { nb.ruleClash = j.conflict.current; drawRules(true); return j; }});
 
   return {loadRules, drawRules, saveRules, ruleDirty};
 }

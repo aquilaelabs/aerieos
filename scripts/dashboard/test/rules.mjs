@@ -94,6 +94,35 @@ await page.fill('#rulesBox .rulerow .rlName', 'voice');
 await page.fill('#rulesBox .rulerow .rlText', 'No em dashes.');
 ok((await page.$eval('#rulesBox .rulerow .rlkind', e => e.textContent)).includes('every session'),
    'a rule with no trigger is one every session gets');
+// A rule being typed keeps its field when what a session is sent changes
+// under it (another session files a bug, and the view's read draws again):
+// written whole, the field was a new one each time, the focus on the page
+// and the next keys lost.
+await section("a rule being typed keeps its field while another session files a bug", async () => {
+  await page.click('#rulesBox .rulerow .rlText');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Not on a Fri');
+  await page.evaluate(() => { document.querySelector('#rulesBox .rulerow .rlText').__kept = 1;
+    document.querySelectorAll('#rulesBox button, #rulesBox summary').forEach(b => { b.__kept = 1; }); });
+  // What a session is sent says how many bugs are open: the line that moves.
+  const line = () => page.evaluate(() => (/bug tracker with \d+ open/.exec(document.querySelector('#rulesBox')?.textContent || '') || [''])[0]);
+  const was = await line();
+  const filed = await (await fetch(URL.replace(/\/$/, '') + '/api/bugs', { method: 'POST', headers: OWNER,
+    body: JSON.stringify({ project: 'alpha', action: 'add', title: 'filed while a rule is typed' }) })).json();
+  // Drawn again with the news, by the view's own read.
+  const drawn = await page.waitForFunction(w => { const t = (/bug tracker with \d+ open/.exec(document.querySelector('#rulesBox')?.textContent || '') || [''])[0]; return t && t !== w; },
+    was, { timeout: 30000, polling: 250 }).then(() => true, () => false);
+  await page.keyboard.type('day.');
+  const got = await page.evaluate(() => { const t = document.querySelector('#rulesBox .rulerow .rlText');
+    const all = [...document.querySelectorAll('#rulesBox button, #rulesBox summary')];
+    return { same: t?.__kept === 1, focus: document.activeElement === t, value: t?.value, fresh: all.filter(b => b.__kept !== 1).length }; });
+  ok(!filed.error && drawn && got.same && got.focus && got.value === 'No em dashes. Not on a Friday.' && got.fresh === 0,
+     `the field being typed in is the same one after the view drew the news, the focus and every key kept, and no button of the box is a new one (${JSON.stringify({ drawn, was, now: await line(), ...got })})`);
+  await page.fill('#rulesBox .rulerow .rlText', 'No em dashes.');
+  // The bug filed for this is closed again: the files below count what is open.
+  const id = (filed.bugs || []).find(x => x.title === 'filed while a rule is typed')?.id;
+  if (id) await fetch(URL.replace(/\/$/, '') + '/api/bugs', { method: 'POST', headers: OWNER, body: JSON.stringify({ project: 'alpha', action: 'remove', id }) });
+});
 await page.click('#rlAdd');
 await page.waitForFunction(() => document.querySelectorAll('#rulesBox .rulerow').length === 2,
                            { timeout: 10000 });

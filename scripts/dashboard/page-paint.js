@@ -365,6 +365,17 @@ function patchInto(el, html){
   patchKids(el, t.content);
 }
 
+// A surface that reads patch written whole this once, and recorded as any
+// draw of it is: for a draw a press asked for, where what the press opened
+// in it by hand (a box asking its question, a form) is meant to go with the
+// rest. The draw after it is a patch again, so what a read brings next
+// keeps the buttons and menus this one wrote.
+function drawWhole(el, html, quiet = false){
+  if (!el) return false;
+  painted.delete(el);
+  return patch(el, html, quiet);
+}
+
 // The next draw of the surface holding `el` writes it all again rather than
 // patching it: for a form a save is done with (a secret saved is drawn as
 // set, its field empty to type a replacement into), where what the person
