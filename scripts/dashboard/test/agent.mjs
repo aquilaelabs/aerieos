@@ -448,8 +448,12 @@ try {
   const live = await until(async () => {
     const n = await nodeById(minted.id);
     return n && n.live && n.reported.sample ? n : null;
-  }, 60000);
-  ok(live !== null, 'the agent dials in: the row is live and carries a sample');
+  }, 120000);
+  // Never there, it says where the agent had got to: eight gates failed here
+  // under load on the bare sentence, with nothing to tell a slow listing
+  // from an agent that died.
+  ok(live !== null, `the agent dials in: the row is live and carries a sample${live ? '' : ` (the agent ${agent.exitCode === null ? 'still runs' : `exited ${agent.exitCode}`}; its log ends: ${
+    agentLog().trim().split('\n').slice(-5).join(' / ').slice(-500) || 'nothing'})`}`);
   const s = live?.reported?.sample || {};
   ok(typeof s.cpu_pct === 'number' && s.mem_mb > 0 && s.mem_used_mb > 0
      && s.stores && 'data' in s.stores && s.running === 0,
