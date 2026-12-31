@@ -224,6 +224,31 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
   // The first-use tour would stand over every page a suite looks at:
   // off unless the suite asks for it.
   if (!tour) await ctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
+  // The last presses the page was given, for a wait that times out after one
+  // (page.timedOut): where the mouse went down, where it came up, whether
+  // what was pressed was still on the page and alive by then, and whether a
+  // click came of it. A press that did nothing under load read the same as a
+  // page that was slow to answer it. Kept on the document, so the page's own
+  // names (surface.mjs) are as they were.
+  await ctx.addInitScript(() => {
+    const said = e => !e?.tagName ? "?" : e.tagName.toLowerCase() + (e.id ? "#" + e.id : "")
+      + Object.keys(e.dataset || {}).slice(0, 2).map(k => `[${k}=${String(e.dataset[k]).slice(0, 24)}]`).join("")
+      + (e.matches?.(":disabled") ? " (disabled)" : "");
+    const log = [];
+    let cur = null;
+    Object.defineProperty(document, "__bbPresses", { value: () => log.map(p => ({ ago: Date.now() - p.at, down: p.down, up: p.up, click: p.click,
+      // With no up to say it at, as they are when asked: a control that went dead under the mouse is sent no up at all.
+      left: p.left ?? (p.el ? !p.el.isConnected : false), dead: p.dead ?? !!p.el?.closest?.(":disabled") })) });
+    const on = (t, f) => document.addEventListener(t, f, true);
+    on("mousedown", e => { cur = { at: Date.now(), down: said(e.target), el: e.target }; log.push(cur); if (log.length > 6) log.shift(); });
+    on("mouseup", e => { if (!cur) return;
+      cur.up = e.target === cur.el ? "the same" : said(e.target);
+      cur.left = !cur.el.isConnected; cur.dead = !!cur.el.closest?.(":disabled"); });
+    on("click", e => {
+      if (cur && cur.up && !cur.click) cur.click = e.target === cur.el ? "the same" : said(e.target);
+      else { log.push({ at: Date.now(), down: null, click: said(e.target) }); if (log.length > 6) log.shift(); }
+      cur = null; });
+  });
   const page = await ctx.newPage();
   // Every wait in this suite is a guess about how long a poll, a subprocess and
   // a repaint take on THIS box, and this box also runs CI, the live dashboard
@@ -295,6 +320,13 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
                     open: [...document.querySelectorAll("dialog[open], .modal:not([hidden])")].map(d => d.id).slice(0, 4) } : {}),
       }), typeof sel === "string" ? sel : null);
       console.log(`[${what}] timed out; the page at that moment: ` + JSON.stringify(seen));
+      // ...and the presses before it, the newest last: one whose click never
+      // came says whether what was pressed left the page or went dead under it.
+      const presses = await page.evaluate(() => (document.__bbPresses?.() || []).slice(-3).map(p => `${p.ago} ms before: `
+        + (p.down === null ? `a click with no press of the mouse before it, on ${p.click}`
+          : `down on ${p.down}, ${p.up === undefined ? "no up reached the page" : "up on " + p.up}`
+            + `${p.left ? ", and what was pressed had left the page" : ""}${p.dead ? ", and what was pressed was disabled" : ""}, ${p.click ? "click on " + p.click : "NO click"}`)));
+      if (presses.length) console.log(`[${what}] the last presses: ` + presses.join(" | "));
     } catch { /* the page may be gone, which is its own answer */ }
     if (page.errors?.length)
       console.log(`[${what}] console errors so far: ` + page.errors.slice(-3).join(" | "));

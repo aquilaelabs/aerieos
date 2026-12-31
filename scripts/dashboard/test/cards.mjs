@@ -2852,7 +2852,12 @@ await section("Saving and interrupting are two decisions, and only one of them i
     const held = await page.$eval('.rnbar[data-rnbar="build"]', b => ({ word: b.querySelector('[data-rnsave]').getAttribute('aria-busy') === 'true' && b.querySelector('[data-rnsave]').getAttribute('aria-label'),
       dead: [...b.querySelectorAll('[data-rnsave],[data-rnrevert]')].every(x => x.disabled), waiting: window.__heldRefresh.length > 0 }));
     await page.evaluate(() => { refresh = window.__realRefresh; const held = window.__heldRefresh; window.__heldRefresh = null; held.forEach(go => go()); });
-    await page.waitForFunction(() => document.querySelector('.rnbar[data-rnbar="build"] .state').textContent === 'Saved', null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector('.rnbar[data-rnbar="build"] .state').textContent === 'Saved', null, { timeout: 15000,
+      // What the bar says instead, whether the form is still up, and what is still being read.
+      tell: () => { const b = document.querySelector('.rnbar[data-rnbar="build"]');
+        return { bar: !!b, state: b?.querySelector('.state')?.textContent, save: b?.querySelector('[data-rnsave]')?.outerHTML.slice(0, 160), field: document.getElementById('rnBuildCmd')?.value,
+                 form: !document.getElementById('rnmodal')?.hidden, stillHeld: window.__heldRefresh?.length ?? 'let go', swapped: refresh !== window.__realRefresh,
+                 out: [...readings].filter(([, r]) => r.busy).map(([k, r]) => `${k} for ${Date.now() - r.at} ms`) }; } });
     ok(/Saving/.test(held.word) && held.dead && held.waiting,
        `...its verbs dead and the button busy, saying Saving, while the read is held (${JSON.stringify(held)}), then Saved`);
     await page.fill('#rnBuildCmd', wasBuild);
