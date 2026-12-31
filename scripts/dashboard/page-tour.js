@@ -365,16 +365,30 @@ function tourKeepSample(on){
   tourWatch.observe(pane, {childList: true, subtree: true});
 }
 
+// The step drawn once a card has turned over: when its turn has ended, and
+// no sooner than the turn takes. A count of milliseconds alone drew the ring
+// around the part where it stood mid-turn, on a machine whose turn began
+// late or ran long: narrower than the part and beside it.
+function tourAfterTurn(){
+  const go = () => { if (tourKind) tourDraw(); };
+  setTimeout(() => {
+    const turning = [...document.querySelectorAll(`${TOUR_PANE} .pcard > .pcface`)]
+      .flatMap(f => f.getAnimations()).filter(a => a instanceof CSSTransition);
+    if (turning.length) Promise.allSettled(turning.map(a => a.finished)).then(go);
+    else go();
+  }, 480);
+}
+
 function tourDraw(){
   const ring = $("tourRing"), card = $("tourCard");
   const s = tourSteps[tourI], last = tourI === tourSteps.length - 1;
   // A real card turned over for a step about its back, drawn once it has
   // turned; and turned back for any other step.
   if (!s.flip) tourFlip(false);
-  else if (tourFlip(true)){ ring.hidden = true; return setTimeout(() => { if (tourKind) tourDraw(); }, 480); }
+  else if (tourFlip(true)){ ring.hidden = true; return tourAfterTurn(); }
   // ...and a step's example ringed at the part the step is about.
   const box = tourSample(s);
-  if (box?.dataset.turning){ box.dataset.turning = ""; ring.hidden = true; return setTimeout(() => { if (tourKind) tourDraw(); }, 480); }
+  if (box?.dataset.turning){ box.dataset.turning = ""; ring.hidden = true; return tourAfterTurn(); }
   const el = (box && s.part && box.querySelector(s.at.replace(TOUR_PANE, "").trim())) || box || tourTarget(s.at);
   tourKeepSample(!!s.sample);
   drawHTML(card, `<div class="tourstep">${tourI + 1} of ${tourSteps.length}</div>
