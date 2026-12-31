@@ -81,6 +81,29 @@ class Kept(unittest.TestCase):
             self.assertEqual(self.calls, 4, "a ref that is not there, asked quietly: each asked once")
             slept.assert_not_called()
 
+    def test_a_repository_with_no_commit_yet_is_asked_once_with_no_wait(self):
+        # A space just made: every read about its history fails, and each
+        # waited half a second to fail again (a bug filed there took two
+        # seconds, its version four). Its own files say there is no commit.
+        new = self.ws / "new"
+        new.mkdir()
+        subprocess.run([*GIT, "init", "-q", "-b", "main", str(new)], check=True)
+        self.calls = 0
+        with unittest.mock.patch.object(version.time, "sleep") as slept:
+            self.assertIsNone(version._git("new", "rev-list", "--count", "HEAD"))
+            self.assertIsNone(version._git("new", "log", "-1", "--format=%h"))
+            self.assertEqual(self.calls, 2, "no commit yet: each asked once")
+            slept.assert_not_called()
+        # ...and its first commit is seen at once, and a failure after it is
+        # one to ask again as before.
+        (new / "a").write_text("a\n")
+        subprocess.run([*GIT, "-C", str(new), "add", "a"], check=True)
+        subprocess.run([*GIT, "-C", str(new), "commit", "-qm", "c"], check=True)
+        self.assertEqual(version._git("new", "rev-list", "--count", "HEAD"), "1")
+        self.assertFalse(version._unborn(version._git_stamp(str(new))))
+        self.assertFalse(version._unborn(version._git_stamp(str(self.p))))
+        self.assertFalse(version._unborn(None))
+
     def test_a_history_read_is_asked_once_while_nothing_moves(self):
         self.assertEqual(self.count(), "1")
         self.assertEqual(self.count(), "1")

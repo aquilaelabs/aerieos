@@ -383,6 +383,16 @@ def _git_said_no(r, args=()):
     return any(w in err for w in _GIT_NO)
 
 
+def _unborn(stamp):
+    """Whether a repository's own files say its branch has no commit yet (a
+    space just made): HEAD names a branch, that branch has no file, and no
+    refs are packed. A branch that has a commit never reads so, whatever
+    lands in the tree that moment, so a history read that fails there is
+    the answer and not the kind to wait on and ask again: each one cost a
+    new space half a second, eight of them a version read."""
+    return bool(stamp) and stamp[0].lstrip().startswith(b"ref:") and stamp[1] == b"" and stamp[3] is None
+
+
 def _git(project, *args, timeout=10, env=None):
     """One git command in the project, or None if it failed.
 
@@ -410,13 +420,14 @@ def _git(project, *args, timeout=10, env=None):
     out = None
     # A read about history that fails is tried once more: a push landing in
     # the tree that moment fails it, and once was said as no history at all.
-    # Not where git's own words are a plain no (_GIT_NO): that is the answer.
+    # Not where git's own words are a plain no (_GIT_NO), nor in a repository
+    # with no commit yet (_unborn): that is the answer.
     for attempt in range(2 if keep else 1):
         r = _ran(tree, args, timeout=timeout, env=env)
         if r is not None and r.returncode == 0:
             out = r.stdout.strip()
             break
-        if _git_said_no(r, args):
+        if _git_said_no(r, args) or _unborn(stamp):
             break
         if attempt == 0 and keep:
             time.sleep(0.5)
