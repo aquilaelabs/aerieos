@@ -711,7 +711,11 @@ await section("A Resume press from the Sessions view turns Start to the row's ag
     closeResumeMenu();
     n.agents = ['claude', add.id];
     resumeConversation('alpha', 'conv-not-here-0001', 0, null, add.id);
-    await new Promise(r => setTimeout(r, 400));
+    // Until the dialog has read the conversations here, not a fixed wait:
+    // a loaded machine took longer than 400 ms over the read, and the band
+    // still said it was reading.
+    for (let i = 0; i < 150 && !(m() && rmConvs.project === 'alpha' && (rmConvs.rows !== null || rmConvs.error)); i++) await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 200));
     const on = { agent: rmAgent.agent, open: !!m(), opts: [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent), state: m()?.querySelector('.rmgroup .rmstate')?.textContent || '' };
     closeResumeMenu();
     n.agents = ['claude'];

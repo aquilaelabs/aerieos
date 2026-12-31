@@ -4,7 +4,7 @@
 // ends it and the page is not toured again, on this browser or another;
 // Skip tour with its box ticked skips every page's; Show the tours again in
 // About brings them back. A phone's is a sheet.
-import { URL, launch, newPage, ok, done, ready, until, quiet, OWNER as H } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, until, quiet, holdPoll, freePoll, OWNER as H } from './lib.mjs';
 
 const browser = await launch();
 const base = URL.replace(/\/$/, '');
@@ -120,7 +120,13 @@ ok(moved.kind === 'jobs' && moved.card && !moved.nodes,
    `a tour up when another page is opened gives way to that page's, the one left not counted as seen (${JSON.stringify(moved)})`);
 await page.click('#tourSkip');
 
-// Never over the setup page, which is the whole page until Finish.
+// Never over the setup page, which is the whole page until Finish. The
+// poll is held over this part and the next: each plants, in the page's own
+// state, an account that has seen no tour, and a status read landing in
+// their waits put back the tours the account has seen (and the setup as
+// done), so no tour came where one was due (a loaded gate's "during false,
+// after false").
+await holdPoll(page);
 const overSetup = await page.evaluate(async () => {
   const was = state.settings.settings.setup_done, seen = state.tour;
   state.settings.settings.setup_done = { value: false };
@@ -131,7 +137,7 @@ const overSetup = await page.evaluate(async () => {
   const shown = !$('tourCard')?.hidden;
   state.settings.settings.setup_done = was; state.tour = seen;
   return shown;
-});
+}).catch(async e => { await freePoll(page); throw e; });
 ok(!overSetup, 'no tour starts while the setup page is up');
 
 // Nor over a page's placeholder: the draw after its data has landed asks
@@ -153,7 +159,7 @@ const overShimmer = await page.evaluate(async () => {
   const shade = getComputedStyle($('tourRing')).boxShadow;
   tourEnd?.(); state.tour = seen;
   return { during, after, shade };
-});
+}).finally(() => freePoll(page));
 ok(!overShimmer.during && overShimmer.after, `no tour over a placeholder, and one once the page has drawn (${JSON.stringify(overShimmer)})`);
 ok(/9999px/.test(overShimmer.shade) && /0\.35/.test(overShimmer.shade), `...and the page is shaded around the part a step is about (${overShimmer.shade})`);
 

@@ -23,14 +23,18 @@ await section('a read leaves its answer in the tab', async () => {
 });
 
 await section('the next page life paints it before the read answers', async () => {
-  // The controller's answer held back three seconds, as a slow node's would be.
-  let asked = 0, answered = 0, t0 = Date.now();
+  // The controller's answer held back three seconds, as a slow node's would
+  // be, and until this part has looked at the page: a wall-clock bound on
+  // the look (under 2.9 s of the reload) failed on a loaded machine, where
+  // the reload alone takes longer, with the page right.
+  let asked = 0, answered = 0, t0 = Date.now(), looked;
+  const seen = Promise.race([new Promise(r => { looked = r; }), sleep(40000)]);
   const when = [];
   await page.route('**/api/vms', async route => {
     if (route.request().method() !== 'GET') return route.continue();
     asked++;
     when.push(Date.now() - t0);
-    await sleep(3000);
+    await Promise.all([sleep(3000), seen]);
     answered++;
     await route.continue().catch(() => {});
   });
@@ -48,12 +52,15 @@ await section('the next page life paints it before the read answers', async () =
     };
   });
   await page.reload();
-  await page.waitForFunction(() => typeof vmsData !== 'undefined' && vmsData && Array.isArray(vmsData.vms), null, { timeout: 2600 }).catch(() => {});
+  await page.waitForFunction(() => typeof vmsData !== 'undefined' && vmsData && Array.isArray(vmsData.vms), null, { timeout: 30000 }).catch(() => {});
   const early = await page.evaluate(() => ({ drawn: !!(typeof vmsData !== 'undefined' && vmsData && Array.isArray(vmsData.vms)), kept: Number(vmsData?.last_at) > 0,
     waiting: [...document.querySelectorAll('.pane .doc.on .skel, .pane .doc.on .sk-rows')].filter(e => e.offsetParent && !e.closest('details:not([open])')).length }));
   const took = Date.now() - t0;
-  ok(early.drawn && early.kept && answered === 0 && took < 2900,
-     `the page has its list ${took} ms after the reload, from what it last read, while the read is still held (${JSON.stringify(early)}, answered ${answered})`);
+  await until(async () => asked > 0, 5000, 50);
+  const heldStill = answered === 0 && asked > 0;
+  looked();
+  ok(early.drawn && early.kept && heldStill,
+     `the page has its list ${took} ms after the reload, from what it last read, while the read it made is still held (${JSON.stringify(early)}, asked ${asked}, answered ${answered})`);
   ok(early.waiting === 0, `...and shows no placeholder for it (${early.waiting})`);
   // The real answer lands through the page's own load, and takes no second read to do it.
   await page.waitForFunction(() => vmsData && vmsData.last_at === undefined, null, { timeout: 12000 }).catch(() => {});
@@ -87,6 +94,9 @@ await section('a tab that another account now holds shows nothing of the last', 
 await section('whose it is, and what is never kept', async () => {
   const got = await page.evaluate(k => {
     const out = {};
+    // What the tab holds as this part begins, said with the check on the account's own.
+    out.held = { me: state?.me || '', key: k, who: (() => { try{ return JSON.parse(sessionStorage.getItem(k) || 'null')?.who ?? null; }catch(e){ return 'unreadable'; } })(),
+      keys: Object.keys(sessionStorage).filter(x => x.startsWith('bb.last.')).length };
     lastKeep('/api/refused', { error: 'no' });
     out.refusal = sessionStorage.getItem('bb.last./api/refused');
     lastKeep('/api/large', { rows: 'x'.repeat(700000) });
@@ -102,7 +112,7 @@ await section('whose it is, and what is never kept', async () => {
   ok(got.refusal === null, 'a refusal is not kept');
   ok(got.large === null, 'an answer past the size one may take is not kept');
   ok(got.theirs === null && got.theirsLeft === null, `an answer another account read is not handed over, and is removed (${JSON.stringify([got.theirs, got.theirsLeft])})`);
-  ok(got.mine === true && got.broken === null, 'the account its own is, and one that cannot be read is nothing');
+  ok(got.mine === true && got.broken === null, `the account its own is, and one that cannot be read is nothing (${JSON.stringify([got.mine, got.broken, got.held])})`);
   const out = await page.evaluate(() => {
     const before = Object.keys(sessionStorage).filter(k => k.startsWith('bb.last.')).length;
     lastForget();
