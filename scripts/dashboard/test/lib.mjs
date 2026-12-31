@@ -82,6 +82,13 @@ export const section = async (name, fn) => {
     console.log(`FAIL  ${name}: this part stopped${where ? ` at ${where[1]}:${where[2]}` : ''} (${
       (lines[0] || 'it threw').slice(0, 220)}${waited ? `; ${waited.slice(2, 200)}` : ''})`);
     fail++;
+    // A command the part ran that failed: how it ended and its last words.
+    // Its message's first line is the command alone, the script after it,
+    // and what it said last of all, past what is quoted above.
+    if (e && (e.status != null || e.signal || e.stderr != null)){
+      const said = String(e.stderr || '').split('\n').map(l => l.trim()).filter(Boolean).slice(-4).join(' | ');
+      console.log(`[part] the command ended ${e.signal ? `on ${e.signal}` : `with status ${e.status}`}${e.code ? ` (${e.code})` : ''}; it said last: ${said.slice(0, 600) || 'nothing'}`);
+    }
     // The answers the part queued for questions it never came to are its
     // own: left in the queue, each answered a later part's question in that
     // part's place (a Delete it meant to decline went through), and one
