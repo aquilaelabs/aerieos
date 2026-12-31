@@ -243,7 +243,14 @@ await section("The array's parity check", async () => {
     // still leaving it on a loaded machine, and was read in its place.
     const asked = () => [...document.querySelectorAll('.modal.askdlg:not([hidden])')];
     for (let i = 0; i < 100 && asked().length; i++) await new Promise(r => setTimeout(r, 50));
-    sect.querySelector('[data-starray="verify"]').click();
+    // ...and the page's poll may have read the list again in that wait, the
+    // section drawn without the array: laid over once more until the button
+    // is there to press (pressed on the one found before, it was null under
+    // a whole run's load and the part stopped).
+    let verify = null;
+    for (let i = 0; i < 30 && !(verify = document.querySelector('.storagetab details[data-sect="storage:array"] [data-starray="verify"]')); i++){
+      lay(ARR); await new Promise(r => setTimeout(r, 100)); }
+    verify?.click();
     // The question is on the page as the press returns: read there, before
     // the harness's own answer to it (lib.mjs, the first choice) is pressed.
     let dlg = asked().pop();
