@@ -18,6 +18,13 @@ import version  # noqa: E402
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
 
+def waited(slept):
+    """The waits `_git` itself made, of a patched time.sleep's calls:
+    subprocess sleeps too, a millisecond and up, while it waits out a git
+    that has shut its pipes and not yet gone, which is none of the retry's."""
+    return [c.args[0] for c in slept.call_args_list if c.args and c.args[0] >= 0.25]
+
+
 class Kept(unittest.TestCase):
     def setUp(self):
         self.ws = Path(tempfile.mkdtemp())
@@ -79,7 +86,7 @@ class Kept(unittest.TestCase):
             self.assertIsNone(version._git("app", "rev-parse", "--verify", "--quiet", "refs/tags/v9.9.9"))
             self.assertIsNone(version._git("app", "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"))
             self.assertEqual(self.calls, 4, "a ref that is not there, asked quietly: each asked once")
-            slept.assert_not_called()
+            self.assertEqual(waited(slept), [])
 
     def test_a_repository_with_no_commit_yet_is_asked_once_with_no_wait(self):
         # A space just made: every read about its history fails, and each
@@ -97,7 +104,7 @@ class Kept(unittest.TestCase):
             # no cheaper for having nothing to say.
             self.assertIsNone(version._git("new", "rev-list", "--count", "HEAD"))
             self.assertEqual(self.calls, 2, "the same question again: not asked")
-            slept.assert_not_called()
+            self.assertEqual(waited(slept), [])
         # ...and its first commit is seen at once, and a failure after it is
         # one to ask again as before.
         (new / "a").write_text("a\n")
