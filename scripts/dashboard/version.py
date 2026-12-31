@@ -431,8 +431,11 @@ def _git(project, *args, timeout=10, env=None):
             break
         if attempt == 0 and keep:
             time.sleep(0.5)
-    # ...and a failure is never kept as the answer, so the next ask asks again.
-    if stamp is not None and out is not None:
+    # ...and a failure is never kept as the answer, so the next ask asks again:
+    # but for a repository with no commit yet, where it is the answer until
+    # its files move (the first commit moves them); one git itself gave, not
+    # a git that never ran or ran out of time.
+    if stamp is not None and (out is not None or (_unborn(stamp) and r is not None and r.returncode)):
         kept = _git_kept.get(tree)
         if not kept or kept[0] != stamp or time.time() - kept[1] >= GIT_KEPT_S:
             kept = _git_kept[tree] = (stamp, time.time(), {})

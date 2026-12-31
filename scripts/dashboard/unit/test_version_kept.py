@@ -93,6 +93,10 @@ class Kept(unittest.TestCase):
             self.assertIsNone(version._git("new", "rev-list", "--count", "HEAD"))
             self.assertIsNone(version._git("new", "log", "-1", "--format=%h"))
             self.assertEqual(self.calls, 2, "no commit yet: each asked once")
+            # ...and kept while its files stand as they are: a git there is
+            # no cheaper for having nothing to say.
+            self.assertIsNone(version._git("new", "rev-list", "--count", "HEAD"))
+            self.assertEqual(self.calls, 2, "the same question again: not asked")
             slept.assert_not_called()
         # ...and its first commit is seen at once, and a failure after it is
         # one to ask again as before.
