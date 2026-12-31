@@ -762,7 +762,13 @@ await section("tool packs (R77)", async () => {
   // A pack's card, drawn from a fresh read of the Library.
   const packCard = async n => {
     await page.evaluate(() => loadLibrary());
-    await page.waitForSelector(EDIT(n), { timeout: 20000 });
+    await page.waitForSelector(EDIT(n), { timeout: 20000,
+      // What the Library holds and has drawn instead, and which reads are still out.
+      tell: () => ({ asked: libQuery(), on: !!document.querySelector('.doc.on .librarytab'),
+        held: (lib?.rows || []).filter(r => r.kind === 'pack').map(r => r.name), kept: (toolchains?.items || []).filter(i => i.pack).map(i => i.name),
+        cards: [...document.querySelectorAll('.doc.on .librarytab .lcard')].map(c => c.dataset.lrow).slice(0, 16),
+        edits: [...document.querySelectorAll('.librarytab .lcard [data-libact="edit"]')].map(b => b.dataset.libname),
+        out: [...readings].filter(([, r]) => r.busy).map(([k, r]) => `${k} for ${Date.now() - r.at} ms`) }) });
   };
   const addYourOwn = async () => {
     await page.click(ADD);

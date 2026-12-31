@@ -311,6 +311,14 @@ const flips = await page.evaluate(async () => {
   const card = document.querySelector('#pane0 .pgrid .pcard[data-pkey]');
   const real = { steps: tourSteps.length, turned: card.classList.contains('flipped'), ringed: ringOn('#pane0 .pcard.flipped .pcback .pcrepo'),
                  sample: !!$('tourSample') };
+  // A ring that is not around the part says where each was: the ring, the
+  // part, and whether the card turned over is still the one on the page.
+  if (!real.ringed){
+    const box = e => { const r = e?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join(' ') : null; };
+    real.at = { ring: box($('tourRing')), hidden: $('tourRing').hidden, part: box(document.querySelector('#pane0 .pcard.flipped .pcback .pcrepo')),
+                step: tourI, same: card.isConnected, flipped: [...document.querySelectorAll('#pane0 .pcard.flipped')].map(c => c.dataset.pkey),
+                first: document.querySelector('#pane0 .pgrid .pcard[data-pkey]')?.dataset.pkey };
+  }
   // The save landed, and the card turned back with the turn over, or drawn again.
   tourEnd(false); await saved(); await till(() => !card.isConnected || ![...card.querySelectorAll(':scope > .pcface')].some(f => f.getAnimations().length));
   real.back = !card.isConnected || !document.querySelector(`#pane0 .pcard[data-pkey="${card.dataset.pkey}"]`).classList.contains('flipped');
