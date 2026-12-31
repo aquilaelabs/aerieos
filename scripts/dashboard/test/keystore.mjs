@@ -6,7 +6,7 @@
 // is locked), a passkey that answers PRF holds it too where this Chrome's
 // virtual authenticator does PRF, and Give the key back moves it under the
 // install key again.
-import { launch, newPage, done, ok, settled, patience, ENGINE, skip, until, section, DIR, sleep, MEMBER } from './lib.mjs';
+import { launch, newPage, done, ok, settled, patience, ENGINE, skip, until, section, DIR, sleep, MEMBER, ownServerUp } from './lib.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, openSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -42,10 +42,7 @@ const proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', o
   AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '' } });
 // The page is asked for by name, not by number: a passkey's site is a name.
 const BASE = `http://localhost:${port}`;
-for (let i = 0; i < patience(120); i++){
-  try { if ((await fetch(`${BASE}/login`)).status === 200) break; } catch { /* not up yet */ }
-  await sleep(250);     // the loop's own period
-}
+await ownServerUp(proc, BASE, `${w}/server.log`);
 await fetch(BASE + '/api/settings', { method: 'POST', headers: { Authorization: AUTH, 'Content-Type': 'application/json' },
                                       body: JSON.stringify({ set: { setup_done: true } }) });
 // The owner takes the space on, as a fresh install's owner does on the Users

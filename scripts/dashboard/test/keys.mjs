@@ -6,7 +6,7 @@
 // what uses it. Profile's Your key changes the account's own key. A
 // session is refused. On a controller of its own, from a fresh state with a
 // git token kept plain before its first start, beside the harness's.
-import { launch, newPage, ok, done, DIR, patience, sleep, MEMBER } from './lib.mjs';
+import { launch, newPage, ok, done, DIR, patience, sleep, MEMBER, ownServerUp } from './lib.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, openSync, writeFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -48,10 +48,7 @@ const proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', o
   AERIE_NGINX_CHECK_DELAY: '3600', AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
   AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '' } });
 const base = `http://127.0.0.1:${port}`;
-for (let i = 0; i < patience(120); i++){
-  try { if ((await fetch(`${base}/login`)).status === 200) break; } catch { /* not up yet */ }
-  await sleep(250);     // the loop's own period
-}
+await ownServerUp(proc, base, `${w}/server.log`);
 const keys = async body => (await fetch(base + '/api/keys', { method: 'POST', headers: H, body: JSON.stringify(body) })).json();
 await fetch(base + '/api/settings', { method: 'POST', headers: H, body: JSON.stringify({ set: { setup_done: true } }) });
 

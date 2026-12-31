@@ -731,6 +731,26 @@ export const until = async (fn, ms = 5000, every = 50) => {
     await sleep(every);
   }
 };
+// A controller a suite started for itself (keys.mjs, keystore.mjs) answers
+// its sign-in page, waited for. One that exited, or that never answers, ends
+// the suite here as a failure that says so with the end of the controller's
+// own log, where the reason is: carried on past, the suite's next request
+// died of a refused connection and the run said only "fetch failed".
+export async function ownServerUp(proc, base, log){
+  let code;
+  proc.on('exit', c => { code = c ?? -1; });
+  const tries = patience(240);
+  for (let i = 0; i < tries && code === undefined; i++){
+    try { if ((await fetch(`${base}/login`)).status === 200) return; } catch { /* not up yet */ }
+    await sleep(250);     // the loop's own period
+  }
+  let tail = '';
+  try { tail = readFileSync(log, 'utf8').trim().split('\n').slice(-12).join('\n'); } catch { /* no log to read */ }
+  ok(false, `the suite's own controller at ${base} ${code === undefined ? `did not answer its sign-in page in ${Math.round(tries / 4)}s`
+    : `exited ${code} before it answered`}; its log ${tail ? `ends:\n${tail}` : 'is empty'}`);
+  proc.kill('SIGKILL');
+  await done();
+}
 // A pause on purpose, for a check that something did NOT happen: there is
 // no event to wait for, only time in which it could have. Named apart from
 // sleep so that what is left of the fixed pauses says it is one of these.
