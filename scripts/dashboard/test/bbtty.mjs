@@ -751,10 +751,15 @@ sleep 60
       // its own name, launcher, tree and branch, the first untouched;
       // the owner's second Claude is a worktree too, the project directory
       // staying the first's.
+      // The owner's first Claude is opened again here: the stand-in ends
+      // by itself after a minute, and it was started a long run of Codex
+      // steps ago, which a loaded machine takes longer than that over. One
+      // still open is only attached to.
+      shell(`u:${ownerUid}:claude:${proj}:b:${boot}`);
       shell(`u:${ownerUid}:codex:${proj}:b:${boot}`);
       shell(`u:${ownerUid}:codex:${proj}:s:2:b:${boot}`);
       shell(`u:${ownerUid}:claude:${proj}:s:2:b:${boot}`);
-      await until(() => alive(`codex-${proj}`) && alive(`codex-${proj}~2`) && alive(`claude-${proj}~2`));
+      await until(() => alive(`claude-${proj}`) && alive(`codex-${proj}`) && alive(`codex-${proj}~2`) && alive(`claude-${proj}~2`));
       const cwt2 = `${cwt}-2`, clt2 = join(DIR, 'ws', '.worktrees', proj, `${ownerUid}-2`);
       const cx2Run = join(cacheU(HOMEDIR), ownerUid, 'project', proj, 'codex-2-run.sh');
       const wts = git(['worktree', 'list', '--porcelain']);
