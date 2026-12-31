@@ -20,6 +20,7 @@
 - In a notebook's Bugs view, a press on a button of an open bug did nothing when another session filed or closed a bug at that moment. (ca18498)
 - In a notebook's Roadmap view, a press on a row's button did nothing when another session added an item or ticked a step at that moment. (f742ef1)
 - A press on Show more at the foot of a long list did nothing when the list was drawn again at that moment. (d3fd280)
+- A space whose repository keeps no VERSION file waited half a second on every read of its version (a bug filed, a container built, a release planned, the version shown), and one with no repository a second and a half. Neither waits now. (3870628)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
