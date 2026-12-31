@@ -33,24 +33,26 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 import urllib.parse
-import urllib.request
 
-# Semgrep flags this import (use-defused-xml) and it is a fair thing to ask
-# about, so the answer lives here rather than being re-derived every scan: the
-# only XML parsed is Google's SDK repository index, fetched over TLS from
-# dl.google.com. ElementTree does not resolve external entities at all, so XXE
-# is not reachable; what remains is entity-expansion blowup, which requires
-# Google's own CDN to serve a hostile index. Adding defusedxml would put a
-# dependency in an otherwise stdlib-only tree to defend against that. If this
-# ever parses XML from a source the catalog does not control, revisit it.
-# The index comes from Google's CDN over TLS, and ElementTree resolves no
-# external entities (see above). The rule's full id, which is what a
-# suppression has to name to be honored.
-import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
+# What only some verbs need is imported where it is used (urllib.request,
+# subprocess, ElementTree): the shell asks this file one question at a time,
+# about thirty of them for one install, and a fifth of a second each was
+# mostly those three loading for a question that fetches and runs nothing.
+#
+# Semgrep flags the ElementTree import (use-defused-xml, in android_size and
+# available_images) and it is a fair thing to ask about, so the answer lives
+# here rather than being re-derived every scan: the only XML parsed is
+# Google's SDK repository index, fetched over TLS from dl.google.com.
+# ElementTree does not resolve external entities at all, so XXE is not
+# reachable; what remains is entity-expansion blowup, which requires Google's
+# own CDN to serve a hostile index. Adding defusedxml would put a dependency
+# in an otherwise stdlib-only tree to defend against that. If this ever
+# parses XML from a source the catalog does not control, revisit it. Each
+# import names the rule's full id, which is what a suppression has to name
+# to be honored.
 import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -431,6 +433,7 @@ def _web(url):
 
 def get(url, decode=True):
     def fetch():
+        import urllib.request  # noqa: PLC0415
         req = urllib.request.Request(_web(url), headers=UA)
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             return r.read()
@@ -445,6 +448,7 @@ def final_url(url):
     Used for the /releases/latest trick: the tag is in the URL, and asking the
     API for it instead would be rate-limited by IP for anonymous callers.
     """
+    import urllib.request  # noqa: PLC0415
     req = urllib.request.Request(_web(url), headers=UA, method="HEAD")
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         return r.url
@@ -557,6 +561,7 @@ def git_refs(url, *refs):
     "<commit>\\t<ref>" a line. No object is fetched."""
     if not str(url).lower().startswith("https://"):
         raise ValueError(f"not a repository's https address: {str(url)[:60]}")
+    import subprocess  # noqa: PLC0415
     p = subprocess.run(["git", "ls-remote", url, *refs], capture_output=True, text=True, timeout=120, check=False,
                        env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
     if p.returncode:
@@ -801,6 +806,7 @@ def keyring(name, tc=None, into=None):
         with open(src, "rb") as f:
             armored = f.read()
     import tempfile  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
     p = subprocess.run([sys_tool("gpg"), "--batch", "--dearmor"], input=armored, capture_output=True, check=False)
     if p.returncode or not p.stdout:
         die(f"gpg could not read the release keys {name}: {p.stderr.decode(errors='replace')[:200]}")
@@ -818,6 +824,7 @@ def signed_by(data, sig, keys, tc=None):
     detached signature `sig` (bytes), or a refusal. `tc` is the entry the
     keys are resolved for (keyring)."""
     import tempfile  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as d:
         dp, sp = os.path.join(d, "data"), os.path.join(d, "data.sig")
         with open(dp, "wb") as f:
@@ -924,6 +931,7 @@ def checksum(tc, url, version, spec=None):
 
 
 def content_length(url):
+    import urllib.request  # noqa: PLC0415
     req = urllib.request.Request(_web(url), headers=UA, method="HEAD")
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         n = r.headers.get("Content-Length")
@@ -993,6 +1001,7 @@ def _source_urls(tc):
     # downloads and executes a vendor script, and it was being run twice per
     # check: once to learn the version, once to learn the size.
     def dry_run():
+        import subprocess  # noqa: PLC0415
         try:
             return subprocess.run(spec["run"], capture_output=True,
                                   timeout=120, env=env).stdout
@@ -1021,6 +1030,7 @@ def android_size(spec, pkg_id):
     once stable and once on the dev channel, sixteen megabytes apart.
     """
     best = None
+    import xml.etree.ElementTree as ET  # noqa: PLC0415  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
     for url in spec.get("xml") or []:
         try:
             root = ET.fromstring(get(url, decode=False))
@@ -1070,6 +1080,7 @@ def available_images():
     """
     abi, flavors = image_flavors()
     rows = {}
+    import xml.etree.ElementTree as ET  # noqa: PLC0415  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
     for flavor, spec in flavors.items():
         url = spec.get("xml")
         if not url:
