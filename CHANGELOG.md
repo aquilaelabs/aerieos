@@ -19,6 +19,7 @@
 - A rule being typed in a space's Overview lost its field, and the keys typed next, each time a session filed a bug or changed the roadmap. The view is now brought up to date where it is. (57ca668)
 - In a notebook's Bugs view, a press on a button of an open bug did nothing when another session filed or closed a bug at that moment. (ca18498)
 - In a notebook's Roadmap view, a press on a row's button did nothing when another session added an item or ticked a step at that moment. (f742ef1)
+- A press on Show more at the foot of a long list did nothing when the list was drawn again at that moment. (d3fd280)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
