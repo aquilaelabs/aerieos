@@ -15,6 +15,10 @@
 - A space made at the moment the page read the list of spaces could lose its repository: the space was listed empty under a numbered name, and its folder stayed in the workspace out of sight. The same could happen to one put back from the trash. A new space now keeps its repository whenever it is made. (b106f7e)
 - Every cloned space left an empty folder beside it in the workspace, named after it with a number and holding only a marker. None is made now; one already there can be deleted. (75d691d)
 - The Start dialog was drawn again whole each time its node's cpu and memory figures moved: a pulldown open in it shut by itself, and a press on New or Resume at that moment did nothing. It is now brought up to date where it is. (dd0df59)
+- On the Sessions page, a press on a row's Open or End did nothing when another session started or ended at that moment. Each row is now kept as its own. (7d4026f)
+- A rule being typed in a space's Overview lost its field, and the keys typed next, each time a session filed a bug or changed the roadmap. The view is now brought up to date where it is. (57ca668)
+- In a notebook's Bugs view, a press on a button of an open bug did nothing when another session filed or closed a bug at that moment. (ca18498)
+- In a notebook's Roadmap view, a press on a row's button did nothing when another session added an item or ticked a step at that moment. (f742ef1)
 
 ## 0.9.0-dev.8114: 2026-12-29
 
