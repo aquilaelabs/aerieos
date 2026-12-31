@@ -1203,15 +1203,24 @@ await page.waitForFunction((SEL) => {
   const b = document.querySelector(SEL + ' [data-dm="rebuild"]');
   return b && !b.disabled;
 }, DM, { timeout: 20000 });
+const upsSeen = () => dockerLog().split('\n').filter(l => /compose --project-name ep-silon .*up -d/.test(l)).length;
+const upsWas = upsSeen();
 await dmClick('rebuild');
 await dmTextUntil(/a build was interrupted/, 30000, true);
 // The line goes as the rebuild STARTS, not as it ends: its build, down and up
 // went on behind the next steps, and its up landed after their Down, which
 // left Up dead and the pill never down. Its end is waited
-// for here, where it was pressed.
+// for here, where it was pressed: its own up, in the daemon's record, and
+// then a queue with nothing in it. The queue alone was not enough: asked
+// before the press's job was in it, it read as empty, the next step's failing
+// build met this rebuild, and the press after it built and started the
+// instance behind everything that followed.
+const upCame = await until(() => upsSeen() > upsWas, 90000, 200);
 await idle(90000);
-ok(!JSON.parse(readFileSync(devFile, 'utf8'))['ep.silon'].building_since,
-   '...and the marker is gone once a build reaches an end, whichever end');
+// The marker is the instance's (main's), where it was planted: read off the
+// space's own record, a level up, this was true whatever had happened.
+ok(upCame && !JSON.parse(readFileSync(devFile, 'utf8'))['ep.silon'].main?.building_since,
+   `...and the marker is gone once a build reaches an end, whichever end (its up came: ${!!upCame})`);
 
 // A failed build says so and starts nothing.
 mkdirSync(`${DIR}/dockerstate`, { recursive: true });
