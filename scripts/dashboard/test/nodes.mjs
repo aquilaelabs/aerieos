@@ -998,6 +998,10 @@ await section("the configuration plane on the row", async () => {
   // The runner section says so itself, in its own state line, with the
   // buttons it has taken away: the operator pressed Install, then Remove,
   // and read nothing but two dead buttons while the first job ran.
+  // The press's own answer shuts the record, and may come after the row
+  // already says installing: looked at before it had, the record read as
+  // open, Edit was not pressed, and the button was gone a moment later.
+  await page.waitForSelector(`${RUN} [data-nredit]`, { timeout: 15000 }).catch(() => {});
   if (!(await page.$(`${RUN} [data-nrunner="install"]`))) await page.click(`${RUN} [data-nredit]`);
   await page.waitForSelector(`${RUN} [data-nrunner="install"]`, { timeout: 5000 }).catch(() => {});
   ok(await page.$eval(`${RUN} .ndrunstate`, e => /installing now/.test(e.textContent))
