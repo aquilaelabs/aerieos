@@ -359,6 +359,30 @@ def _cfg(project, key, value=None, unset=False):
     return GUARD.config_set(tree, key, value)["code"] == 0
 
 
+# What git says when the answer is no whatever else is happening in the
+# tree: there is no repository here, or the commit holds no such path. Taken
+# for a failure and tried again, every version read of a space that keeps no
+# VERSION file (most keep none) waited half a second, and one of a folder
+# with no repository a second and a half, each time it was asked: a bug
+# filed, a container's build stamped, the version shown.
+# ...and a question asked quietly (-q, --quiet: is there such a ref, where
+# does origin's HEAD point) that git answers with exit 1 and not a word: a
+# space made here and never cloned has no origin/HEAD, and every plan of a
+# release asked that again after the wait.
+_GIT_NO = ("not a git repository", "does not exist in '", "exists on disk, but not in '")
+
+
+def _git_said_no(r, args=()):
+    if r is None:
+        return False
+    err = getattr(r, "stderr", "") or ""
+    if not isinstance(err, str):
+        return False
+    if r.returncode == 1 and not err.strip() and ({"-q", "--quiet"} & set(args)):
+        return True
+    return any(w in err for w in _GIT_NO)
+
+
 def _git(project, *args, timeout=10, env=None):
     """One git command in the project, or None if it failed.
 
@@ -386,10 +410,13 @@ def _git(project, *args, timeout=10, env=None):
     out = None
     # A read about history that fails is tried once more: a push landing in
     # the tree that moment fails it, and once was said as no history at all.
+    # Not where git's own words are a plain no (_GIT_NO): that is the answer.
     for attempt in range(2 if keep else 1):
         r = _ran(tree, args, timeout=timeout, env=env)
         if r is not None and r.returncode == 0:
             out = r.stdout.strip()
+            break
+        if _git_said_no(r, args):
             break
         if attempt == 0 and keep:
             time.sleep(0.5)

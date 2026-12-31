@@ -65,6 +65,22 @@ class Kept(unittest.TestCase):
             version._git_kept.clear()
             self.assertEqual(self.count(), "1", "one failure: the second try answers")
 
+    def test_a_plain_no_is_an_answer_asked_once_with_no_wait(self):
+        # A path the commit does not hold, and a folder that is no
+        # repository: git's words say so, and neither is a failure to wait
+        # half a second on and ask again (every version read of a space
+        # with no VERSION file did, each time).
+        (self.ws / "bare").mkdir()
+        with unittest.mock.patch.object(version.time, "sleep") as slept:
+            self.assertIsNone(version._git("app", "show", "HEAD:NOSUCH"))
+            self.assertEqual(self.calls, 1, "the commit holds no such path: asked once")
+            self.assertIsNone(version._git("bare", "rev-parse", "--git-dir"))
+            self.assertEqual(self.calls, 2, "no repository there: asked once")
+            self.assertIsNone(version._git("app", "rev-parse", "--verify", "--quiet", "refs/tags/v9.9.9"))
+            self.assertIsNone(version._git("app", "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"))
+            self.assertEqual(self.calls, 4, "a ref that is not there, asked quietly: each asked once")
+            slept.assert_not_called()
+
     def test_a_history_read_is_asked_once_while_nothing_moves(self):
         self.assertEqual(self.count(), "1")
         self.assertEqual(self.count(), "1")
