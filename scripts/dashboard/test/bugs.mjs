@@ -807,4 +807,46 @@ await section("The cap is on OPEN bugs", async () => {
   ok(!r.error, `200 fixed bugs do not stop the next one being filed (${r.error || 'filed'})`);
 });
 
+// ---- another session's write leaves an open bug as it was -------------------
+// A session filing a bug moves the tracker and the view draws again (unless
+// a menu is open, which holds every read). Written whole, every row's
+// buttons were new ones: a press under way on a button of an open bug did
+// nothing.
+await section("another session's write leaves an open bug's buttons in place, a press under way among them", async () => {
+  await page.evaluate(n => openNotebook(n), 'alpha');
+  await nbGo(page, 'bugs');
+  await page.evaluate(() => notebooks.get('alpha').reloadBugs());
+  const mine = (await post({ project: 'alpha', action: 'add', title: 'the one held open' })).body;
+  const id = (mine.bugs || []).find(x => x.title === 'the one held open')?.id;
+  await page.evaluate(() => notebooks.get('alpha').reloadBugs());
+  const sel = `#bugList .bug[data-id="${id}"]`;
+  await page.waitForSelector(sel, { timeout: 15000 });
+  await openFold(page, sel);
+  await page.evaluate(s => { const d = document.querySelector(s); d.__kept = 1;
+    d.querySelectorAll('button').forEach(b => { b.__kept = 1; }); }, sel);
+  // The press begins on Edit, and the other session's bug lands inside it.
+  const edit = page.locator(`${sel} .bEdit`);
+  await edit.scrollIntoViewIfNeeded();
+  const at = await edit.boundingBox();
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  const theirs = (await post({ project: 'alpha', action: 'add', title: 'filed by another meanwhile' })).body;
+  const other = (theirs.bugs || []).find(x => x.title === 'filed by another meanwhile')?.id;
+  // The view's own read brings it: nothing here draws the list.
+  const drawn = await page.waitForFunction(o => !!document.querySelector(`#bugList .bug[data-id="${o}"]`), other,
+    { timeout: 30000, polling: 250 }).then(() => true, () => false);
+  const got = await page.evaluate(s => { const d = document.querySelector(s), all = d ? [...d.querySelectorAll('button')] : [];
+    return { row: d?.__kept === 1, open: !!d?.open, fresh: all.filter(b => b.__kept !== 1).length, of: all.length }; }, sel);
+  ok(drawn && got.row && got.open && got.fresh === 0 && got.of >= 5,
+     `a bug filed by another session is drawn in, and the bug held open is the same row, still open, every button the one it was (${JSON.stringify({ drawn, ...got })})`);
+  // The row may have moved down by the one drawn in above it: the press ends where its button is now.
+  const now = await edit.boundingBox();
+  await page.mouse.move(now.x + now.width / 2, now.y + now.height / 2);
+  await page.mouse.up();
+  const form = await page.waitForSelector(`${sel} .bugform`, { timeout: 5000 }).then(() => true, () => false);
+  ok(form, '...and the press that was under way on its Edit lands: the form opens in that bug\'s own row');
+  for (const x of [id, other]) if (x) await post({ project: 'alpha', action: 'remove', id: x, why: 'made for this check' });
+  await page.evaluate(() => notebooks.get('alpha').reloadBugs(true));
+});
+
 await done(browser);

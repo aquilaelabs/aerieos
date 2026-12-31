@@ -325,8 +325,17 @@ function nbBugsView({$, nb, project}){
     // A role that reads the project and does not write it: a report
     // carries no verbs, and Report a bug says why above the list.
     const ro = projWriteWhy(project);
-    drawHTML(list, vis.slice(0, lim).map(b => `
-      <details class="bug chev" data-id="${b.id}"${held.has(String(b.id)) ? " open" : ""}>
+    // A draw a press asked for writes the list whole, as it always has (the
+    // box a press opened in a row goes with it). One a read brought, another
+    // session filing or closing a bug, is patched into what is there: written
+    // whole, every row's buttons and its menu were new ones each time, so a
+    // menu open on a bug shut and a press under way on one did nothing. Each
+    // row is keyed by its bug, so one arriving above it is never taken for it,
+    // and each button says which it is (data-b), so a bug another session
+    // closes under a press on Mark fixed never hands that press to the Reopen
+    // drawn in its place: a button is kept only as the same button.
+    (force ? drawWhole : patch)(list, vis.slice(0, lim).map(b => `
+      <details class="bug chev" data-id="${b.id}" data-key="${b.id}"${held.has(String(b.id)) ? " open" : ""}>
         <summary>
           <span class="tag sev ${esc(b.severity)}">${esc(b.severity)}</span>
           <span class="n id" title="bug B${b.id}: a session knows it by that number">B${b.id}</span>
@@ -342,37 +351,37 @@ function nbBugsView({$, nb, project}){
             tie it to one, write one, or say why it needs none, from ⋯ below. A release waits for it.</div>` : ""}
           ${ro ? "" : `<div class="actbar macts">
             <span class="sp"></span>
-            <button type="button" class="bSend"${b.status === "open" ? "" : " disabled"}
+            <button type="button" class="bSend" data-b="send"${b.status === "open" ? "" : " disabled"}
               title="${b.status === "open"
                 ? `send this bug to the running session`
                 : `closed: reopen it first to send it`}"
               >Send to ${esc(sendName(project))}</button>
-            <button type="button" class="bEdit">Edit</button>
+            <button type="button" class="bEdit" data-b="edit">Edit</button>
             ${b.status === "open"
               // Five at most on a bar, the rest behind More: six
               // were cut short at 344px. Mark fixed stays on
               // the bar, the other closes and Remove go under it, Remove
               // last as the one that cannot be undone.
-              ? `<button type="button" class="bFix">Mark fixed</button>
-                 ${actMore([`<button type="button" class="bWont">Won't fix</button>`,
-                   `<button type="button" class="bNa" title="it was real and stopped applying: the feature went away">Not applicable</button>`,
-                   `<button type="button" class="danger bRm" title="for a report that should not exist: mis-filed, a duplicate, the wrong space">Remove</button>`])}`
+              ? `<button type="button" class="bFix" data-b="fix">Mark fixed</button>
+                 ${actMore([`<button type="button" class="bWont" data-b="wont">Won't fix</button>`,
+                   `<button type="button" class="bNa" data-b="na" title="it was real and stopped applying: the feature went away">Not applicable</button>`,
+                   `<button type="button" class="danger bRm" data-b="rm" title="for a report that should not exist: mis-filed, a duplicate, the wrong space">Remove</button>`])}`
               : b.status === "fixed"
               // What the changelog says of it under More, Remove last.
-              ? `<button type="button" class="bReopen">Reopen</button>
-                 ${actMore([`<button type="button" class="bTie"${(nb.bugs.lines || []).length ? "" : ` disabled title="nothing is unreleased to tie it to"`}>Tie to a line</button>`,
-                   `<button type="button" class="bLine">Write a line</button>`,
-                   `<button type="button" class="bNoLine" title="a release never had it, or nobody using it meets it">Needs no line</button>`,
-                   `<button type="button" class="danger bRm" title="for a report that should not exist: mis-filed, a duplicate, the wrong space">Remove</button>`])}`
-              : `<button type="button" class="bReopen">Reopen</button>
+              ? `<button type="button" class="bReopen" data-b="reopen">Reopen</button>
+                 ${actMore([`<button type="button" class="bTie" data-b="tie"${(nb.bugs.lines || []).length ? "" : ` disabled title="nothing is unreleased to tie it to"`}>Tie to a line</button>`,
+                   `<button type="button" class="bLine" data-b="line">Write a line</button>`,
+                   `<button type="button" class="bNoLine" data-b="noline" title="a release never had it, or nobody using it meets it">Needs no line</button>`,
+                   `<button type="button" class="danger bRm" data-b="rm" title="for a report that should not exist: mis-filed, a duplicate, the wrong space">Remove</button>`])}`
+              : `<button type="button" class="bReopen" data-b="reopen">Reopen</button>
                  <!-- Last, because it is the one that cannot be undone. -->
-                 <button type="button" class="danger bRm"
+                 <button type="button" class="danger bRm" data-b="rm"
                    title="for a report that should not exist: mis-filed, a duplicate, the wrong space">Remove</button>`}
           </div>`}
         </div>
       </details>`).join("")
       // What the tracker is for, as its empty state.
-      || (rows.length ? "" : `<div class="hint nbempty">What goes here reaches every session in this space.</div>`));
+      || (rows.length ? "" : `<div class="hint nbempty">What goes here reaches every session in this space.</div>`), true);
     paginate(list, ":scope > .bug", {key: "bugList", noun: "reports", total: vis.length, more: () => drawBugs()});
     wireMore(list);
     list.querySelectorAll(".bug").forEach(d => {
