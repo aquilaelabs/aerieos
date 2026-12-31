@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import devapp  # noqa: E402
+import putback  # noqa: E402
 import devactions  # noqa: E402
 import paths  # noqa: E402
 
@@ -66,12 +67,12 @@ class Ship(unittest.TestCase):
         (self.ws / "alpha").mkdir(parents=True)
         (self.ws / "alpha" / "docker-compose.yml").write_text("services:\n  web:\n    build: .\n")
         self.q = Queue()
-        devapp.configure(workspace=self.ws, state=self.tmp, write_json=write_json, queue=self.q,
+        putback.configure(self, devapp, workspace=self.ws, state=self.tmp, write_json=write_json, queue=self.q,
                          project_nodes=lambda p: ["n1"] if p == "alpha" else [],
                          project_node=lambda p: "n1" if p == "alpha" else "")
         devapp.all_project_nodes = lambda: {"alpha": ["n1"]}
         self.addCleanup(setattr, devapp, "all_project_nodes", None)
-        paths.configure(state=self.tmp, workspace=self.ws)
+        putback.configure(self, paths, state=self.tmp, workspace=self.ws)
         write_json(devapp.FILE, {})
 
     def make(self, node="n2", ship=True):

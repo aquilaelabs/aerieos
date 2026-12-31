@@ -16,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import devapp  # noqa: E402
+import putback  # noqa: E402
 import devactions  # noqa: E402
 import paths  # noqa: E402
 import relocate  # noqa: E402
@@ -59,12 +60,12 @@ class Relocate(unittest.TestCase):
         (self.ws / "alpha" / "docker-compose.yml").write_text("services:\n  web:\n    image: nginx\n")
         self.q = Queue()
         self.q.nodes["n3"] = {"id": "n3", "name": "nodec", "kind": "agent", "config": {}, "state": "online"}
-        devapp.configure(workspace=self.ws, state=self.tmp, write_json=write_json, queue=self.q,
+        putback.configure(self, devapp, workspace=self.ws, state=self.tmp, write_json=write_json, queue=self.q,
                          project_nodes=lambda p: ["n1", "n3"] if p == "alpha" else [],
                          project_node=lambda p: "n1" if p == "alpha" else "")
         devapp.all_project_nodes = lambda: {"alpha": ["n1", "n3"]}
         self.addCleanup(setattr, devapp, "all_project_nodes", None)
-        paths.configure(state=self.tmp, workspace=self.ws)
+        putback.configure(self, paths, state=self.tmp, workspace=self.ws)
         write_json(devapp.FILE, {"alpha": {"main": {"node": "n1", "risks_ack": "abc"}}})
         devapp.write_env("alpha", "PORT=1\n", "main")
         was = relocate.threading.Thread

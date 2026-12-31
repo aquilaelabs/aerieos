@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import containers  # noqa: E402
 import devactions  # noqa: E402
 import devapp  # noqa: E402
+import putback  # noqa: E402
 import paths  # noqa: E402
 import relocate  # noqa: E402
 from test_devapp_ship import write_json  # noqa: E402
@@ -31,9 +32,9 @@ class Rename(unittest.TestCase):
         self.ws = Path(self.tmp) / "ws"
         self.ws.mkdir(parents=True)
         self.q = Queue()
-        devapp.configure(workspace=self.ws, state=self.tmp, write_json=write_json, queue=self.q,
+        putback.configure(self, devapp, workspace=self.ws, state=self.tmp, write_json=write_json, queue=self.q,
                          project_nodes=lambda p: [], project_node=lambda p: "")
-        paths.configure(state=self.tmp, workspace=self.ws)
+        putback.configure(self, paths, state=self.tmp, workspace=self.ws)
         write_json(devapp.FILE, {"radarr": {"main": {"node": "n1", "source": "file", "route": {"mode": "lan", "port": 7878}}}})
         d = devapp.containers_dir("radarr")
         d.mkdir(parents=True)

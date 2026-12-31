@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import devapp  # noqa: E402
+import putback  # noqa: E402
 import roadmap  # noqa: E402
 import statefile  # noqa: E402
 
@@ -66,7 +67,7 @@ class Kept(unittest.TestCase):
         with self.quiet():
             self.assertEqual(statefile.Store(lambda: cached, cached=True).load(), {})
         self.assertEqual(len(copies(self.dir, "router.json")), 1)
-        devapp.configure(workspace=self.dir, state=self.dir, write_json=write_json)
+        putback.configure(self, devapp, workspace=self.dir, state=self.dir, write_json=write_json)
         Path(devapp.FILE).write_text('{"alpha": {"web": {"port"')
         with self.quiet():
             self.assertEqual(devapp._load(), {})
