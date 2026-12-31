@@ -2079,7 +2079,7 @@ python3 - "$DASH/users.py" "$S/state" "$S/ws" <<'PY'
 import importlib.util, json, os, sys
 spec = importlib.util.spec_from_file_location("users", sys.argv[1])
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state=sys.argv[2], write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state=sys.argv[2], write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 d = u.load()
 # The fixture projects by name: "*" lists every project and takes
 # none on, and this seed lands after the server started, past the start-time

@@ -34,7 +34,7 @@ const usersPy = code => execFileSync('python3', ['-c', `
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("users", ${JSON.stringify(join(HERE, 'users.py'))})
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 ${code}`], { encoding: 'utf8' }).trim().split('\n').pop();
 
 // Four people on alpha: the owner, an administrator and two plain users.

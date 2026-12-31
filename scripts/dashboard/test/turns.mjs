@@ -23,7 +23,7 @@ import importlib.util, json, time
 spec = importlib.util.spec_from_file_location("m", ${JSON.stringify(join(HERE, mod))})
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 if hasattr(m, "configure") and ${JSON.stringify(mod)} == "users.py":
-    m.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+    m.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 ${code}`], { encoding: 'utf8' }).trim().split('\n').pop();
 
 // ---- the rule on its own --------------------------------------------------
@@ -371,6 +371,11 @@ await section("the Nodes tab", async () => {
   await page.waitForSelector(inp, { state: 'attached', timeout: 10000 });
   await openSection(page, 'nodes:sessions', row);
   const line = async () => page.$eval(`${row} [data-nd="sess-save"]`, b => b.parentElement.querySelector('.state').textContent.trim());
+  // Until the row has the limit just set (none), not read at once: the page
+  // was loaded before it, and under load its row still said "of 1" from that
+  // first read, the fresh one landing while the number below was being typed.
+  await page.waitForFunction(r => /^0 sessions working now$/.test(document.querySelector(`${r} [data-nd="sess-save"]`)
+    ?.parentElement.querySelector('.state')?.textContent.trim() || ''), row, { timeout: 15000 }).catch(() => {});
   ok(/^0 sessions working now$/.test(await line()), `the Sessions section says what is working now (${await line()})`);
   await page.fill(inp, '3');
   // A heartbeat repaints the tab; the number being typed survives it.

@@ -21,7 +21,7 @@ const usersPy = code => execFileSync('python3', ['-c', `
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("users", ${JSON.stringify(join(HERE, 'users.py'))})
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 ${code}`], { encoding: 'utf8' }).trim();
 const ownerUid = usersPy('print(next(r["uid"] for r in u.load()["users"].values() if r.get("role") == "owner"))');
 const tok = uid => usersPy(`print(u.mint_session("alpha", uid=${JSON.stringify(uid)}))`);
@@ -83,7 +83,7 @@ await section("a session reads none", async () => {
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("prefs", ${JSON.stringify(join(HERE, 'prefs.py'))})
 p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
-p.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda f, d: open(f, "w").write(json.dumps(d)))
+p.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda f, d: (open(str(f) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(f) + ".new", str(f))))
 ${code}`], { encoding: 'utf8' }).trim();
   const node = ((await call('/api/v1/nodes')).body.nodes || []).find(x => x.kind === 'agent' && x.state !== 'retired');
   ok(!!node, `the harness has an agent node to ask from (${node?.name})`);

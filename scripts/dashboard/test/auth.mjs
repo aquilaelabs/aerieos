@@ -244,7 +244,7 @@ await section("accounts, not one env var", async () => {
 import importlib.util, json, os, sys
 spec = importlib.util.spec_from_file_location("users", "${REPO}/scripts/dashboard/users.py")
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state="${DIR}/state", write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state="${DIR}/state", write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 print(u.remove("alt"))`], { encoding: 'utf8' });
   ok((await bare('/api/status', { headers: { Cookie: doomed } })).status === 401,
      'deleting an account ends its sessions too');
@@ -270,7 +270,7 @@ await section("the first run", async () => {
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("users", "${REPO}/scripts/dashboard/users.py")
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state="${fresh}", write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state="${fresh}", write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 ${code}`], { encoding: 'utf8' });
 
   ok(run('print(len(u.all_users()))').trim() === '0',
@@ -695,7 +695,7 @@ await section("a strip each", async () => {
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("users", "${REPO}/scripts/dashboard/users.py")
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state="${DIR}/state", write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state="${DIR}/state", write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 print(u.remove("second"))`], { encoding: 'utf8' });
   }
 
@@ -885,7 +885,7 @@ print(u.remove("second"))`], { encoding: 'utf8' });
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("users", "${REPO}/scripts/dashboard/users.py")
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state="${DIR}/state", write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state="${DIR}/state", write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 print(u.rename("sharer", "renamed"))`], { encoding: 'utf8' });
   const renamed = asUser('renamed', 'stripspass1');
   const after = await strip(renamed);
@@ -895,7 +895,7 @@ print(u.rename("sharer", "renamed"))`], { encoding: 'utf8' });
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("users", "${REPO}/scripts/dashboard/users.py")
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state="${DIR}/state", write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state="${DIR}/state", write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 print(u.remove("renamed"))`], { encoding: 'utf8' });
 });
 
@@ -912,7 +912,7 @@ await section("what a `user` sees, and does not", async () => {
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("users", "${REPO}/scripts/dashboard/users.py")
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state="${DIR}/state", write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state="${DIR}/state", write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 ${code}`], { encoding: 'utf8' }).trim();
 
   bb(['add', 'lim', '--role', 'user'], 'limitedpw1\nlimitedpw1\n');

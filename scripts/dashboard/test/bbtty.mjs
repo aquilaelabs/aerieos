@@ -1207,7 +1207,7 @@ sleep 60
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("users", ${JSON.stringify(join(REPO, 'scripts', 'dashboard', 'users.py'))})
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
-u.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
+u.configure(state=${JSON.stringify(join(DIR, 'state'))}, write_json=lambda p, d: (open(str(p) + ".new", "w").write(json.dumps(d)), __import__("os").replace(str(p) + ".new", str(p))))
 ${code}`], { encoding: 'utf8' }).trim();
     const tok = (project, uid = ownerUid) =>
       usersPy(`print(u.mint_session(${JSON.stringify(project)}, uid=${JSON.stringify(uid)}))`);
