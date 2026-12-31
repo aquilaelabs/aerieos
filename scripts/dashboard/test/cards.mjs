@@ -2863,6 +2863,90 @@ await section("Saving and interrupting are two decisions, and only one of them i
     await page.fill('#rnBuildCmd', wasBuild);
     await saveDialog(page);
   });
+  // Saved is said once the page holds what was saved. It was said on the
+  // save's answer, the read of the space still out: settings shut and opened
+  // again in that time showed the value from before the save, took it for
+  // what they opened on, and the next Save was refused as somebody else's
+  // change (on a busy controller that read is seconds).
+  await section("a section says Saved once the page holds it, and settings opened again show it", async () => {
+    const build = () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.build || '';
+    // The command as it is kept: trimmed, so nothing here begins with a space.
+    const cmd = w => (wasBuild ? wasBuild + ' && ' : '') + 'make ' + w;
+    await page.evaluate(n => renameProject(n), 'alpha');
+    await page.waitForSelector('#rnmodal:not([hidden])');
+    await page.fill('#rnBuildCmd', cmd('once'));
+    await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="build"] [data-rnsave]').disabled, null, { timeout: 5000 });
+    // Every read asked once the save is sent is held, the poll's too, and
+    // the save is sent with none out: one that straddled it landed with
+    // what was saved, or without, as the server happened to take them.
+    const hold = () => page.evaluate(() => { window.__realRefresh = refresh; window.__realPost = postJSON; window.__heldRefresh = null; window.__prefsAnswered = false;
+      refresh = (...a) => window.__heldRefresh ? new Promise(r => { window.__heldRefresh.push(() => r(window.__realRefresh(...a))); })
+                                               : window.__realRefresh(...a);
+      postJSON = async (u, b) => {
+        if (u !== '/api/prefs') return window.__realPost(u, b);
+        window.__heldRefresh = [];
+        while (refreshBusy) await new Promise(r => setTimeout(r, 20));
+        const j = await window.__realPost(u, b);
+        window.__prefsAnswered = true;
+        return j; }; });
+    // The save answered, and the page a turn past it.
+    const answered = async () => { await page.waitForFunction(() => window.__prefsAnswered, null, { timeout: 15000 });
+      await page.evaluate(() => new Promise(r => setTimeout(r, 50))); };
+    const letGo = () => page.evaluate(() => { refresh = window.__realRefresh; postJSON = window.__realPost;
+      const held = window.__heldRefresh || []; window.__heldRefresh = null; held.forEach(go => go()); });
+    const bar = () => page.$eval('.rnbar[data-rnbar="build"]', b => ({ said: b.querySelector('.state').textContent,
+      busy: b.querySelector('[data-rnsave]').getAttribute('aria-busy') === 'true', field: document.getElementById('rnBuildCmd').value }));
+    await hold();
+    await page.click('.rnbar[data-rnbar="build"] [data-rnsave]');
+    await answered();
+    const during = { ...(await bar()), page: await page.evaluate(build) };
+    await letGo();
+    await page.waitForFunction(() => document.querySelector('.rnbar[data-rnbar="build"] .state').textContent === 'Saved', null, { timeout: 15000 });
+    const landed = await page.evaluate(build);
+    ok(during.busy && during.said !== 'Saved' && during.page === wasBuild && landed === cmd('once'),
+       `...Saving while the read after the save is out, Saved once the page holds it (${JSON.stringify({ during, landed })})`);
+    await page.click('#rnCancel');
+    await page.evaluate(n => renameProject(n), 'alpha');
+    await page.waitForSelector('#rnmodal:not([hidden])');
+    const again = await page.$eval('#rnBuildCmd', e => e.value);
+    ok(again === cmd('once'), `...and settings opened again the moment it said Saved show what was saved (${JSON.stringify(again)})`);
+    // Shut while it still says Saving and opened again: drawn from the space
+    // as it was before, and a Save there is this window's own change, never
+    // somebody else's.
+    await page.fill('#rnBuildCmd', cmd('twice'));
+    await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="build"] [data-rnsave]').disabled, null, { timeout: 5000 });
+    await hold();
+    await page.click('.rnbar[data-rnbar="build"] [data-rnsave]');
+    await answered();
+    await page.click('#rnCancel');
+    await page.evaluate(n => renameProject(n), 'alpha');
+    await page.waitForSelector('#rnmodal:not([hidden])');
+    const stale = await page.$eval('#rnBuildCmd', e => e.value);
+    await page.fill('#rnBuildCmd', cmd('thrice'));
+    await letGo();
+    await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="build"]').dataset.busy, null, { timeout: 15000 });
+    const refused = await sectSave(page, 'build');
+    await page.waitForFunction(v => ((state?.projects || []).find(p => p.name === 'alpha')?.prefs?.build || '') === v, cmd('thrice'), { timeout: 15000,
+      tell: () => ({ build: (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.build, said: document.querySelector('.rnbar[data-rnbar="build"] .state')?.textContent }) });
+    ok(!refused, `...and a Save on settings shut while it said Saving and opened again is not refused as somebody else's (${JSON.stringify({ stale, refused })})`);
+    // ...and with nothing typed since, they are drawn again from what is saved.
+    await page.fill('#rnBuildCmd', cmd('last'));
+    await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="build"] [data-rnsave]').disabled, null, { timeout: 5000 });
+    await hold();
+    await page.click('.rnbar[data-rnbar="build"] [data-rnsave]');
+    await answered();
+    await page.click('#rnCancel');
+    await page.evaluate(n => renameProject(n), 'alpha');
+    await page.waitForSelector('#rnmodal:not([hidden])');
+    const before = await page.$eval('#rnBuildCmd', e => e.value);
+    await letGo();
+    await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="build"]').dataset.busy, null, { timeout: 15000 });
+    const after = await bar();
+    ok(before === cmd('thrice') && after.field === cmd('last') && !after.busy,
+       `...and left untouched, they show what was saved once the read lands (${JSON.stringify({ before, after })})`);
+    await page.fill('#rnBuildCmd', wasBuild);
+    await saveDialog(page);
+  });
   // A saved value spelled another way is no change: a list without the
   // space after its commas, a line with spaces around it. The saved side is
   // stood in on the form's own record of what it opened on, as a value kept

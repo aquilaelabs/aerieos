@@ -42,6 +42,9 @@ function spaceOffers(){
 let rnPrefWas = {git_name: "", git_email: "",
                  node: "", nodes: "", hosts: "", hosts_off: "", reads: "", tc_off: "", packs_on: "", sees: "", reaches: "", build: "", test: "", outputs: "",
                  capture_days: "7", snapshot_days: "14", dev_keep: "3", gate: "", release_gate: "refuse", files_table: "on", build_local: "on"};
+// What this window saved last, and for which space: a Save that finds it
+// saved is not told somebody else changed it (rnSubmit).
+let rnSavedHere = null;
 // The colors a project can be, by the names prefs.py stores (COLORS there)
 // and the tone each is drawn in. Named at the store and mapped here so the
 // tone can be retuned for a scheme without touching what anybody saved.
@@ -2725,8 +2728,13 @@ async function rnSubmit(sect, end = false){
   await refresh().catch(() => {});
   if (rnFor !== name || rnOpens !== opens) return fail("");
   const now = rnPrefsOf((state?.projects || []).find(x => x.name === name));
+  // ...and never this window's own last save: settings shut while it still
+  // said Saving and opened again were drawn from the space as it was before,
+  // and the next Save there was refused as somebody else's change.
+  const own = rnSavedHere?.name === name ? rnSavedHere.prefs : null;
   const theirs = mine.filter(k => k !== "version" && String(now[k] ?? "") !== String(rnPrefWas[k] ?? "")
-                               && String(now[k] ?? "") !== String(enc[k] ?? ""));
+                               && String(now[k] ?? "") !== String(enc[k] ?? "")
+                               && !(own && String(now[k] ?? "") === String(own[k] ?? "")));
   const said = [...new Set(theirs.map(k => RN_WAS[k][1]))];
   if (said.length && bar?.dataset.over !== said.join()){
     if (bar) bar.dataset.over = said.join();
@@ -2816,14 +2824,23 @@ async function rnSubmit(sect, end = false){
     }
   }catch(e){ return stop("save failed: " + e); }
   // Saved: what this section shows is now what is saved, and the rest keep
-  // what is typed in them.
-  rnPrefWas = merged;
+  // what is typed in them. Only on the form the press was made in: the one
+  // form is every space's in turn.
+  const here = () => rnFor === name && rnOpens === opens;
+  if (here()) rnPrefWas = merged;
+  rnSavedHere = {name, prefs: merged};
+  // Saved is said once the page holds the space as saved. Said before that
+  // read, settings shut and opened again at once showed the value from before
+  // the save (on a busy controller the read is seconds), took it for what
+  // they opened on, and refused the next Save as somebody else's change.
+  await refresh().catch(() => {});
   delete bar.dataset.busy;
-  bar.dataset.saved = "1";
   unbusy(pressed, word);
-  rnBarSay(sect, "");
+  if (here()){ bar.dataset.saved = "1"; rnBarSay(sect, ""); }
+  // Shut while it said Saving and opened again on the same space, with
+  // nothing typed since: drawn again from what is saved now.
+  else if (rnFor === name && !rnDirty().length) rnFillPrefs((state?.projects || []).find(x => x.name === name));
   rnBars();
-  refresh();
   return true;
 }
 
