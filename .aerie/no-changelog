@@ -2,3 +2,4 @@
 1faac79 release housekeeping: the catalog floor, the changelog's own lines and the README's pictures
 19915f0 mends a change no release has carried yet: the line is that change's own (2d22e3f)
 c41ae72 mends a change no release has carried yet: the line is that change's own (9e7ff9f)
+a93579c the second half of the fix whose line is already written (ea74788): which container stands aside, read from a real daemon
