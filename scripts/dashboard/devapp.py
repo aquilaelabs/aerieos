@@ -1754,6 +1754,20 @@ def containers():
     return {"error": "", "containers": out, "stale": bool(r.get("stale"))}
 
 
+def _not_replaced(cs):
+    """`cs` without the containers compose is replacing that moment: while
+    it makes a service's container again (an update, a rebuild) the old one
+    stands for a second beside the new, stopped and renamed to its own id
+    before its name (0a1b2c3d4e5f_app-web-1), and a list read in that second
+    counted it as a part that was down: a row said partly up, 1 of 2, as
+    its update ended. One not running, named so after another in the list,
+    is not a part of the instance."""
+    names = {c.get("name", "") for c in cs}
+    return [c for c in cs
+            if c.get("state") == "running"
+            or not (re.match(r"^[0-9a-f]{12}_.", c.get("name", "")) and c["name"][13:] in names)]
+
+
 # Start on boot: a container's restart policy,
 # read in one docker inspect for the whole list. unless-stopped or always is
 # on: the daemon starts it when the node (or docker) starts, unless somebody
@@ -3074,7 +3088,7 @@ def _overview_here(picked):
             pin = str((store[project][inst] or {}).get("ref") or "").strip()
             ihead, idirty = (_head(project, inst), False) if pin else (head, dirty)
             pn = _pname(project, inst)
-            mine = by_proj.get(pn, [])
+            mine = _not_replaced(by_proj.get(pn, []))
             rec = _read_rec(project, inst)
             same_daemon = rec.get("daemon") == daemon_id()
             # Whose sessions can reach it: the project it belongs to works
