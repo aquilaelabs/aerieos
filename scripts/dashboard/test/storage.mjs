@@ -3,7 +3,7 @@
 // harness's fixture node is enrolled by hand with a walk in its census; the
 // tab lists it with its filesystems as meters, its stores, and its projects
 // largest first; Measure now queues the agent's storage job.
-import { URL, launch, newPage, ok, done, ready, until, api, section } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, until, api, section, holdPoll, freePoll } from './lib.mjs';
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -523,8 +523,14 @@ await section("An adopted pool is listed under Pools", async () => {
   ok(/Pools\s*1/.test(got.status), `...and the section's count includes it (${got.status})`);
 });
 await section("The old system's parity disk is offered only behind the wipe tick", async () => {
+  // What the old system wanted is planted in the page's state, which a status
+  // poll landing in a draw's wait put the server's back over: both disks
+  // were then offered free. The poll is held for the section, and the plan
+  // is planted again before each draw.
+  await holdPoll(page);
   const got = await page.evaluate(async () => {
     const keepOwn = ownMachine, keepFb = state.firstboot, box = (storageList || []).find(x => x.name === 'diskbox');
+    const plan = { adopt: { want: { data: [], parity: [{ slot: 'parity', id: 'PARX1234' }], pools: [] } } };
     const was = { own: box.own, pools: box.pools, disks: box.disks, zfs: box.zfs, live: box.live, may_measure: box.may_measure };
     const read = () => [...(document.querySelectorAll('.storagetab #stPoolDisks label') || [])].map(l => ({
       t: l.textContent.replace(/\s+/g, ' ').trim(), held: !!l.querySelector('input[data-held]') }));
@@ -533,6 +539,7 @@ await section("The old system's parity disk is offered only behind the wipe tick
       for (let i = 0; i < 30; i++){
         Object.assign(box, { own: true, pools: [], zfs: true, live: true, may_measure: true, disks: [
           { name: 'vdx', model: 'old', size_mb: 1000, serial: 'PARX1234' }, { name: 'vdy', model: 'new', size_mb: 1000, serial: 'FREEY5678' }] });
+        state.firstboot = plan;
         readMoved('storage'); drawPanes(); await new Promise(r => setTimeout(r, 100));
         if (read().length === 2) break;
       }
@@ -540,12 +547,11 @@ await section("The old system's parity disk is offered only behind the wipe tick
     };
     const out = {};
     try {
-      state.firstboot = { adopt: { want: { data: [], parity: [{ slot: 'parity', id: 'PARX1234' }], pools: [] } } };
       out.kept = await draw(false);
       out.taken = await draw(true);
     } finally { ownMachine = keepOwn; state.firstboot = keepFb; Object.assign(box, was); readMoved('storage'); drawPanes(); }
     return out;
-  });
+  }).finally(() => freePoll(page));
   const par = l => (l || []).find(x => /vdx/.test(x.t)), fresh = l => (l || []).find(x => /vdy/.test(x.t));
   ok(par(got.kept)?.held && /the old system's parity/.test(par(got.kept).t) && fresh(got.kept) && !fresh(got.kept).held,
      `while the old system's parity is its own, its disk is offered held, named as its parity, and a blank disk stays free (${JSON.stringify(got.kept)})`);
