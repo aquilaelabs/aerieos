@@ -20,7 +20,8 @@
 // (lib.mjs's quiet, a pause that is a check of absence, is quietFor here:
 // the idle block has a page of its own named quiet.)
 import { URL, DIR, launch, newPage, ok, done, ready, sleep, settled, animatedDuring, faded,
-         quiet as quietFor, section, holdPoll, freePoll, ENGINE } from './lib.mjs';
+         quiet as quietFor, section, holdPoll, freePoll, ENGINE, OWNER, holdsAgents, tmuxNew, tmuxKill } from './lib.mjs';
+import { readFileSync as readFile, writeFileSync as writeFile } from 'node:fs';
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -34,8 +35,12 @@ await ready(page);
 // part set, and each runs the setup above every section and its own
 // sections, so the three go side by side on the queue. Run alone with
 // AERIE_UNIFORM_PART unset, this is part a; AERIE_UNIFORM_PART=all runs them all.
+// held.mjs is this file's fourth part, a suite of its own rather than one of
+// the design check's three: it measures no style, and what it lands (a
+// session, a bug, a roadmap item, a node's figures) would move the world
+// the other parts measure.
 const PART = process.env.AERIE_UNIFORM_PART || 'a';
-const runs = p => PART === 'all' || PART === p;
+const runs = p => PART === p || (PART === 'all' && p !== 'held');
 
 const DRIVERS = {
   findings: {
@@ -3069,14 +3074,7 @@ await section("hidden means hidden", async () => {
 });
 }
 
-if (runs('c')) {
-// ---- dialogs (design language, Dialogs) -----------------------------------
-// Opened one by one, and each held to the shape every dialog shares: its
-// lines in .field bands (text at box level draws flush against the edge),
-// groups headed by a label and never an h4, and the buttons in a .foot.
-// Discovered, like the tab kinds: every .modal in the page must be opened by
-// a driver here, so a new dialog with none FAILS by its id, which is the
-// price of adding one.
+// Every dialog's driver, for the parts that open them all (c, and held).
 const DIALOGS = {
   about: () => openAbout(), newproject: () => openNewProject(), trash: () => openTrash(), out: () => askSignOut(),
   pending: () => openPending('alpha'), report: () => openReport('alpha'),
@@ -3139,6 +3137,14 @@ const DIALOGS = {
     for (let i = 0; i < 40 && !document.querySelector('.nodestab button'); i++) await new Promise(r => setTimeout(r, 250));
     [...document.querySelectorAll('.nodestab button')].find(b => /enroll/i.test(b.textContent))?.click(); },
 };
+if (runs('c')) {
+// ---- dialogs (design language, Dialogs) -----------------------------------
+// Opened one by one, and each held to the shape every dialog shares: its
+// lines in .field bands (text at box level draws flush against the edge),
+// groups headed by a label and never an h4, and the buttons in a .foot.
+// Discovered, like the tab kinds: every .modal in the page must be opened by
+// a driver here, so a new dialog with none FAILS by its id, which is the
+// price of adding one.
 // A dialog that keeps a press on the page around it, and why.
 const KEEPS_A_STRAY_PRESS = {
   enroll: "it shows an enrollment's one-time token, which a stray press must not take away",
@@ -3412,6 +3418,132 @@ await section("every dialog in the page is measured", async () => {
   ok(undriven.length === 0, `every dialog in the page is measured${undriven.length
     ? `: no driver opens ${undriven.join(', ')} (add one to DIALOGS in uniform.mjs)` : ''}`);
 });
+}
+
+if (runs('held')) {
+// ---- what a person holds stays through news (design language, When a view re-reads) ----
+// A read that brings nothing new writes nothing (part a). One that does
+// bring news brings a surface up to date where it is: every button, field
+// and pulldown on show is the same element after it, and a field with the
+// focus keeps it. News here is what other people and machines make while a
+// page is open: a node's heartbeat with other figures, a session started, a
+// bug filed and a roadmap item added by another session; then the session
+// ended and both removed, so each surface is measured through an arrival
+// and a departure and the world is left as it was. Found by measuring (31
+// Dec): the Start dialog, the Sessions rows and three notebook lists were
+// written whole on such a read, and a press under way on one of their
+// buttons did nothing.
+const base = URL.replace(/\/$/, '');
+const bapi = async (path, body, hdrs) => (await fetch(base + path, { method: body ? 'POST' : 'GET',
+  headers: { ...OWNER, ...(hdrs || {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
+let beat = async () => {};
+// The page's own reads of it, both of them (the status and the revisions,
+// which is what a notebook view reads again on), and what they set off.
+const landed = async () => { await page.evaluate(async () => { await refresh(); await pollRevs(); });
+  await settled(page, { quiet: 400, cap: 15000 }); };
+let news = 0, made = null;
+const arrive = async () => { news++; await beat();
+  tmuxNew(`held-${news}`);
+  const b = await bapi('/api/bugs', { project: 'alpha', action: 'add', title: `held: filed meanwhile ${news}` });
+  const r = await bapi('/api/roadmap', { project: 'alpha', action: 'add', text: `held: added meanwhile ${news}` });
+  made = { sess: `held-${news}`, bug: (b.bugs || []).find(x => x.title === `held: filed meanwhile ${news}`)?.id, item: r.item?.id };
+  await landed(); };
+const depart = async () => { await beat();
+  tmuxKill(made.sess);
+  if (made.bug) await bapi('/api/bugs', { project: 'alpha', action: 'remove', id: made.bug, why: 'made for this check' });
+  if (made.item) await bapi('/api/roadmap', { project: 'alpha', action: 'remove', id: made.item, why: 'made for this check' });
+  await landed(); };
+// Everything a hand could be on, kept by reference, and a field or pulldown
+// given the focus as one being filled in has it.
+const CTL = 'button, select, input, textarea, summary, a[href]';
+const hold = root => page.evaluate(([root, CTL]) => {
+  const r = root === 'dialog' ? [...document.querySelectorAll('.modal:not(.inline)')].find(m => !m.hidden) : document.querySelector(root);
+  if (!r) return null;
+  const all = [...r.querySelectorAll(CTL)].filter(e => e.offsetParent !== null);
+  const f = all.find(e => !e.disabled && !e.readOnly && (e.tagName === 'SELECT' || e.tagName === 'TEXTAREA'
+    || (e.tagName === 'INPUT' && !/checkbox|radio|file|hidden|range|button|submit/.test(e.type))));
+  f?.focus();
+  window.__held = { all, focus: f && document.activeElement === f ? f : null };
+  return { n: all.length, focus: !!window.__held.focus };
+}, [root, CTL]);
+const lost = () => page.evaluate(() => {
+  const say = e => `${e.id ? '#' + e.id : e.tagName.toLowerCase()} "${(e.getAttribute('aria-label') || e.textContent || e.name || '').trim().slice(0, 18)}" in ${
+    (e.closest('[data-key], [data-row], details, .row, .modal')?.className || '').toString().split(/\s+/).slice(0, 2).join('.') || '?'}`;
+  const gone = window.__held.all.filter(e => !e.isConnected);
+  const f = window.__held.focus;
+  return { gone: [...new Set(gone.map(say))].slice(0, 5), n: gone.length, focus: !f || document.activeElement === f,
+           on: document.activeElement?.id || document.activeElement?.tagName || '' };
+});
+// A control that news rightly takes away, and why: each one named here is
+// a decision, never a way past the check.
+const MAY_GO = {
+};
+// Every fold on show is opened first, as a person reading a row has it, so
+// what is inside it is held too (a bug's buttons, a section's fields).
+const unfold = root => page.evaluate(root => {
+  const r = root === 'dialog' ? [...document.querySelectorAll('.modal:not(.inline)')].find(m => !m.hidden) : document.querySelector(root);
+  let n = 0;
+  for (const d of r?.querySelectorAll('details:not([open])') || []) if (d.offsetParent !== null){ d.open = true; n++; }
+  return n;
+}, root);
+const heldThrough = async (name, root) => {
+  if (await unfold(root)) await landed();
+  const h = await hold(root);
+  if (!h) return ok(false, `[${name}] has something on show to hold (${root})`);
+  await arrive();
+  const a = await lost();
+  await depart();
+  const d = await lost();
+  const excused = MAY_GO[name];
+  const bad = [...a.gone, ...d.gone].filter(w => !excused || !excused.test(w));
+  ok(bad.length === 0 && a.focus && d.focus,
+     `[${name}] news arriving and leaving keeps every control that was on show and the focus (${h.n} held${h.focus ? ', a field focused' : ''}${
+       bad.length ? `; lost ${d.n}: ${[...new Set(bad)].join('; ')}` : ''}${a.focus && d.focus ? '' : `; the focus went to ${d.on || a.on}`})`);
+};
+// A bug and a plan that stand through it all, so the notebook's lists have a
+// row to hold whatever the fixture came with.
+const standingBug = ((await bapi('/api/bugs', { project: 'alpha', action: 'add', title: 'held: a standing bug' })).bugs || []).find(x => x.title === 'held: a standing bug')?.id;
+const standingItem = (await bapi('/api/roadmap', { project: 'alpha', action: 'add', text: 'held: a standing plan', steps: ['its first step', 'its second step'] })).item?.id;
+for (const kind of kinds){
+  if (!DRIVERS[kind]) continue;
+  await bring(kind);
+  await page.waitForSelector(DRIVERS[kind].readyWhen, { timeout: 20000 });
+  await landed();
+  await heldThrough(kind, kind.startsWith('notebook:') ? `.pane .nb .nbview[data-view="${kind.slice('notebook:'.length)}"]` : '.pane .doc.on');
+}
+// The dialogs, with one more kind of news: a node that reports its figures,
+// alpha's sessions on it and an account signed in there, so the Start dialog
+// says its node's cpu and memory and each heartbeat moves them. Enrolled
+// after the pages: a harness node takes a page's read of it (nginx's) and
+// never answers, and the controller's own figures move on the pages anyway.
+const census = { cpu: 2, mem_mb: 4096, arch: 'x86_64', system: 'linux',
+  session: { up: true, term: true, user: 'bb', workspace: true, writable: true, boot: '9.9', up_s: 5000 }, ...holdsAgents({ claude: '1.0.0' }) };
+const box = await bapi('/api/v1/nodes', { action: 'enroll', name: 'heldbox' });
+const agent = await bapi('/api/v1/agent/enroll', { user: 'bb', version: 'harness', census }, { Authorization: 'Bearer ' + box.token });
+let beats = 0;
+beat = () => { beats++; return fetch(base + '/api/v1/agent/work', { method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + agent.token },
+  body: JSON.stringify({ sample: { cpu_pct: beats * 7 % 90 + 2, mem_mb: 4096, mem_used_mb: 256 + beats * 10 % 2000, sync: { alpha: { ready: true, rev: 1 } } }, running: [], wait: 0 }) }); };
+await beat();
+await bapi('/api/prefs', { project: 'alpha', node: box.id });
+const grants = `${DIR}/home/.claude/.bb-grant.json`;
+const g = JSON.parse(readFile(grants, 'utf8'));
+g.nodes[box.id] = { email: 'tester@example.com', plan: 'max', at: 1 };
+writeFile(grants, JSON.stringify(g));
+for (const [name, open] of Object.entries(DIALOGS)) {
+  await page.evaluate(() => { document.querySelectorAll('.modal').forEach(m => { m.hidden = true; }); resumeFor = null; resumePick = null; });
+  await page.evaluate(open);
+  const seen = await page.waitForFunction(() => [...document.querySelectorAll('.modal:not(.inline)')].some(m => !m.hidden),
+    null, { timeout: 10000 }).then(() => true).catch(() => false);
+  if (!seen){ ok(false, `[dialog ${name}] opens`); continue; }
+  await landed();
+  await heldThrough(`dialog ${name}`, 'dialog');
+}
+await page.evaluate(() => { document.querySelectorAll('.modal').forEach(m => { m.hidden = true; }); resumeFor = null; resumePick = null; });
+await bapi('/api/prefs', { project: 'alpha', node: '' });
+await bapi('/api/v1/nodes', { action: 'retire', id: box.id });
+if (standingBug) await bapi('/api/bugs', { project: 'alpha', action: 'remove', id: standingBug, why: 'made for this check' });
+if (standingItem) await bapi('/api/roadmap', { project: 'alpha', action: 'remove', id: standingItem, why: 'made for this check' });
 }
 
 if (runs('c')) {
