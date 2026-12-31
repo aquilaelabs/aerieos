@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-dev.8193: 2026-12-31
 
 ### Fixed
 
