@@ -171,9 +171,18 @@ await section("a bare-metal install's first run", async () => {
     let proc, base, tries = 1;
     for (; ; tries++){
       const from = (() => { try { return readFileSync(`${w}/server.log`, 'utf8').length; } catch { return 0; } })();
-      const port = await freePort();
-      const taken = takenFirst && tries === 1 ? await new Promise((res, rej) => {
-        const s = createServer(); s.once('error', rej); s.listen(port, '0.0.0.0', () => res(s)); }) : null;
+      // The port a first start is to find taken is taken by this suite
+      // itself. Its own taking met the same gap: something else had the
+      // port by then, the listen ended on Address already in use and the
+      // part stopped. Another port is picked until this suite holds one.
+      let port, taken = null;
+      for (;;){
+        port = await freePort();
+        if (!(takenFirst && tries === 1)) break;
+        taken = await new Promise(res => {
+          const s = createServer(); s.once('error', () => res(null)); s.listen(port, '0.0.0.0', () => res(s)); });
+        if (taken) break;
+      }
       const out = openSync(`${w}/server.log`, 'a');
       proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
         ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`,
