@@ -57,6 +57,26 @@ class Known(unittest.TestCase):
         self.assertEqual(held, "")
         self.assertNotIn(self.key(slot=2), server.AGENT_CONV, "a fresh start under the name is in no conversation")
 
+    def test_a_tab_opened_onto_a_running_session_leaves_its_conversation(self):
+        # The argument that starts a session is the one a tab opens it
+        # again with (a page loaded again, a second device): asked of a
+        # session that runs, it changes nothing of what its prompts said.
+        server.agent_conv_set("app", "u_1", "claude", 2, "0123abcd-aaaa-bbbb-cccc-0123456789ab")
+        running = [("claude", 2, {"claude": {"conv": "0123abcd-aaaa-bbbb-cccc-0123456789ab"}})]
+        with mock.patch.object(server, "my_agent_sessions", lambda project, uid: running):
+            self.assertEqual(Asker()._claude_held("?arg=claude%3Aapp%3As%3A2", me=ANN), "")
+            self.assertEqual(server.AGENT_CONV.get(self.key(slot=2)), "0123abcd-aaaa-bbbb-cccc-0123456789ab",
+                             "a fresh-start argument asked of a running session cleared what it is in")
+            # ...and a tab that began as a resume of another conversation,
+            # opened again after the session moved on, does not put the old one back.
+            older = "99999999-aaaa-bbbb-cccc-0123456789ab"
+            with mock.patch.object(server.transcripts, "slot_of", lambda *a, **k: 2):
+                self.assertEqual(Asker()._claude_held(f"?arg=claude%3Aapp%3Ar%3A{older}%3As%3A2", me=ANN), "")
+            self.assertEqual(server.AGENT_CONV.get(self.key(slot=2)), "0123abcd-aaaa-bbbb-cccc-0123456789ab")
+        # With nothing running in the slot it is a start, as before.
+        self.assertEqual(Asker()._claude_held("?arg=claude%3Aapp%3As%3A2", me=ANN), "")
+        self.assertNotIn(self.key(slot=2), server.AGENT_CONV)
+
     def test_what_is_known_outlives_a_restart(self):
         server.agent_conv_set("app", "u_1", "codex", 1, "abc-123")
         self.assertTrue((self.tmp / server.AGENT_CONV_FILE).is_file())

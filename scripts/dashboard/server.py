@@ -8558,12 +8558,21 @@ class Handler(BaseHTTPRequestHandler):
         # The conversation this start resumes is this session's from here,
         # before its first prompt says so: so Resume shows it running and a
         # second start of it is refused meanwhile; a fresh start is in none.
+        # Of a start alone: the same argument opens a tab onto a session
+        # that runs already (the page loaded again, a second device, a
+        # socket that came back), and what that one is in is its last
+        # prompt's word. Cleared on every such tab, a running session's
+        # conversation was offered under Resume until its next prompt. A
+        # start in a slot whose ended session is still in the rows (a few
+        # seconds) keeps that one's until its own first prompt.
         ag0 = agents.of_arg(arg)[0]
-        m = _ARG_RESUME.search(arg)
-        if m:
-            agent_conv_set(project, uid, ag0.id, agents.slot_of_arg(arg), m.group(1))
-        else:
-            agent_conv_clear(project, uid, ag0.id, agents.slot_of_arg(arg))
+        slot0 = agents.slot_of_arg(arg)
+        if not any(ag == ag0.id and n == slot0 for ag, n, _s in my_agent_sessions(project, uid)):
+            m = _ARG_RESUME.search(arg)
+            if m:
+                agent_conv_set(project, uid, ag0.id, slot0, m.group(1))
+            else:
+                agent_conv_clear(project, uid, ag0.id, slot0)
         t = session_target(project, claude=True, node=_arg_node(arg), uid=uid)
         if t["where"] != "node":
             return ""

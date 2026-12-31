@@ -309,6 +309,39 @@ await section("a session on Claude Code's own permission prompt", async () => {
   await beat([]);
 });
 
+// ---- a terminal asked onto a session that runs ---------------------------
+// The argument that starts a session is the one a tab opens it again with
+// (the page loaded again, a second device), and the node's bb-tty asks for
+// its grant either way. What the session is in is its last prompt's word:
+// asked of one that runs, the grant changes nothing of it, where it cleared
+// it and the conversation was offered under Resume until the next prompt.
+await section("a terminal asked onto a session that runs", async () => {
+  // An account whose only session is the node's: the owner's has one of
+  // its own on the controller in this world, which runs throughout.
+  const name = `${uids[1]}~claude-alpha`, conv = '0123abcd-aaaa-bbbb-cccc-0123456789ab';
+  // Read as that account reads its own rows, and asked as its node's
+  // bb-tty asks for the terminal of somebody with no shell: the read-only one.
+  const mine = asUser('tn.one', 'pw-tn.one-1');
+  const rowOf = async () => ((await call('/api/status', undefined, mine)).sessions || [])
+    .find(s => s.node_name === name)?.claude || { conv: 'no row' };
+  await beat([{ name, title: '✳ Refactor the parser' }]);
+  await call('/api/v1/hook', { kind: 'turn', agent: 'claude', slot: 1, conv }, bearer(toks[1]));
+  await hook(1, 'turn-done');
+  const named = (await rowOf()).conv;
+  const again = await call('/api/v1/tty-grant', { arg: 'claude:alpha', ro: true }, bearer(toks[1]));
+  const kept = (await rowOf()).conv;
+  ok(named === conv && again.status === 200 && kept === conv,
+     `a terminal asked onto a running session leaves the conversation its prompt named (${named}; grant ${again.status}: ${again.error || 'granted'}; after: ${kept || 'none'})`);
+  // Ended, the same ask is a start, and a fresh start is in none.
+  await beat([]);
+  const start = await call('/api/v1/tty-grant', { arg: 'claude:alpha', ro: true }, bearer(toks[1]));
+  await beat([{ name, title: '✳ ' }]);
+  const fresh = (await rowOf()).conv;
+  ok(start.status === 200 && !fresh,
+     `...and with the session ended it is a start, in no conversation (grant ${start.status}; ${fresh || 'none'})`);
+  await beat([]);
+});
+
 // ---- bb-gate, the hook itself ----------------------------------------------
 // The limit at one and somebody working: the prompt waits, and is refused
 // with a sentence when its wait runs out; given a longer wait, it goes the
