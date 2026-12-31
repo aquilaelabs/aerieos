@@ -43,7 +43,11 @@ class Limit(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="room-"))
         self.was = {k: getattr(devapp, k, None) for k in
-                    ("WORKSPACE", "STATE", "FILE", "OWNERS", "ENVDIR", "write_json", "label_of", "container_mem_gb")}
+                    ("WORKSPACE", "STATE", "FILE", "OWNERS", "ENVDIR", "write_json", "label_of", "container_mem_gb",
+                     "VERSION_AGAIN_S")}
+        # No waiting a second, twice, on a version read that always fails
+        # here (the version module is not joined in a module-level test).
+        devapp.VERSION_AGAIN_S = 0
         ws, st = self.tmp / "ws", self.tmp / "state"
         st.mkdir()
         devapp.configure(workspace=ws, state=st, write_json=write_json)

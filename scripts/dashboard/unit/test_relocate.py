@@ -60,6 +60,13 @@ class Relocate(unittest.TestCase):
         (self.ws / "alpha" / "docker-compose.yml").write_text("services:\n  web:\n    image: nginx\n")
         self.q = Queue()
         self.q.nodes["n3"] = {"id": "n3", "name": "nodec", "kind": "agent", "config": {}, "state": "online"}
+        # A build's stamp reads the space's version again, twice, a second
+        # apart, when the read fails, and here it always does (the version
+        # module is not joined in a module-level test): every plan waited two
+        # seconds, and this file ran for 140.
+        was_again = devapp.VERSION_AGAIN_S
+        devapp.VERSION_AGAIN_S = 0
+        self.addCleanup(setattr, devapp, "VERSION_AGAIN_S", was_again)
         putback.configure(self, devapp, workspace=self.ws, state=self.tmp, write_json=write_json, queue=self.q,
                          project_nodes=lambda p: ["n1", "n3"] if p == "alpha" else [],
                          project_node=lambda p: "n1" if p == "alpha" else "")
