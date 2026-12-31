@@ -19,7 +19,10 @@ const FILE = `${DIR}/state/rules.json`;
 const ENV = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '',
               DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`,
               AERIE_PROJECT: 'alpha' };
-const bb = (...a) => execFileSync(BB, ['rules', ...a], { env: ENV }).toString();
+// Its stderr kept with the answer, never echoed into the run's log: a
+// refusal this suite expects (no replace, not yours to edit) was the log's
+// last error line, and a run that stopped later was recorded as stopping on it.
+const bb = (...a) => execFileSync(BB, ['rules', ...a], { env: ENV, stdio: 'pipe' }).toString();
 const read = () => existsSync(FILE)
   ? JSON.parse(readFileSync(FILE, 'utf8')).projects.alpha?.rules || [] : [];
 // A hook, run the way Claude Code runs one: JSON on stdin, stdout to the model.
@@ -368,7 +371,7 @@ ok(/add, do not change/.test(bb('show', 'agent-compat')),
 // because one call rewriting every rule is exactly what the per-rule
 // ownership check exists to stop.
 let refused = '';
-try { execFileSync(BB, ['rules', 'replace'], { env: ENV }); }
+try { execFileSync(BB, ['rules', 'replace'], { env: ENV, stdio: 'pipe' }); }
 catch (e) { refused = String(e.stdout || '') + String(e.stderr || ''); }
 ok(/has no replace/.test(refused),
    'there is no verb that rewrites the whole list: that one is the tab\'s');
