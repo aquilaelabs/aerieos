@@ -2779,6 +2779,11 @@ await section("except on a row whose own job is running, which knows what it is 
 // row; what the server refuses meanwhile (Copy or move) is dead, and the row
 // says why.
 await section("A press behind a job at work is queued and says so, and what the job holds is dead with why", async () => {
+  // The list read, with the row this draws from in it: the part before ends
+  // on a read of the list, and under a whole run's load this one began
+  // inside it and found no row (null, four gates).
+  await page.waitForFunction(() => !readBusy('docker') && (dockerList?.instances || []).some(x => x.project === 'ep.silon' && x.owner !== 'System'), null,
+    { timeout: patience(30000) }).catch(() => {});
   const got = await page.evaluate(() => {
     const d = (dockerList?.instances || []).find(x => x.project === 'ep.silon' && x.owner !== 'System');
     if (!d) return null;
