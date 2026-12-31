@@ -1256,10 +1256,13 @@ const risky = (vols) => writeFileSync(stubCfg, JSON.stringify(
 const live0 = await page.evaluate(async () => (await (await fetch('/api/devapp', { method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ project: 'ep.silon', action: 'state' }) })).json()).state || {});
-if (live0.running || live0.exists || await pill() !== 'down') {
-  await dmClick('down');
-  await pillIs('down');
-}
+// Down is pressed only where the server holds something to stop: with
+// nothing running and nothing made, a pill read once as the failed job ended
+// and not yet saying down sent this to press Down, which is rightly dead
+// there, and it was waited on for 45 s. The pill is waited
+// for either way, read again as a press of Refresh would.
+if (live0.running || live0.exists) await dmClick('down');
+await pillIs('down');
 // A path of OURS handed to the node's daemon: it resolves bind-mount sources
 // on its own filesystem, and the node holds the project there as its synced
 // copy at the same path, so a bind into the project is one it has and
@@ -2299,6 +2302,14 @@ await section("A stack of more than one container says whose each port is", asyn
   // when it says something new, and a redraw that changed nothing would ask
   // nothing of the fold; forgetting what was drawn makes the next draw whole.
   const rewrite = () => { painted.delete(document.querySelector('.dmtab').parentElement); readMoved('docker'); drawPanes(); };
+  // Who writes what the page remembers of this fold from here, and when: it
+  // has come back shut after the redraw with the page holding it shut,
+  // though the last press opened it. Each write is kept with where it came
+  // from, beside what it held as the redraw was asked.
+  await page.evaluate(sel => { const k = document.querySelector(sel + ' details.sect').dataset.sect; let v = sectOpen[k];
+    window.__foldWrites = [`${Math.round(performance.now())} held ${k in sectOpen ? v : 'nothing'}`];
+    if (k in sectOpen) Object.defineProperty(sectOpen, k, { configurable: true, enumerable: true, get: () => v,
+      set: x => { v = x; window.__foldWrites.push(`${Math.round(performance.now())} ${x} ${String(new Error().stack).split('\n').slice(1, 4).map(l => l.trim().replace(/https?:\/\/[^/]+\//, '')).join(' < ')}`); } }); }, DM);
   await page.evaluate(rewrite);
   // What the fold was when it did not: open or shut, read or not, and what
   // the page remembers of it, so a failure under load says which it was.
@@ -2307,7 +2318,7 @@ await section("A stack of more than one container says whose each port is", asyn
     seen: Object.keys(dmWireSeen).length, wire: d.querySelector('.wire')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) })), DM).catch(e => String(e));
   const redrawn = await page.waitForFunction(sel => document.querySelectorAll(sel + ' .sect .wire .wgrp').length === 2, DM, { timeout: 15000 })
        .then(() => true, () => false);
-  ok(redrawn, `...and an open Ports and mounts keeps its lines when the list redraws${redrawn ? '' : ` (${JSON.stringify(await foldSaid())})`}`);
+  ok(redrawn, `...and an open Ports and mounts keeps its lines when the list redraws${redrawn ? '' : ` (${JSON.stringify(await foldSaid())}; written: ${JSON.stringify(await page.evaluate(() => [Math.round(performance.now()), ...(window.__foldWrites || []).slice(-6)]).catch(e => String(e)))})`}`);
   // ...and keeps them when the read behind the redraw could not resolve the
   // compose (under a loaded gate the config call ran out, the answer
   // said no ports and no mounts, and the fold said it publishes nothing).
