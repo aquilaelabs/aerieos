@@ -282,14 +282,22 @@ function nbRmStepRow(nb, r, idx, live){
   // A role that reads the project and does not write it: the row
   // carries nothing that changes the list or sends from it.
   const ro = projWriteWhy(nb.memProj);
-  const send = nb.roadmapOrdering || ro ? "" : `<button class="eye go${on ? " sel" : ""}" type="button"${can ? "" : ` aria-disabled="true"`}
+  const send = nb.roadmapOrdering || ro ? "" : `<button class="eye go${on ? " sel" : ""}" type="button" data-a="go"${can ? "" : ` aria-disabled="true"`}
       title="${esc(why)}" aria-label="send to ${esc(sendName(nb.memProj))}"
       aria-pressed="${on ? "true" : "false"}">${SPARK}</button>`;
   // In reorder mode a step can be dragged onto another item's row:
   // the same move as Move to, by hand.
+  // A step's row is known among its item's by the number the step was first
+  // given (its sid), which stays its own wherever it sits, so a read that
+  // brings a step added or dropped above it brings this row up to date
+  // rather than handing its buttons to its neighbor; one not saved yet has
+  // no number and goes by its place. Each button says which it is (data-a),
+  // so one is only ever kept as the same button: a press under way on Fold
+  // into never lands on the Drop a read drew in its place.
+  const key = idx < 0 ? "" : ` data-key="${Array.isArray(st.sid) ? `s${esc(st.sid.join("."))}` : `n${idx}`}"`;
   return `<div class="roadmap${st.sent ? " sent" : ""}${st.done ? " done" : ""}${
        idx >= 0 ? " step" : ""}${r.shelved ? " shelved" : ""}"
-       data-id="${r.id}" data-step="${idx}"${nb.roadmapOrdering && idx >= 0 && !ro ? ' draggable="true"' : ""}>
+       data-id="${r.id}" data-step="${idx}"${key}${nb.roadmapOrdering && idx >= 0 && !ro ? ' draggable="true"' : ""}>
     ${idx < 0 ? `<span class="eye fold" aria-hidden="true"></span>` : ""}
     ${idx >= 0 ? (st.done
         ? `<span class="n tick" title="step ${idx + 1}: a session finished this ${nb.stamp(st.done)}">✓</span>`
@@ -300,24 +308,24 @@ function nbRmStepRow(nb, r, idx, live){
     <span class="body">
       ${tags ? `<span class="tags">${tags}</span>` : ""}
       <span class="txt" role="textbox" tabindex="0">${esc(st.text)}</span>
-      ${nb.roadmapOrdering ? "" : `<button type="button" class="dtog" aria-expanded="${isOpen}"
+      ${nb.roadmapOrdering ? "" : `<button type="button" class="dtog" data-a="dtog" aria-expanded="${isOpen}"
         title="${st.info ? "the technical half: files, functions, approach, and what can be done to this line" : "what can be done to this line"}">${
       isOpen ? "▾" : "▸"} ${st.info ? "details" : "more"}</button>
       ${(() => { const f = nbRmRowFacts(nb, r, idx); return f ? `<div class="dfacts"${isOpen ? "" : " hidden"}>${f}</div>` : ""; })()}
       ${st.info ? `<div class="dinfo"${isOpen ? "" : " hidden"}>${esc(st.info)}</div>` : ""}
-      ${ro ? "" : `<div class="rowacts actbar"${isOpen ? "" : " hidden"}>${idx < 0 ? `<button class="dn" type="button"
-        title="tick it off: it moves to Finished with its plan, and Reopen there puts it back until a release ships it">Done</button>` : ""}${shelf ? `<button class="x${r.shelved ? " on" : ""}" type="button"
+      ${ro ? "" : `<div class="rowacts actbar"${isOpen ? "" : " hidden"}>${idx < 0 ? `<button class="dn" type="button" data-a="dn"
+        title="tick it off: it moves to Finished with its plan, and Reopen there puts it back until a release ships it">Done</button>` : ""}${shelf ? `<button class="x${r.shelved ? " on" : ""}" type="button" data-a="x"
         aria-label="${r.shelved ? "take it off the shelf" : "shelve it"}"
         title="${r.shelved
           ? "take it off the shelf: back among the live ones"
           : "shelve it: kept at the bottom"
             + (steps.length ? " with its steps" : "") + ", not for now"}"
         >${r.shelved ? "Unshelve" : "Shelve"}</button>` : ""}
-      <button class="ed" type="button" aria-label="reword" title="reword this line">Reword</button>${
-      idx >= 0 ? `<button class="mvto" type="button" title="move this step to another item, whole: its details, its marks and its number">Move to</button>`
-      : steps.length ? `<button class="split" type="button" title="move some of its steps to a new item, which points back here">Split</button>` : ""}${
-      idx < 0 ? `<button class="foldin" type="button" title="make this item a step of another, its steps following; Put back under History undoes it">Fold into</button>` : ""}
-      <button class="rm danger" type="button" aria-label="drop it"
+      <button class="ed" type="button" data-a="ed" aria-label="reword" title="reword this line">Reword</button>${
+      idx >= 0 ? `<button class="mvto" type="button" data-a="mvto" title="move this step to another item, whole: its details, its marks and its number">Move to</button>`
+      : steps.length ? `<button class="split" type="button" data-a="split" title="move some of its steps to a new item, which points back here">Split</button>` : ""}${
+      idx < 0 ? `<button class="foldin" type="button" data-a="foldin" title="make this item a step of another, its steps following; Put back under History undoes it">Fold into</button>` : ""}
+      <button class="rm danger" type="button" data-a="rm" aria-label="drop it"
         title="${idx < 0 ? "take it off the list, with a note saying why"
                          : "drop this step; the one behind it takes its place"}"
         >Drop</button></div>`}`}
@@ -453,17 +461,23 @@ function nbRmDraw($, nb, j, force){
   // it, and a group whose step is armed is open to show it.
   const held = new Set([...$("roadmapList").querySelectorAll("details.grp[open]")].map(d => d.dataset.id));
   const lim = pageLimit($("roadmapList"), "roadmapList", vis.length);
-  drawHTML($("roadmapList"), vis.slice(0, lim).map(r =>
+  // A draw a press asked for writes the list whole, as it always has (the
+  // box that press opened under a row goes with it). One a read brought,
+  // another session adding an item or ticking a step, is patched into what
+  // is there: written whole, every row's buttons were new ones each time, so
+  // a press under way on one did nothing and a row's pick of another item
+  // (Move to, Fold into) was gone. Each item is keyed by its number.
+  (force ? drawWhole : patch)($("roadmapList"), vis.slice(0, lim).map(r =>
     // The group's own row gets the same `live` as its steps now: its arrow
     // stands for the next one, so it is as clickable as that one is.
-    `<details class="grp${r.shelved ? " shelved" : ""}" data-id="${r.id}"${
+    `<details class="grp${r.shelved ? " shelved" : ""}" data-id="${r.id}" data-key="${r.id}"${
       held.has(String(r.id)) || (nb.roadmapSel && String(nb.roadmapSel.id) === String(r.id)) ? " open" : ""}>
         <summary>${nbRmStepRow(nb, r, -1, live)}</summary>${
       (r.steps || []).map((_, i) => nbRmStepRow(nb, r, i, live)).join("")}${
       // How a plain item becomes a plan: give it a step. Hidden while
       // reordering, where the question is only where things sit.
       nb.roadmapOrdering || ro ? "" : `<div class="addstep" data-id="${r.id}"><button
-        type="button" class="link">Add a step</button></div>`}</details>`).join(""));
+        type="button" class="link">Add a step</button></div>`}</details>`).join(""), true);
   // The row's ground and its words open and shut the fold, on the same
   // tween a bug's row uses; a control on the row acts and does not fold.
   // Bound on the summary rather than the toggle event, because toggle
@@ -542,7 +556,8 @@ function nbRmDraw($, nb, j, force){
     if (ed) ed.onclick = reword;
     // A step's words reword it; a group's words open its fold,
     // and the pencil is what rewords those.
-    if (step >= 0 && !ro) row.querySelector(".txt").onclick = reword;
+    // (Set either way: a row kept from the draw before keeps its handlers.)
+    row.querySelector(".txt").onclick = step >= 0 && !ro ? reword : null;
     // Between items: a step moved to another, an item split into
     // new ones, or folded into another. Each lands at once, not staged:
     // what moves is on two items, and the page's staging is per row. Each
@@ -557,6 +572,7 @@ function nbRmDraw($, nb, j, force){
     if (fi) fi.onclick = () => nbRmPickItem(nb, row, `Fold R${id} into`, "Fold", id, into =>
       nbRmPost($, nb, {action: "fold", id, into}, false, () => nbRmDrawFold($, nb, id, into))
         .then(j => j && notify(`R${id} is R${into} step ${j.folded[1]} now; Put back under History undoes it`)));
+    row.ondragstart = row.ondragend = row.ondragover = row.ondragleave = row.ondrop = null;
     if (row.getAttribute("draggable") === "true"){
       row.ondragstart = e => { e.dataTransfer.setData("text/plain", `${id}:${step}`); e.dataTransfer.effectAllowed = "move"; row.classList.add("dragging"); };
       row.ondragend = () => row.classList.remove("dragging");

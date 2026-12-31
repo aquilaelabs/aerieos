@@ -2386,6 +2386,48 @@ await section("Steps between items", async () => {
      `Fold into makes the item a step of the other, its own step following (${folded.join('|')})`);
 });
 
+// ---- another session's write leaves an open row as it was -------------------
+// A session dropping a step or adding an item moves the list and the view
+// draws again. Written whole, every row's buttons were new ones: a press
+// under way on one did nothing. Brought up to date in place, a step's row is
+// still that step's after the one before it has gone.
+await section("another session's write leaves an open step's buttons in place, a press under way among them", async () => {
+  // The list as the check above left it is narrowed to its own two items: this one's are searched for.
+  await page.evaluate(() => { const n = getNotebook('alpha').nb; n.roadmapChip = ''; n.roadmapVer = ''; n.roadmapFind = 'r362'; });
+  await page.evaluate(() => getNotebook('alpha').reload());
+  const add = await post({ action: 'add', project: 'alpha', text: 'r362 the one held open', steps: ['r362 its first step', 'r362 its second step'] });
+  const id = add.body.item?.id;
+  await page.waitForSelector(`#roadmapList .grp[data-id="${id}"]`, { timeout: 30000 });
+  await page.evaluate(i => { document.querySelector(`#roadmapList .grp[data-id="${i}"]`).open = true; }, id);
+  const second = `#roadmapList .roadmap[data-id="${id}"][data-step="1"]`;
+  await rowOpen(second);
+  await page.evaluate(s => { const r = document.querySelector(s); r.__kept = 1; r.querySelectorAll('button').forEach(b => { b.__kept = 1; });
+    r.querySelector('.ed').scrollIntoView({ block: 'center' }); }, second);
+  // The row marked, wherever it is now, and its Reword.
+  const edAt = () => page.evaluate(i => { const r = [...document.querySelectorAll(`#roadmapList .roadmap[data-id="${i}"]`)].find(x => x.__kept === 1), b = r?.querySelector('.ed');
+    if (!b) return null;
+    const q = b.getBoundingClientRect(), all = [...r.querySelectorAll('button')];
+    return { x: q.left + q.width / 2, y: q.top + q.height / 2, step: r.dataset.step, fresh: all.filter(x => x.__kept !== 1).length, of: all.length }; }, id);
+  const at = await edAt();
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  // The press is under way, and another session drops the step before it.
+  const gone = await post({ action: 'remove', project: 'alpha', id, step: 0, why: 'dropped by another meanwhile' });
+  const drawn = await page.waitForFunction(i => document.querySelectorAll(`#roadmapList .roadmap.step[data-id="${i}"]`).length === 1, id,
+    { timeout: 30000, polling: 250 }).then(() => true, () => false);
+  const now = await edAt();
+  ok(!gone.body.error && drawn && now && now.step === '0' && now.fresh === 0 && now.of >= 4,
+     `a step dropped by another session is drawn out, and the step held open is the same row, the first now, every button the one it was (${JSON.stringify({ drawn, err: gone.body.error, now })})`);
+  if (now) await page.mouse.move(now.x, now.y);
+  await page.mouse.up();
+  const words = await page.waitForFunction(i => { const r = [...document.querySelectorAll(`#roadmapList .roadmap[data-id="${i}"]`)].find(x => x.__kept === 1);
+    const t = r?.nextElementSibling?.classList.contains('editbox') ? r.nextElementSibling.querySelector('textarea') : null; return t ? t.value : false; }, id,
+    { timeout: 5000 }).then(h => h.jsonValue(), () => '');
+  ok(words === 'r362 its second step', `...and the press that was under way on its Reword lands on that step: the box under it holds its words (${words || 'no box'})`);
+  await page.evaluate(() => document.querySelector('#roadmapList .editbox .stop')?.click());
+  await post({ action: 'remove', project: 'alpha', id, why: 'made for this check' });
+});
+
 ok(page.errors.length === 0, 'zero console errors');
 if (page.errors.length) console.log(page.errors);
 await done(browser);
