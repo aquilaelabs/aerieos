@@ -108,11 +108,15 @@ ok(!!mine && /the harness/.test(mine.name) && (mine.sealed === true || !sealing)
 
 // Remove: the row was just drawn again with its sent pill, so the press
 // goes to the button that is there now.
+// Pressed once it is there (a press on whatever the selector found at that
+// instant met a row mid-draw and no button), and the question it asks is
+// answered by the harness with its first choice, the verb (lib.mjs): this
+// suite pressing the dialog's button as well raced that answer, and the
+// later of the two presses found no dialog.
 await settled(page);
-await page.evaluate(() => document.querySelector('details[data-sect="profile:reach-webhook"] .row[data-reach] [data-reachrm]').click());
-await page.waitForSelector('.modal.askdlg:not([hidden]) button.danger', { timeout: patience(10000) });
-await page.evaluate(() => document.querySelector('.modal.askdlg:not([hidden]) button.danger').click());
+const asked = page.dialogs.length;
+await page.click('details[data-sect="profile:reach-webhook"] .row[data-reach] [data-reachrm]', { timeout: patience(10000) });
 await page.waitForFunction(() => !document.querySelector('details[data-sect="profile:reach-webhook"] .row[data-reach]'), null, { timeout: patience(15000) });
-ok(true, 'Remove takes it away');
+ok(page.dialogs.length === asked + 1, `Remove asks first, and answered takes it away (${page.dialogs.slice(asked).join(' | ').slice(0, 80) || 'nothing asked'})`);
 hook.close();
 await done(browser);
