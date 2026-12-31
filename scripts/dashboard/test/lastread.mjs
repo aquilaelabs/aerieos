@@ -169,6 +169,53 @@ await section('a tab that has read nothing is handed what the controller last an
   await page.unroute('**/api/git?*');
 });
 
+// A read asked while the one behind a kept answer is on its way shares it,
+// and not once a press has been answered since that read was sent: shared,
+// the page drew what the press changed as it was before (a pack added while
+// the Library's first read was still out got no card).
+await section('a read asked after a press does not share the one sent before it', async () => {
+  const p = '/api/vms?x=9';
+  let n = 0, letFirst;
+  const first = new Promise(r => { letFirst = r; });
+  await page.route('**/api/vms?x=9', async route => { const mine = ++n; if (mine === 1) await Promise.race([first, sleep(40000)]);
+    await route.fulfill({ json: { vms: [], n: mine } }).catch(() => {}); });
+  const got = await page.evaluate(async p => {
+    lastKeep(p, { vms: [], n: 0 });
+    lastAsked.delete(p); lastFresh.delete(p);      // a page that has not asked yet
+    window.__agains = 0;
+    const kept = await getLast(p, () => { window.__agains++; });
+    window.__shared = getLast(p, () => {});
+    await postJSON('/api/repos', { action: 'owned', name: 'alpha' });
+    const own = await Promise.race([getLast(p, () => {}), new Promise(r => setTimeout(() => r(null), 8000))]);
+    return { kept: kept.n === 0 && kept.last_at > 0, own: own && own.n };
+  }, p);
+  ok(got.kept && got.own === 2, `with the first read still out, one asked after a press reads for itself (${JSON.stringify(got)}, ${n} asked)`);
+  letFirst();
+  await page.waitForFunction(() => window.__agains === 1, null, { timeout: 15000 });
+  const after = await page.evaluate(async p => ({ shared: (await window.__shared).n, fresh: lastFresh.has(p), next: (await getLast(p, () => {})).n }), p);
+  ok(after.shared === 1 && !after.fresh && after.next === 3 && n === 3,
+     `...one asked before the press shared it, and landed, it is not the fresh answer: the page's load reads again (${JSON.stringify(after)}, ${n} asked)`);
+  await page.unroute('**/api/vms?x=9');
+  // The same for a read shared by its age (the Library's, half a second):
+  // one asked after a press is the next read made, not the one already out.
+  const joined = await page.evaluate(async () => {
+    let runs = 0, go = null;
+    const fn = async () => { runs++; await new Promise(r => { go = r; }); };
+    const ask = () => reading('probe-join', fn, { join: 60000, about: 'x' });
+    const a = ask(), b = ask();
+    await new Promise(r => setTimeout(r, 50));
+    const before = runs;
+    await postJSON('/api/repos', { action: 'owned', name: 'alpha' });
+    const c = ask();
+    go(); await a; await b;
+    for (let i = 0; i < 100 && runs < 2; i++) await new Promise(r => setTimeout(r, 50));
+    const after = runs;
+    go(); await Promise.race([c, new Promise(r => setTimeout(r, 5000))]);
+    return { before, after };
+  });
+  ok(joined.before === 1 && joined.after === 2, `...and a read shared by its age is shared until a press is answered, then read again (${JSON.stringify(joined)})`);
+});
+
 await section('a view reads its slow answer once as it opens', async () => {
   // The space's own tokens first appear on the page a moment after its view
   // opens, and a token appearing is news: each view read everything again.

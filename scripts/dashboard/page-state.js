@@ -103,12 +103,15 @@ function postFile(path, file, type = ""){
 // and hold nothing, and one sent as the page goes (keepalive) is meant to
 // outlive it.
 let writesOut = 0;
+// How many of them have been answered: a read sent before the last of them
+// may be about the moment before it (getLast).
+let writesAnswered = 0;
 function writeOut(p, opts){
   // ...and a read sent as a POST ({read: true}: the chat's messages, a
   // container's definition) is no write a leave should ask about.
   if (opts.background || opts.keepalive || opts.read) return p;
   writesOut += 1;
-  const done = () => { writesOut -= 1; };
+  const done = () => { writesOut -= 1; writesAnswered += 1; };
   p.then(done, done);
   return p;
 }
@@ -282,8 +285,14 @@ function getLast(path, again, {slow = false, asking = null} = {}){
   // A page that asks again while the read behind a kept answer is still on
   // its way (a page asks twice as it opens) shares that read: the answer is
   // the same one, and a second read of a slow thing is what this spares.
-  if (lastFlying.has(path)) return lastFlying.get(path);
-  const first = !lastAsked.has(path), k = first && lastTake(path);
+  // Not once a write of this page's has been answered since that read was
+  // sent: it may be about the moment before the write, and shared, the page
+  // drew what a press had just changed as it was before (a pack added while
+  // the Library's first read was still on its way got no card until
+  // something else read the Library). This ask reads for itself.
+  const flying = lastFlying.get(path);
+  if (flying && flying.writes === writesAnswered) return flying.real;
+  const first = !lastAsked.has(path), k = first && lastTake(path), sent = writesAnswered;
   lastAsked.add(path);
   // The controller's last is asked first where it will be: a view that
   // opens on several slow reads at once fills the browser's connections,
@@ -305,8 +314,10 @@ function getLast(path, again, {slow = false, asking = null} = {}){
   // through the page's own load, so everything that load does is done for it.
   const behind = (j, at) => {
     shownAt = at;
-    lastFlying.set(path, real);
-    real.then(r => { lastFlying.delete(path); lastFresh.set(path, r); try{ again(); }catch(e){ console.error(e); } },
+    lastFlying.set(path, {real, writes: sent});
+    // Landed with a write answered since it was sent, it is not the fresh
+    // answer the page's load takes next: that load reads again.
+    real.then(r => { lastFlying.delete(path); if (sent === writesAnswered) lastFresh.set(path, r); try{ again(); }catch(e){ console.error(e); } },
               () => lastFlying.delete(path));
     return {...j, last_at: at};
   };

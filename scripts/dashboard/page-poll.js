@@ -67,11 +67,15 @@ function readingOf(key){
 function reading(key, fn, {join = 0, about = ""} = {}){
   const r = readingOf(key);
   if (r.busy){
-    if (join && r.about === about && Date.now() - r.at < join) return readFor(r, r.seq);
+    // ...and never one sent before a write of this page's was answered: a
+    // read asked after a press, sharing one a moment older than the press,
+    // drew what the press changed as it was before, and nothing asked again
+    // (an app kept at its newer commit, its card still offering the update).
+    if (join && r.about === about && Date.now() - r.at < join && r.writes === writesAnswered) return readFor(r, r.seq);
     r.again = fn; r.againAbout = about;
     return readFor(r, r.seq + 1);
   }
-  r.at = Date.now(); r.about = about;
+  r.at = Date.now(); r.about = about; r.writes = writesAnswered;
   // A read that throws still lets the one asked meanwhile be made, and its
   // failure is its own asker's, said where nobody catches it (sayUnheard).
   // A read may leave its answer unlanded when a newer ask is already
@@ -83,7 +87,7 @@ function reading(key, fn, {join = 0, about = ""} = {}){
   r.busy = (async () => {
     try{
       for (let f = fn; f; f = r.again){
-        if (f !== fn){ r.at = Date.now(); r.about = r.againAbout; }
+        if (f !== fn){ r.at = Date.now(); r.about = r.againAbout; r.writes = writesAnswered; }
         r.again = null;
         const seq = ++r.seq;
         const overtaken = () => !!r.again && !r.skipped;
