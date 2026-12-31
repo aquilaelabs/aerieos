@@ -1527,6 +1527,12 @@ await section("Groups (the operator, 18 Oct)", async () => {
   // narrows the grid to its group, and All brings the rest back.
   const chips = await page.$$eval('.doc .projtab #pjChips [data-pjchip]', cs => cs.map(c =>
     `${c.firstChild.textContent.trim()} ${c.querySelector('.pill')?.textContent.trim()}`));
+  // Pressed once the cards the grouping moved have come to rest: the page
+  // follows a card that slides, and a chip pressed while it did was let go
+  // of over whatever had come under the pointer (down on the chip, up on a div).
+  await page.waitForFunction(() => { const t = document.querySelector('.doc .projtab'), c = t.querySelector('#pjChips [data-pjchip="Clients"]');
+    const at = Math.round(c.getBoundingClientRect().top), was = window.__chipAt; window.__chipAt = at;
+    return !t.getAnimations({ subtree: true }).length && was === at; }, null, { timeout: 5000, polling: 100 }).catch(() => {});
   await page.click('.doc .projtab #pjChips [data-pjchip="Clients"]');
   await page.waitForFunction(() => !document.querySelector('.doc .projtab .pcard[data-row="gamma"]')
     && document.querySelector('.doc .projtab .pcard[data-row="beta"]'), null, { timeout: 5000,
