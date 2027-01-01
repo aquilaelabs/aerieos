@@ -6904,9 +6904,9 @@ ROUTES = (
     Route("POST", "prefix", "/api/users", "_users", ("handler", "own", "admin", "space")),
     Route("POST", "prefix", "/api/toolchains", "_toolchains", ("handler", "node:toolchains-write")),
     Route("POST", "exact", "/api/agents", "_agents", ("handler", "node:toolchains-write")),
-    # Which slot a session about to start takes: any account's own ask,
+    # Which slot a session about to start takes: an account's own ask,
     # answered by what its terminal would be allowed.
-    Route("POST", "exact", "/api/agent/slot", "_agent_slot", ("handler", "seen")),
+    Route("POST", "exact", "/api/agent/slot", "_agent_slot", ("handler", "admin", "write", "terminal", "vms-write", "claude", "terminal-any")),
     # A pointer file is up to 256 kB of text, sent as a string of the body:
     # room for it with its quotes and line ends written out.
     Route("POST", "exact", "/api/toolpacks", "_toolpacks", ("handler", "toolchains-write", "curate", "admin"), session=("install",),
