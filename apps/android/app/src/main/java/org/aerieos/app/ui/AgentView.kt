@@ -172,9 +172,9 @@ fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -
     var said by remember(project) { mutableStateOf("") }
     val label = p?.str("label")?.ifBlank { null } ?: project
 
-    pick?.let { pk -> StartStep(api, project, p, pk, onCancel = { pick = null }) { arg ->
+    pick?.let { pk -> StartStep(api, project, p, pk, onCancel = { pick = null }) { arg, slot ->
         pick = null; reloadStatus()
-        openTerm(arg, "${pk.said}: $label")
+        openTerm(arg, "${Agents.slotName(pk.agent, slot)}: $label")
     } }
     briefFor?.let { pk -> BriefStep(api, project, pk.agent, onCancel = { briefFor = null }) {
         briefFor = null; pick = pk
@@ -315,7 +315,7 @@ private fun AgentRow(a: Agent, run: JSONObject?, signed: JSONObject?, nodeName: 
  *  for the project, as the page saves them; another agent's ride the
  *  terminal's argument too. Hands back the argument to open. */
 @Composable
-private fun StartStep(api: Api, project: String, p: JSONObject?, pk: Pick, onCancel: () -> Unit, onStart: (String) -> Unit) {
+private fun StartStep(api: Api, project: String, p: JSONObject?, pk: Pick, onCancel: () -> Unit, onStart: (String, Int) -> Unit) {
     val scope = rememberCoroutineScope()
     val a = pk.agent
     val yours = p?.obj("yours") ?: JSONObject()
@@ -374,7 +374,14 @@ private fun StartStep(api: Api, project: String, p: JSONObject?, pk: Pick, onCan
                         }
                         if (!gone) throw Exception("your session is still going down; press Restart again in a moment")
                     }
-                    onStart(Agents.termArg(a.id, project, pk.resume, model, effort, pk.node, pk.boot, pk.slot))
+                    // A restart goes on in the slot of the session it ended.
+                    // Anything else starts in the slot the controller answers
+                    // (Api.agentSlot), which alone sees a start made a moment
+                    // ago in a browser; an older controller answers none, and
+                    // the first slot is named as before.
+                    val slot = if (pk.restart != null) pk.slot
+                               else api.agentSlot(project, a.id, pk.resume).takeIf { it in 1..Agents.MAX_SLOTS } ?: pk.slot
+                    onStart(Agents.termArg(a.id, project, pk.resume, model, effort, pk.node, pk.boot, slot), slot)
                     ""
                 } catch (e: Exception) { e.message ?: "it did not start" }
                 busy = false

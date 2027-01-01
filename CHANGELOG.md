@@ -5,7 +5,7 @@
 ### Fixed
 
 - A dialog that will not go on says why in a line above its buttons. On a window too short for the whole dialog the line was drawn under the buttons until you scrolled to it: the first repository's dialog at 900 pixels tall showed half of it. Every dialog with such a line now brings it into view (c3386be)
-- New pressed in two browsers of one account at the same moment starts two sessions. Both used to name the same slot and open one session between them, and a New just after a session had ended by itself passed over the slot it left: the controller now says which slot a New or a Resume takes (d39d55d)
+- New pressed in two browsers of one account at the same moment starts two sessions. Both used to name the same slot and open one session between them, and a New just after a session had ended by itself passed over the slot it left: the controller now says which slot a New or a Resume takes, from the page and from the phone app (d39d55d)
 - A color scheme picked on one device is not put back to the old one by another browser: a browser that last held another account's choice could read the account's scheme from a moment before the pick and save that older one over it (8e0937c)
 
 ## 0.9.0-dev.8193: 2026-12-31

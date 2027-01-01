@@ -201,6 +201,22 @@ for (const e of surface.endpoints) {
 }
 ok(unknown.length === 0, `every action the app posts is one the server names${unknown.length ? ': ' + unknown.join('; ') : ''}`);
 
+// ---- the slot a start takes --------------------------------------------------------------
+// The app asks before it opens a session's terminal, as the page does, and
+// reads `slot` as a number. Asked for real, on a space with nothing of this
+// account's running: the first slot, then the second while the first is
+// held; what is not a space answers a refusal that is not a 404, which the
+// app reads as a controller with no such ask.
+await section("the slot a start takes", async () => {
+  const ask = async body => { const r = await fetch(`${base}/api/agent/slot`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => ({})) }; };
+  const agent = (await get('/api/status')).body.agents_table?.agents?.[0]?.id || '';
+  const one = await ask({ project: 'gamma', agent, conv: '' }), two = await ask({ project: 'gamma', agent, conv: '' });
+  const none = await ask({ project: 'no-such-space', agent, conv: '' });
+  ok(one.status === 200 && one.body.slot === 1 && two.body.slot === 2 && none.status === 400 && !!none.body.error,
+     `POST /api/agent/slot answers the slot as a number, the next while the first is held, and a refusal that is not a 404 for what is no space (${JSON.stringify([one, two, none])})`);
+});
+
 // ---- the terminal the app's WebView loads ----------------------------------------------
 // The contract's /terminal is the page a session's terminal is, on /termws
 // behind the same sign-in: the page answers a person signed in and nobody

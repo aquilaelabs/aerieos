@@ -209,6 +209,17 @@ class Api(val base: String, private val user: String, private val password: Stri
     // (the page's endSession). `node` is the node it runs on, by id.
     suspend fun endSession(session: String, node: String) =
         post("/api/session", json("action" to "kill", "session" to session, "node" to node))
+    // The slot a session about to start takes (the page's launchFree): the
+    // controller's pick, the lowest free for this account, so a start here
+    // and one in a browser a moment apart get two sessions and not one
+    // between them. `conv` is the conversation it goes on with, or "". 0
+    // from a controller that has no such ask yet (its 404): the caller then
+    // names the slot itself, as every start did before. A refusal (every
+    // slot taken, a conversation running elsewhere) is the controller's
+    // sentence, thrown.
+    suspend fun agentSlot(project: String, agent: String, conv: String = ""): Int = try {
+        post("/api/agent/slot", json("project" to project, "agent" to agent, "conv" to conv)).optInt("slot", 0)
+    } catch (e: ApiError) { if (e.status == 404) 0 else throw e }
     // Out of sight and nothing else, its owner's or an administrator's.
     suspend fun archive(project: String, on: Boolean) =
         post("/api/archive", json("name" to project, "archived" to on))
