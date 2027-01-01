@@ -751,10 +751,14 @@ sleep 60
       // its own name, launcher, tree and branch, the first untouched;
       // the owner's second Claude is a worktree too, the project directory
       // staying the first's.
-      // The owner's first Claude is opened again here: the stand-in ends
-      // by itself after a minute, and it was started a long run of Codex
-      // steps ago, which a loaded machine takes longer than that over. One
-      // still open is only attached to.
+      // The owner's first sessions are started again here: a stand-in ends
+      // by itself after a minute, the Claude's was started a long run of
+      // Codex steps ago, and one still open is only attached to. Attached to
+      // in its last seconds, it ended before the checks below had read it
+      // (the second Claude's check failed in a whole run), so each is ended
+      // first and has its whole minute from here.
+      for (const n of [`claude-${proj}`, `codex-${proj}`])
+        try { execFileSync('tmux', ['kill-session', '-t', n], { env: { ...process.env, TMUX: '' } }); } catch { /* ended already */ }
       shell(`u:${ownerUid}:claude:${proj}:b:${boot}`);
       shell(`u:${ownerUid}:codex:${proj}:b:${boot}`);
       shell(`u:${ownerUid}:codex:${proj}:s:2:b:${boot}`);
@@ -772,7 +776,7 @@ sleep 60
          '...through a launcher of its own that names its slot to its hooks, the first slot\'s left as it was');
       ok(alive(`claude-${proj}~2`) && tmuxFmt(`claude-${proj}~2`, '#{pane_start_path}') === clt2
          && tmuxFmt(`claude-${proj}`, '#{pane_start_path}') === join(DIR, 'ws', proj),
-         `...and the owner's second Claude works in a worktree (${clt2}), the space directory staying the first's`);
+         `...and the owner's second Claude works in a worktree (${clt2}), the space directory staying the first's (the second ${alive(`claude-${proj}~2`) ? 'in ' + tmuxFmt(`claude-${proj}~2`, '#{pane_start_path}') : 'not open'}, the first ${alive(`claude-${proj}`) ? 'in ' + tmuxFmt(`claude-${proj}`, '#{pane_start_path}') : 'not open'})`);
       // Claude's scope file is the slot's own: the second slot's names its
       // worktree's walls (the space directory among the siblings it may
       // not touch), and the first slot's, written before, still names the
