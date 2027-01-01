@@ -6905,8 +6905,8 @@ ROUTES = (
     Route("POST", "prefix", "/api/toolchains", "_toolchains", ("handler", "node:toolchains-write")),
     Route("POST", "exact", "/api/agents", "_agents", ("handler", "node:toolchains-write")),
     # Which slot a session about to start takes: an account's own ask,
-    # answered by what its terminal would be allowed.
-    Route("POST", "exact", "/api/agent/slot", "_agent_slot", ("handler", "admin", "write", "terminal", "vms-write", "claude", "terminal-any")),
+    # of a space it may open a terminal on.
+    Route("POST", "exact", "/api/agent/slot", "_agent_slot", ("handler", "terminal")),
     # A pointer file is up to 256 kB of text, sent as a string of the body:
     # room for it with its quotes and line ends written out.
     Route("POST", "exact", "/api/toolpacks", "_toolpacks", ("handler", "toolchains-write", "curate", "admin"), session=("install",),
@@ -8683,15 +8683,19 @@ class Handler(BaseHTTPRequestHandler):
     def _agent_slot(self, req):
         """POST /api/agent/slot {project, agent, conv?}: the slot a session
         this account is about to start takes (slot_take), asked before its
-        tab opens so two starts a moment apart get two slots; whoever may
-        open that agent's terminal on the project."""
+        tab opens so two starts a moment apart get two slots; whoever has
+        the Terminal right on the project."""
         a = agents.get(field(req, "agent").strip())
         project = field(req, "project").strip()
+        # A 400, never a 404: to a client built before or after this route
+        # (the phone app), not found means the controller has no such ask.
         if a is None or not registry.is_project(project):
-            return self._json({"error": "no such space or coding agent"}, 404)
-        why = self._term_refused("?arg=" + urllib.parse.quote(f"{a.id}:{project}", safe=""))
-        if why:
-            return self._json({"error": why}, 403)
+            return self._json({"error": "no such space or coding agent"}, 400)
+        # Its Terminal right on the space: what the session's own terminal
+        # asks besides (the space taken on, an author for its commits, the
+        # agent on its node) is asked when the tab opens on the slot.
+        if self._refused("terminal", project):
+            return None
         return self._json(*slot_take(project, users.uid_of(self._who()), a.id, field(req, "conv").strip()))
 
     def _scoped_arg(self, rest, node=False, nid=""):
