@@ -5,6 +5,7 @@
 ### Fixed
 
 - A test run and aerie node busy say how much CPU time a VM's host is withholding from the node. A node whose host was busy read as quiet, the timing suites failed on it in WebKit alone as well as in a whole run, and the run called that a real failure (f55c28b)
+- An NVIDIA driver that the machine's own unattended upgrade moved says it needs a restart. The Library's card and the Installed page said installed and in use, and aerie gpu said there was no driver and to install one, while nothing new could compute on the card: the new libraries on the disk answer only a module of their own version, and the running kernel kept the old one. The driver's card and row now say updated, needs a restart, with both versions, the container toolkit's card says the same wait, and aerie gpu, aerie status and aerie toolchains say it too (6fdb11c)
 
 ## 0.9.0-dev.8212: 2027-01-01
 
