@@ -434,6 +434,11 @@ ok(mob.display === 'flex' && !mob.bKeys,
 // the keys of the terminal in front in a line that scrolls, Links
 // standing still at its end, and nothing floating over the terminal.
 await section("On a phone the band at the terminal's foot is the hot bar", async () => {
+  // Its ends are marked in the frame after it draws (drawKeys), so a line
+  // that runs past its end is read once that frame has been: read the
+  // instant Links showed, a slow frame had the arrow not yet there.
+  await phone.waitForFunction(() => { const h = document.getElementById('mHot');
+    return h.scrollWidth <= h.clientWidth || h.classList.contains('chr'); }, null, { timeout: 5000 }).catch(() => {});
   const band = await phone.evaluate(() => { const h = document.getElementById('mHot'), bar = document.getElementById('mobar');
     const ends = [...bar.querySelectorAll(':scope > button')].filter(b => b.offsetParent !== null);
     return { keys: [...h.querySelectorAll('button')].filter(b => !b.hidden).map(b => b.textContent.trim()).join(' '), shown: !h.hidden && h.offsetParent !== null,
