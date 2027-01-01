@@ -4683,8 +4683,14 @@ await section("who may rebuild it", async () => {
         await fetch('/api/phone', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({ action: 'allow', id }) });
       }, sent.id);
+      // The Allow's build is a job queued a moment after the container is
+      // made: a queue read empty in that moment is not the build's end (the
+      // container stood pinned and not yet built), so the wait is for the
+      // container to say what it was built from.
+      let made4 = {};
+      await until(async () => (made4 = (await asSession({ project: 'ep.silon', instance: 'ep-silon-4', action: 'state' })).state || {})
+        .built_ref === 'sendbranch', 30000, 250);
       await idle();
-      const made4 = (await asSession({ project: 'ep.silon', instance: 'ep-silon-4', action: 'state' })).state || {};
       ok(made4.ref === 'sendbranch' && made4.built_ref === 'sendbranch',
          `...and Allow makes it, pins it to that branch and builds it from there (${
             JSON.stringify([made4.ref, made4.built_ref])})`);
