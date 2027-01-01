@@ -215,7 +215,10 @@ const settled = async (page, sel) => {
   for (let i = 0; i < 25; i++){
     await sleep(400);
     const now = await page.evaluate(outline, sel);
-    if (!now?.busy && JSON.stringify(now) === JSON.stringify(was)) return now;
+    // Nothing on show twice is not a page that has landed: a view still
+    // arriving (its fade not begun, on a machine slow to draw) read as none
+    // both times and was measured as no page.
+    if (now && !now.busy && JSON.stringify(now) === JSON.stringify(was)) return now;
     was = now;
   }
   return was;
@@ -294,13 +297,21 @@ for (const [W, H] of [[1280, 1000], [393, 852]]){
        `the notebook's ${v} view draws no more tiles than its markup declares for its waiting shape ${where} (${JSON.stringify(decl)})`);
     const release = await hold(page);
     await page.evaluate(([p, v]) => openNotebook(p, v), [waiting, v]);
+    // The view on show before its template is read: 600 ms after the press
+    // a slow machine had not drawn it yet, and there was no template to
+    // measure.
+    await page.waitForFunction(() => [...document.querySelectorAll('.nb .nbview:not([hidden])')].some(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })),
+      null, { timeout: 10000 }).catch(() => {});
     await sleep(600);
     const tpl = await page.evaluate(outline, '.nb .nbview:not([hidden])');
     const wall = await page.evaluate(onTheWall, '.nb .nbview:not([hidden])');
+    // What the notebook held where either was missing, for the check's line.
+    const none = got && tpl ? '' : await page.evaluate(() => JSON.stringify({ nb: !!document.querySelector('.pane .nb'),
+      views: [...document.querySelectorAll('.nb .nbview')].filter(e => !e.hidden).map(e => [e.dataset.view || e.id, e.checkVisibility(), getComputedStyle(e).opacity, getComputedStyle(e).visibility]) }));
     await release();
     ok(!wall, `the notebook's ${v} view's placeholder bars keep their card's inset ${where}${wall ? `: ${wall}` : ''}`);
     const why = differ(got, tpl, (VIEW_SKIP[v] || []).flatMap(k => k.startsWith('phone:') ? (W < 900 ? [k.slice(6)] : []) : [k]));
-    ok(!why, `the notebook's ${v} view waits as itself ${where}${why ? `: ${why}` : ''}`);
+    ok(!why, `the notebook's ${v} view waits as itself ${where}${why ? `: ${why}` : ''}${none ? `; the notebook then: ${none}` : ''}`);
   }
   // A reload on a view draws that view's own template before anything is
   // read, as a press does (five plain rows, then the view's head).
