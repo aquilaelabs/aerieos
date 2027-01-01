@@ -1655,6 +1655,8 @@ is read.
 
 **A dialog's title is a band, as a pop-out's is** (Perch, the operator 23 Nov: dialogs had not had Perch's pass). Its `h3` says what the dialog is in the section voice (`--f-sect`), sentence case, in a band as tall as the bell's and the doctor's, with its hairline under it; never capitals in the tag voice, which made a dialog look older than the page under it and rewrote what a title quotes (a file's name). A question's title is the same band. **The page behind is veiled, not blacked out:** `--veil`, the theme's own page most of the way in the dark half and the ink at about a third in the light, with a 3px blur, so what is behind keeps its color and reads as set back; the box's shadow is a soft one. On a phone, where a dialog is the whole screen, nothing of the page shows; the question's sheet at the foot wears the same veil above it.
 
+**A dialog's refusal is the last line of its body, drawn where it can be read.** When a dialog will not go on (a name missing, an address refused, the controller out of reach) it stays open and says why in one line: a `.field` holding a `.hint.bad`, the last band before the foot, hidden until there is something to say and hidden again when the form changes under it. It is said through `dlgRefuse` (page-motion.js), never by unhiding the band by hand: a body taller than the window scrolls under a foot that stays put, so a line that appeared at the body's end sat under the buttons until the person scrolled to it. `dlgRefuse` brings the line whole between the title and the foot.
+
 ### signing in (Web app)
 
 Platform: a responsive web app: the layout holds at phone and desktop widths, and every tap target is at least 44px on a coarse pointer.

@@ -470,8 +470,7 @@ async function openBrief(name, node, agent = ""){
     if (j.error) throw new Error(j.error);
     $("briefText").value = j.text || "";
   }catch(e){
-    $("briefErr").textContent = "could not read the brief: " + e.message;
-    $("briefErrWrap").hidden = false;
+    dlgRefuse("briefErr", "could not read the brief: " + e.message);
   }
   for (const b of ["briefGo", "briefSkip"]) $(b).disabled = false;
 }
@@ -487,7 +486,7 @@ async function briefGo(skip){
   const p = (state?.projects || []).find(x => x.name === f.name);
   const text = $("briefText").value.trim();
   const model = $("briefModel").value, effort = $("briefEffort").value;
-  const fail = m => { $("briefErr").textContent = m; $("briefErrWrap").hidden = false; };
+  const fail = m => dlgRefuse("briefErr", m);
   if (!skip && !text) return fail("the brief is empty: Start without it starts a session with no brief");
   const b = $(skip ? "briefSkip" : "briefGo");
   const was = b.textContent;

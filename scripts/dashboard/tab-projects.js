@@ -1284,7 +1284,7 @@ async function createProject() {
   const key = $("pKey").value;          // "" until this open's fetch offered any
   const file = mode === "init" ? $("pArchive").files[0] : null;
   const fail = m => gen === pGen
-    ? ($("pErr").textContent = m, $("pErrWrap").hidden = false)
+    ? dlgRefuse("pErr", m)
     : notify(`${mode === "link" ? projLabel(linkName) : name || mode}: ${m}`, true);
   if (mode === "init"){ if (!name) return fail("a name is required"); }
   else if (!url) return fail("a repository address is required");

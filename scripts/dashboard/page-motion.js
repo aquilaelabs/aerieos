@@ -166,6 +166,25 @@ function modalClosed(el){
   back.focus({preventScroll: true});
 }
 
+// ---- a dialog's refusal line ----------------------------------------------
+// A dialog says why it would not go on in one line, the last of its body
+// (`<id>Wrap` holding `<id>`), and the line is drawn where it can be read:
+// a body taller than the window scrolls under a foot that stays put, so a
+// line that appears at the body's end would sit under the buttons until
+// the person scrolled to it.
+function dlgRefuse(id, m){
+  const line = $(id), wrap = $(id + "Wrap");
+  if (!line || !wrap) return;
+  line.textContent = m;
+  wrap.hidden = false;
+  const box = wrap.closest(".box");
+  const foot = box?.querySelector(":scope > .foot, :scope > .dlgbody > .foot");
+  if (!box || !foot) return;
+  wrap.scrollIntoView({block: "nearest"});
+  const under = wrap.getBoundingClientRect().bottom - foot.getBoundingClientRect().top;
+  if (under > 0) box.scrollTop += Math.ceil(under);
+}
+
 // ---- a dialog and Back ----------------------------------------------------
 // Back puts the dialog on show away and leaves the page under it where it
 // was, as a phone's own apps do. A dialog opened holds an entry in the

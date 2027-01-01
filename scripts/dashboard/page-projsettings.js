@@ -1278,7 +1278,7 @@ async function unlinkProject(name){
   if (!await askYes(`Unlink ${projLabel(name)} from ${where}?\n\n`
       + `The remote and its stored token go; every commit and branch stays. `
       + `You can link it elsewhere afterwards.`)) return;
-  const stop = m => { $("rnErr").textContent = m; $("rnErrWrap").hidden = false;
+  const stop = m => { dlgRefuse("rnErr", m);
                       unbusy($("rnUnlink"), `Unlink from ${p?.forge_name || "its remote"}`); };
   busy($("rnUnlink"), "Unlinking");
   try{

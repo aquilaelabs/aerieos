@@ -352,6 +352,24 @@ await page.click('#pLocal');
 await page.click('#pCreate');
 ok(await page.$eval('#pErr', el => el.textContent.includes('name')),
    'an empty name is refused in place');
+// On a window too short for the whole form the body scrolls under the
+// title and the buttons, which stay put: the reason is drawn between them,
+// never under the foot where it would wait to be scrolled to.
+await page.click('#pClone');
+await page.click('#pLocal');
+await page.setViewportSize({ width: 1280, height: 420 });
+await page.$eval('#pmodal .box', b => { b.scrollTop = 0; });
+await page.click('#pCreate');
+const refusedAt = await page.evaluate(() => {
+  const box = document.querySelector('#pmodal .box');
+  const r = document.getElementById('pErrWrap').getBoundingClientRect();
+  return { scrolls: box.scrollHeight > box.clientHeight + 1, top: r.top, bottom: r.bottom, h: r.height,
+           title: box.querySelector('h3').getBoundingClientRect().bottom,
+           foot: box.querySelector('.foot').getBoundingClientRect().top };
+});
+ok(refusedAt.scrolls && refusedAt.h > 0 && refusedAt.bottom <= refusedAt.foot + 0.5 && refusedAt.top >= refusedAt.title - 0.5,
+   `a refusal in a dialog that scrolls is drawn whole between its title and its foot (${JSON.stringify(refusedAt)})`);
+await page.setViewportSize({ width: 1280, height: 800 });
 // ...and does not outlive a mode switch, where it would sit over a form
 // that no longer asks for a name.
 await page.click('#pClone');

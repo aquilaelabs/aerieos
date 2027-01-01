@@ -89,7 +89,7 @@ function reportConvFor(project){
 
 async function sendReport(){
   const text = $("reportText").value.trim();
-  const fail = msg => { $("reportErr").textContent = msg; $("reportErrWrap").hidden = false; };
+  const fail = msg => dlgRefuse("reportErr", msg);
   if (!text) return fail("say what happened: one sentence is enough");
   const btn = $("reportSend");
   busy(btn, "Sending");

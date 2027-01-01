@@ -763,7 +763,7 @@ function closeRelocate(){ $("rlmodal").hidden = true; rlFor = null; }
 
 async function rlSubmit(){
   if (!rlFor || $("rlGo").disabled) return;
-  const fail = m => ($("rlErr").textContent = m, $("rlErrWrap").hidden = false);
+  const fail = m => dlgRefuse("rlErr", m);
   const mode = document.querySelector('input[name="rlMode"]:checked')?.value || "copy";
   const name = $("rlName").value.trim();
   if (mode === "copy" && !name) return fail("the copy needs a name");
@@ -799,7 +799,7 @@ function closeSendToDocker(){ $("dnmodal").hidden = true; dnFor = null; }
 
 async function dnSubmit(){
   const project = dnFor, name = $("dnName").value.trim();
-  const fail = m => ($("dnErr").textContent = m, $("dnErrWrap").hidden = false);
+  const fail = m => dlgRefuse("dnErr", m);
   if (!name) return fail("a name is needed");
   if ($("dnGo").disabled) return;
   busy($("dnGo"), "Creating");
@@ -1637,8 +1637,7 @@ async function openEditContainer(name){
       cLock(true);
       cUpHeld = false;
     }
-  }catch(e){ $("cErr").textContent = "could not read it: " + e;
-             $("cErrWrap").hidden = false; }
+  }catch(e){ dlgRefuse("cErr", "could not read it: " + e); }
 }
 
 // A project's instance in the same dialog (one Edit for
@@ -1689,12 +1688,11 @@ async function openEditInstance(project, instance){
     $("cEnvHint").hidden = false;
     // A seeded env is unsaved, so it is sent on Save even untouched.
     key.was = {compose: c.text || "", env: e.seeded ? null : (e.text || "")};
-  }catch(err){ $("cErr").textContent = "could not read it: " + (err.message || err);
-               $("cErrWrap").hidden = false; }
+  }catch(err){ dlgRefuse("cErr", "could not read it: " + (err.message || err)); }
 }
 
 async function cSaveInstance(key){
-  const fail = m => ($("cErr").textContent = m, $("cErrWrap").hidden = false);
+  const fail = m => dlgRefuse("cErr", m);
   const {project, instance} = key, compose = $("cYml").value, env = $("cEnv").value;
   busy($("cGo"), "Saving");
   const send = body => postJSON("/api/devapp", {project, instance, ...body});
@@ -2071,7 +2069,7 @@ async function cImportPicked(){
   const inp = $("cImportFile"), f = inp.files?.[0];
   inp.value = "";
   if (!f) return;
-  const fail = m => { $("cErr").textContent = m; $("cErrWrap").hidden = false; };
+  const fail = m => dlgRefuse("cErr", m);
   if (/\.zip$/i.test(f.name)) return fail(`${f.name} is a zip: unzip it and import one of its files`);
   if (f.size > 200000) return fail(`${f.name} is over 200 kB, more than a compose file holds`);
   const text = await f.text().catch(() => null);
@@ -2150,7 +2148,7 @@ function cHold(){
 
 async function cSubmit(){
   if (cEditing && typeof cEditing === "object") return cSaveInstance(cEditing);
-  const fail = m => ($("cErr").textContent = m, $("cErrWrap").hidden = false);
+  const fail = m => dlgRefuse("cErr", m);
   const editing = cEditing, verb = editing ? "Save" : "Create";
   if (!$("cName").value.trim()) return fail("a name is needed");
   busy($("cGo"), editing ? "Saving" : "Creating");
