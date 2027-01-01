@@ -269,13 +269,17 @@ await section("The array's parity check", async () => {
       readMoved('storage'); drawPanes(); await new Promise(r => setTimeout(r, 150));
       out.found = [...document.querySelectorAll('.storagetab [data-poolfound]')].map(r => r.dataset.poolfound + ':' + !!r.querySelector('[data-stpool="import"]'));
     }
+    // What the tab held where none drew: the node it shows, the list it has,
+    // what its read said, and what it says itself.
+    if (!out.found.length) out.tell = { node: storageNode, list: (storageList || []).map(x => `${x.name}:${x.node}:${(x.pools_importable || []).length}`), err: storageErr,
+      read: (({ rev, seq, busy }) => ({ rev, seq, busy: !!busy }))(readingOf('storage')), says: (document.querySelector('.storagetab')?.innerText || 'no tab').replace(/\s+/g, ' ').slice(0, 240) };
     return out;
   });
   ok(got.bar === 45, `a run that says how far it is wears a bar at that mark (${got.bar})`);
   ok(got.btn && /parity check running, 45%, 120 MB\/s/.test(got.text) && /Last parity check.*3 differed, 2 corrected, 1 could not be/.test(got.text) && got.sched.includes('verify'),
      `the array offers Check parity, says its progress and its last result, and schedules it (${got.text.slice(0, 220) || JSON.stringify(got)})`);
   ok(got.asks.includes('Check') && got.asks.includes('Check and correct'), `Check parity asks: Check, or Check and correct (${JSON.stringify(got.asks)})`);
-  ok(JSON.stringify(got.found) === '["tank:true"]', `a pool another machine made is listed with Import (${JSON.stringify(got.found)})`);
+  ok(JSON.stringify(got.found) === '["tank:true"]', `a pool another machine made is listed with Import (${JSON.stringify(got.found)}${got.tell ? '; the tab then: ' + JSON.stringify(got.tell) : ''})`);
 });
 // Destroy on a pool's row asks for the pool's name typed, as a rollback
 // does: a yes with nothing typed destroys nothing, and the name typed sends
