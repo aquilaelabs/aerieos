@@ -93,7 +93,7 @@ if (modeMedia) modeMedia.addEventListener("change", () => {
 // undone by the desktop at noon. adoptTheme is the whole of that rule.
 let themingTimer = null;
 
-function applyTheme(id){
+function applyTheme(id, {save = true} = {}){
   const use = THEME_IDS.has(id) ? id : "default";
   // Default carries no attribute at all, so its palette is the :root one and
   // there is nothing to strip if every scheme is ever removed.
@@ -128,7 +128,11 @@ function applyTheme(id){
   // this account: it adopts the scheme after first paint instead of never.
   // Fire and forget: a failed save is a scheme that did not follow you, not
   // something to interrupt the person picking colors about.
-  postJSON("/api/users", { action: "prefs", prefs: { theme: use } })
+  // Only a pick is saved. A scheme taken up from the account (adoptTheme)
+  // is the account's already, and written back it could only do harm: a
+  // status answer from before the account's newest pick, adopted here, put
+  // the older scheme back over the new one.
+  if (save) postJSON("/api/users", { action: "prefs", prefs: { theme: use } })
     .catch(() => {});
   markUiMenu();
 }
@@ -152,7 +156,7 @@ function adoptTheme(t, who){
   const use = t && /^[a-z]{2,12}$/.test(t) ? t : "default";
   if (same && (!t || use === themeSaved)) return;
   themeSaved = use;
-  applyTheme(use);
+  applyTheme(use, {save: false});
 }
 
 // Only the marks, never a rebuild. Replacing the grid's innerHTML from inside

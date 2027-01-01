@@ -125,10 +125,11 @@ await section("The header fits, at every width a phone comes in", async () => {
   const gearPhone = await page.evaluate(() => ({ menu: ['uiReport', 'uiOut'].every(id => document.getElementById(id).offsetWidth > 0),
     header: ['bReport', 'bOut'].some(id => document.getElementById(id).offsetWidth > 0) }));
   // ...on one row: Profile across it, the two beside it square icons, as the
-  // header draws them.
+  // header draws them. (Within a pixel: each top is rounded, and tops a
+  // fraction apart either side of a half read as 556 and 557 once in WebKit.)
   const acct = await page.evaluate(() => ['uiProfile', 'uiReport', 'uiOut'].map(id => {
     const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }));
-  ok(acct.every(a => a[0] === acct[0][0]) && acct.slice(1).every(a => Math.abs(a[1] - a[2]) <= 1) && acct[0][1] > 2 * acct[1][1]
+  ok(acct.every(a => Math.abs(a[0] - acct[0][0]) <= 1) && acct.slice(1).every(a => Math.abs(a[1] - a[2]) <= 1) && acct[0][1] > 2 * acct[1][1]
      && await page.evaluate(() => !!document.querySelector('#uiReport svg') && !!document.querySelector('#uiOut svg')),
      `...on one row, Profile across it and the two beside it square icons (${JSON.stringify(acct)})`);
   await page.evaluate(() => toggleUiMenu(false));
@@ -820,15 +821,27 @@ ok(await page.evaluate(() => { try { return localStorage.getItem('bb.theme'); }
 // Asked of the poll until it has answered: a refresh joins one already out,
 // whose answer may predate the switch, and the page then read abyss still,
 // taking the two hallway checks below down with it.
+// The pick above is on the account first: its save is sent and not waited
+// for, and a status answer made before it landed says no scheme, which
+// this browser would take up as the account's own (Default) and keep.
+await refreshUntil(page, () => state.theme === 'nostromo', { timeout: 20000 }).catch(() => {});
+const themeSaves = [];
+const onSave = r => { if (r.method() === 'POST' && /\/api\/users$/.test(r.url()) && /"theme"/.test(r.postData() || '')) themeSaves.push(r.postData()); };
+page.on('request', onSave);
 await page.evaluate(() => {
   localStorage.setItem('bb.theme', 'abyss'); localStorage.setItem('bb.theme.who', 'somebody-else');
   document.documentElement.dataset.theme = 'abyss';
 });
 await refreshUntil(page, () => document.documentElement.dataset.theme === 'nostromo', { timeout: 20000 }).catch(() => {});
 const switched = await page.evaluate(() =>
-  ({ theme: document.documentElement.dataset.theme || 'default', who: localStorage.getItem('bb.theme.who') }));
+  ({ theme: document.documentElement.dataset.theme || 'default', who: localStorage.getItem('bb.theme.who'), account: state.theme }));
+page.off('request', onSave);
 ok(switched.theme === 'nostromo' && switched.who === 'test',
    `another account's choice in this browser gives way to this account's own scheme (${JSON.stringify(switched)})`);
+// ...taken up and not written back: what the account holds is the
+// account's already, and an older answer adopted here would otherwise be
+// saved over its newest pick.
+ok(themeSaves.length === 0, `...and a scheme taken up from the account is not saved to it again (${JSON.stringify(themeSaves)})`);
 // Nostromo's dark half is the ship's corridors: square plates, and the one
 // hazard stripe on the page along the dock's edge.
 const hall = await page.evaluate(() => ({ square: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
