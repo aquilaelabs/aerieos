@@ -645,19 +645,67 @@ if (named){
   ok(bound.free.said >= 1 && bound.free.slot === '2' && bound.free.to.slot === 2 && !bound.held.press && /^goes on only in \S+ 2, where it was recorded: end that session to resume this$/.test(bound.held.says)
      && bound.held.to.slot === 0 && bound.held.to.held === 2 && bound.loose.slot === bound.lowest && bound.back === String(bound.lowest),
      `a conversation of an agent bound to its tree resumes in the slot it was recorded in, and says which session to end while that one runs; any other agent's takes the lowest free (${JSON.stringify(bound)})`);
-  // A slot this page just started a session in is taken before the poll
-  // says so: the next New names the one after it, and End gives it back.
+  // A slot handed to a start of this account is taken before any row
+  // says so: the next New is drawn as the one after it, and End gives it
+  // back.
   const just = await phone.evaluate(() => {
     const a = agentById(rmAgent.agent), proj = rmConvs.project, first = freeSlot(proj, a.id);
-    slotStarted(proj, a.id, first);
+    slotHold(proj, a.id, first);
     const next = freeSlot(proj, a.id), bound = (() => { const was = a.resumeSameTree; a.resumeSameTree = true; const r = resumeSlot(proj, a.id, { slot: first }); a.resumeSameTree = was; return r; })();
-    slotStarts[slotKey(proj, a.id, first)] = Date.now() - SLOT_STARTING_MS - 1;
+    slotLetGo(proj, a.id, first);
     const later = freeSlot(proj, a.id);
-    return { first, next, bound, later, kept: Object.keys(slotStarts).length };
+    return { first, next, bound, later, kept: (state.slot_holds || []).length };
   }).finally(() => freePoll(phone));
   ok(just.first >= 1 && just.next !== just.first && just.bound.slot === 0 && just.bound.held === just.first && just.later === just.first && just.kept === 0,
-     `a slot a session was just started in here is taken until the poll has its row: the next start names another, and it is free again once that time has passed (${JSON.stringify(just)})`);
+     `a slot held for a start is taken until the poll has its row: the next start is drawn as another, and it is free again once the hold is let go (${JSON.stringify(just)})`);
 }
+// Which slot a start takes is the server's answer, so two pages of one
+// account asking in the same moment get two: each page alone would have
+// named the first, from a poll that shows nothing running. The tab each
+// would open is recorded in its place, so no session starts here.
+await section("two starts a moment apart get two slots", async () => {
+  const asks = pg => pg.evaluate(async () => {
+    const real = launchAgent, got = [];
+    launchAgent = (id, name, node, model, effort, conv, slot) => { got.push(slot); slotHold(name, id, slot); };
+    try { await launchFree(agentFirst().id, 'gamma', ''); }
+    finally { launchAgent = real; }
+    return { got, agent: agentFirst().id };
+  });
+  const [one, two] = await Promise.all([asks(page), asks(phone)]);
+  ok([...one.got, ...two.got].sort().join() === '1,2',
+     `a New from each of two pages of one account at once starts in two slots (${JSON.stringify({ one: one.got, two: two.got })})`);
+  // ...and each page draws both as taken once it has read, its own and the
+  // other page's.
+  const drawn = async pg => {
+    await refreshUntil(pg, () => (state.slot_holds || []).filter(h => h.project === 'gamma').length === 2, { timeout: 10000 }).catch(() => {});
+    return pg.evaluate(id => ({ holds: (state.slot_holds || []).filter(h => h.project === 'gamma').map(h => h.slot).sort().join(), free: freeSlot('gamma', id) }), one.agent);
+  };
+  const [d1, d2] = [await drawn(page), await drawn(phone)];
+  ok(d1.holds === '1,2' && d2.holds === '1,2' && d1.free === 3 && d2.free === 3,
+     `...and both pages count the two as taken, the other page's too, so the next New is drawn as the third (${JSON.stringify({ d1, d2 })})`);
+  // A third and a fourth ask: the cap is three a person, and the fourth
+  // is told so in the server's words, with nothing opened.
+  // (Asked by the suite itself: a refusal's status is an error in a
+  // page's console, and this one is the answer under test.)
+  const post = async () => (await fetch(URL.replace(/\/$/, '') + '/api/agent/slot', { method: 'POST', headers: OWNER,
+    body: JSON.stringify({ project: 'gamma', agent: one.agent }) })).json();
+  const more = [await post(), await post()];
+  ok(more[0].slot === 3 && !more[1].slot && /lets each person run 3 .* sessions at once .* 0 of yours are running and 3 are starting/.test(more[1].error || ''),
+     `...a third takes the third, and a fourth is refused by the space's cap in a sentence (${JSON.stringify(more)})`);
+  // Ending a session by its name gives its slot back at once: the second
+  // one's here, and the next ask takes it though the third is still held.
+  const back = await page.evaluate(async id => {
+    const name = myAgentSession(id, 'gamma', 2);
+    await postJSON('/api/session', { action: 'kill', session: name });
+    return (await postJSON('/api/agent/slot', { project: 'gamma', agent: id })).slot;
+  }, one.agent);
+  ok(back === 2, `...and a session ended by its name frees its slot for the next start at once (${back})`);
+  // The three held here are let go, so nothing after this meets them.
+  await page.evaluate(async id => {
+    for (const n of [1, 2, 3]) await postJSON('/api/session', { action: 'kill', session: myAgentSession(id, 'gamma', n) });
+  }, one.agent);
+  await Promise.all([page, phone].map(pg => refreshUntil(pg, () => !(state.slot_holds || []).length, { timeout: 10000 }).catch(() => {})));
+});
 // Resume lists the agent Start has picked: another agent picked never
 // offers Claude's conversations, only its own, or says it has none yet
 // with the way to all of them.

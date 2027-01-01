@@ -380,9 +380,25 @@ function startAgent(id, name, sessionId, node, slot = 1, model = "", effort = ""
   const a = agentOr(id), p = (state?.projects || []).find(x => x.name === name);
   if (!a) return notify(agentGoneWhy(id), true);
   if (agentSigninFirst(a.id, name, node || p?.session_node || "")) return;
-  if (!sessionId && p?.brief && slot === 1 && !agentLiveOn(a.id, name, {id: node || ""}))
+  if (!sessionId && p?.brief && (slot || freeSlot(name, a.id)) === 1 && !agentLiveOn(a.id, name, {id: node || ""}))
     return openBrief(name, node || "", a.id);
-  launchAgent(a.id, name, node, ...(agentModelRides(a) ? [model, effort] : ["", ""]), sessionId || "", slot);
+  const rides = agentModelRides(a) ? [model, effort] : ["", ""];
+  if (!slot) return launchFree(a.id, name, node, ...rides, sessionId || "");
+  launchAgent(a.id, name, node, ...rides, sessionId || "", slot);
+}
+
+// A new session, or a conversation gone on with, in the slot the server
+// answers: the lowest free one for this account, or the one the
+// conversation was recorded in for an agent that goes on only there. The
+// server picks because it alone sees every start of the account (a second
+// browser's, the phone's) and a session that ended since this page last
+// read; the page's own count is what it draws meanwhile. A refusal is the
+// server's sentence, and nothing opens.
+async function launchFree(id, name, node, model = "", effort = "", sessionId = ""){
+  const j = await postJSON("/api/agent/slot", {project: name, agent: id, ...(sessionId ? {conv: sessionId} : {})});
+  if (j.error || !j.slot){ notify(j.error || "the controller named no slot to start in", true); return false; }
+  launchAgent(id, name, node, model, effort, sessionId, j.slot);
+  return true;
 }
 
 // An agent's session in a tab of its own, named for the agent: on one of
@@ -394,7 +410,7 @@ function launchAgent(id, name, node, model = "", effort = "", sessionId = "", sl
   if (!a) return;
   resumeFor = null;
   resumePick = null;
-  slotStarted(name, id, slot);
+  slotHold(name, id, slot);
   if (state) drawProjects(state.projects);
   const p = (state?.projects || []).find(x => x.name === name);
   const nn = node ? (p?.session_nodes || []).find(x => x.id === node)?.name || node : "";
@@ -413,7 +429,7 @@ async function agentEnd(id, name, n, several, slot = 1){
   // Its tab and its row go on the press, and come back saying why on a
   // refusal (sessEndNow).
   const s = myAgentSession(id, name, slot);
-  delete slotStarts[slotKey(name, id, slot)];
+  slotLetGo(name, id, slot);
   const j = await drawNow(() => sessEndNow(s, agentTab(id, name, several && n.id ? n.id : "", slot)),
                           () => endSession(s, n.id));
   if (j.error) return;
@@ -506,7 +522,7 @@ async function briefGo(skip){
   }
   unbusy(b, was);
   closeBrief();
-  launchAgent(f.agent, f.name, f.node, ...(agentModelRides(agentById(f.agent)) ? [model, effort] : []));
+  await launchFree(f.agent, f.name, f.node, ...(agentModelRides(agentById(f.agent)) ? [model, effort] : []));
   refreshSoon();
 }
 
@@ -866,18 +882,24 @@ function placeResumeMenu(){
   // the brief.
   // (A brief still waiting is the first prompt whichever agent starts.)
   const kept = ag => { const [mk, ek] = agentKept(ag); return [p.yours?.[mk] || "", p.yours?.[ek] || ""]; };
+  // Which slot it starts in is asked of the server on the press (slot 0:
+  // launchFree), the button dead with its ring until that answers. A
+  // start redraws the chooser away; anything else (a refusal under the
+  // server's sentence, the brief's dialog, the way to a sign-in) gives the
+  // button back.
+  const asked = async (b, start) => {
+    const word = b.textContent;
+    busy(b, "Starting");
+    if (await start() !== true) unbusy(b, word);
+  };
   m.querySelectorAll("[data-anew]").forEach(b => b.onclick = () =>
-    startAgent(b.dataset.anew, p.name, null, b.dataset.node, slotOf(b), ...kept(b.dataset.anew)));
+    asked(b, () => startAgent(b.dataset.anew, p.name, null, b.dataset.node, 0, ...kept(b.dataset.anew))));
   // A conversation picked to go on with, at once, in the lowest slot of its
   // agent free, on that agent's kept model and effort.
   m.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => {
-    // Read again on the press: a session started since the band was drawn has taken a slot.
     const ag = agentOr(b.dataset.cvagent)?.id || "";
     if (!ag) return notify(agentGoneWhy(b.dataset.cvagent), true);
-    const {slot, held} = resumeSlot(p.name, ag, (rmConvs.rows || []).find(r => r.id === b.dataset.cv));
-    if (held) return notify(`end your ${agentSlotName(agentById(ag), held)} session to resume this: it goes on only where it was recorded`, true);
-    if (!slot) return notify(`every ${agentById(ag).name} session you may run here is running: end one to resume this`, true);
-    startAgent(ag, p.name, b.dataset.cv, b.dataset.node, slot, ...kept(ag));
+    asked(b, () => startAgent(ag, p.name, b.dataset.cv, b.dataset.node, 0, ...kept(ag)));
   });
   m.querySelectorAll("[data-aopen]").forEach(b => b.onclick = () =>
     launchAgent(b.dataset.aopen, p.name, b.dataset.node, "", "", "", slotOf(b)));

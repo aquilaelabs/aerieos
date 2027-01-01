@@ -123,7 +123,11 @@ While one of yours runs, the button reads **Manage agent**.
   dock, the card and Sessions. A Send with several of yours running asks
   which one. Each person may run three of one agent on a space at once
   unless its settings say otherwise (Agents may, *Sessions of one agent*,
-  1 to 9); a slot past it is refused at the terminal.
+  1 to 9); a slot past it is refused at the terminal. Which slot a New or
+  a Resume takes is the controller's answer, the lowest one free for you
+  (`POST /api/agent/slot`), so a New pressed in two browsers at the same
+  moment starts two sessions, and a slot whose session has just ended is
+  taken again at once.
 
 - **A tree of its own.** Each agent's session works in a tree of its own: an
   agent other than Claude in a worktree on a branch `<agent>/<name>`

@@ -465,28 +465,31 @@ function mySlots(proj){
     .map(({s, at}) => ({agent: at.agent, slot: at.slot, name: s.name, row: s}))
     .sort((x, y) => AGENTS.indexOf(x.agent) - AGENTS.indexOf(y.agent) || x.slot - y.slot);
 }
-// A slot this page started a session in a moment ago: its row is not in the
-// poll yet (the node says a new session within a couple of seconds, the
-// page reads that at its next poll), and until it is the slot would read
-// as free, so a second New would name the slot the first one took.
-const SLOT_STARTING_MS = 12000;
-let slotStarts = {};
-const slotKey = (proj, id, slot) => `${id}:${proj}:${slot}`;
-function slotStarted(proj, id, slot){ slotStarts[slotKey(proj, id, slot)] = Date.now(); }
-function slotStarting(proj, id, slot){
-  const at = slotStarts[slotKey(proj, id, slot)];
-  if (!at) return false;
-  if (Date.now() - at < SLOT_STARTING_MS) return true;
-  delete slotStarts[slotKey(proj, id, slot)];
-  return false;
+// A slot the server handed one of this account's starts a moment ago: its
+// session is in no row yet (the node says a new session within a couple of
+// seconds, the page reads that at its next poll), and until it is the slot
+// would read as free. The server keeps them and ends them (slot_take), and
+// the status answer carries this account's, so a start from another
+// browser or the phone is counted too; the one this page was just answered
+// is put among them until the next read brings it.
+function slotHeld(proj, id, slot){
+  return (state?.slot_holds || []).some(h => h.project === proj && h.agent === id && h.slot === slot);
 }
-// The slot a new session of an agent on a project takes: the lowest of
-// the project's cap not running or just started here, or 0 when every one is.
+function slotHold(proj, id, slot){
+  if (state && !slotHeld(proj, id, slot)) state.slot_holds = [...(state.slot_holds || []), {project: proj, agent: id, slot}];
+}
+function slotLetGo(proj, id, slot){
+  if (state) state.slot_holds = (state.slot_holds || []).filter(h => !(h.project === proj && h.agent === id && h.slot === slot));
+}
+// The slot a new session of an agent on a project would take, as this
+// page knows it: the lowest of the project's cap neither running nor held,
+// or 0 when every one is. What a press starts in is the server's answer
+// (launchFree); this is what the page draws before it asks.
 function freeSlot(proj, id){
   const p = (state?.projects || []).find(x => x.name === proj);
   const cap = Math.min(AGENT_MAX_SLOTS, p?.prefs?.agent_slots || 3);
   const used = new Set(mySlots(proj).filter(x => x.agent.id === id).map(x => x.slot));
-  for (let n = 1; n <= cap; n++) if (slotStarting(proj, id, n)) used.add(n);
+  for (let n = 1; n <= cap; n++) if (slotHeld(proj, id, n)) used.add(n);
   for (let n = 1; n <= cap; n++) if (!used.has(n)) return n;
   return 0;
 }
@@ -497,7 +500,7 @@ function freeSlot(proj, id){
 function resumeSlot(proj, id, conv){
   const was = agentById(id)?.resumeSameTree ? (conv?.slot || 0) : 0;
   if (!was) return {slot: freeSlot(proj, id), held: 0};
-  const taken = slotStarting(proj, id, was) || mySlots(proj).some(x => x.agent.id === id && x.slot === was);
+  const taken = slotHeld(proj, id, was) || mySlots(proj).some(x => x.agent.id === id && x.slot === was);
   return {slot: taken ? 0 : was, held: taken ? was : 0};
 }
 // THIS account's running session on a project, whichever agent's (the

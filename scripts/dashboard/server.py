@@ -2469,6 +2469,7 @@ def agent_conv_drop(session):
     record outlived every session they ended, and its conversation was
     refused as running until a fresh start in that slot."""
     owner = tmux_owner(session) or users.owner_uid()
+    slot_hold_drop(session)
     if AGENT_CONV.pop((owner, tmux_base(session)), None) is not None:
         _agent_conv_save()
 
@@ -3106,6 +3107,18 @@ def my_agent_sessions(project, uid):
 _ARG_RESUME = re.compile(rf":r:({agents.agentids.CONV})")
 
 
+def _slots_full(project, a, cap, mine, starting=0):
+    """The sentence for an account whose every slot of an agent on a project
+    is taken: by the sessions that run, and by the `starting` ones a slot
+    was handed to a moment ago that are in no row yet."""
+    running = len({n for ag, n, _s in mine if ag == a.id})
+    yours = f"{running} of yours {'is' if running == 1 else 'are'} running"
+    if starting:
+        yours += f" and {starting} {'is' if starting == 1 else 'are'} starting"
+    return (f"{project} lets each person run {cap} {a.name} session{'' if cap == 1 else 's'} at once "
+            f"(its settings say how many), and {yours}: end one, or open it, to work here")
+
+
 def slot_held(project, uid, arg):
     """A sentence when this account may not open the agent slot the argument
     names, "" when it may: a slot past the project's cap (unless it
@@ -3119,10 +3132,7 @@ def slot_held(project, uid, arg):
     here = [s for ag, n, s in mine if ag == a.id and n == slot]
     cap = prefs.get(project).get("agent_slots") or prefs.AGENT_SLOTS
     if slot > cap and not here:
-        running = sorted(n for ag, n, _s in mine if ag == a.id)
-        return (f"{project} lets each person run {cap} {a.name} session{'' if cap == 1 else 's'} at once "
-                f"(its settings say how many), and {len(running)} of yours {'is' if len(running) == 1 else 'are'} "
-                f"running: end one, or open it, to work here")
+        return _slots_full(project, a, cap, mine)
     m = _ARG_RESUME.search(arg)
     if m:
         for ag, n, s in mine:
@@ -3140,6 +3150,86 @@ def slot_held(project, uid, arg):
                 return (f"{a.name} goes on with that conversation only where it was recorded, "
                         f"in your {a.name + (f' {was}' if was > 1 else '')} session: resume it there")
     return ""
+
+
+# The slots handed out and not yet seen running, {(uid, the project's
+# session stem, agent id, slot): (when, project)}: a start is asked for
+# before its tab opens, and its session is in nobody's rows until its node
+# has reported it, so two starts a moment apart (two browsers, a phone and
+# a desk) would both be answered the same free slot and open one session
+# between them. Kept for as long as a start takes to show, in memory alone:
+# a restart forgets them, and by then the rows say what runs.
+SLOT_HOLD_S = 12
+_SLOT_HOLDS = {}
+_SLOT_LOCK = threading.Lock()
+
+
+def _slot_holds(uid, project=None, agent=None):
+    """The slots still held for this account, [(project, agent id, slot)];
+    the expired ones go as it reads. Called with the lock held."""
+    now = time.monotonic()
+    for k in [k for k, (at, _p) in _SLOT_HOLDS.items() if now - at >= SLOT_HOLD_S]:
+        del _SLOT_HOLDS[k]
+    return [(p, ag, n) for (u, _stem, ag, n), (_at, p) in _SLOT_HOLDS.items()
+            if u == uid and project in (None, p) and agent in (None, ag)]
+
+
+def slot_holds(uid):
+    """[{project, agent, slot}] held for this account now: the status
+    answer's own, so every page of the account draws a slot just taken as
+    taken."""
+    with _SLOT_LOCK:
+        return [{"project": p, "agent": ag, "slot": n} for p, ag, n in sorted(_slot_holds(uid))]
+
+
+def slot_hold_drop(session):
+    """A session ended by its name: the slot it was started in is free at
+    once, not when its hold runs out."""
+    base = tmux_base(session)
+    a, stem = agents.of_session(base)
+    if a:
+        with _SLOT_LOCK:
+            _SLOT_HOLDS.pop((tmux_owner(session) or users.owner_uid(), stem, a.id, agents.slot_of(base)), None)
+
+
+def slot_take(project, uid, agent_id, conv=""):
+    """The slot a new session of this account starts in, ({"slot": N}, 200):
+    the lowest of the project's cap that neither runs nor was handed out in
+    the last seconds, held from this answer so the next ask gets another.
+    With a conversation to go on with, the slot it is resumed in: the same
+    lowest free one, or, for an agent whose program goes on with a
+    conversation only in the tree it was recorded in, that slot alone.
+    ({"error": sentence}, 409) when there is none, in slot_held's words."""
+    a = agents.get(agent_id)
+    if a is None:
+        return {"error": "no such coding agent"}, 400
+    conv = str(conv or "")
+    if conv and not _CONV_ID.fullmatch(conv):
+        return {"error": "no such conversation"}, 400
+    cap = prefs.get(project).get("agent_slots") or prefs.AGENT_SLOTS
+    with _SLOT_LOCK:
+        mine = my_agent_sessions(project, uid)
+        running = {n for ag, n, _s in mine if ag == a.id}
+        taken = running | {n for _p, _ag, n in _slot_holds(uid, project, a.id)}
+        was = 0
+        if conv and ((a.launch or {}).get("resume") or {}).get("same_tree"):
+            was = transcripts.slot_of(uid, project, conv, a.id) or 0
+        if was:
+            if was in taken:
+                return {"error": (f"{a.name} goes on with that conversation only where it was recorded, "
+                                  f"in your {a.name + (f' {was}' if was > 1 else '')} session, which is "
+                                  "running: end it first to resume this there")}, 409
+            slot = was
+        else:
+            slot = next((n for n in range(1, cap + 1) if n not in taken), 0)
+            if not slot:
+                return {"error": _slots_full(project, a, cap, mine, len(taken - running))}, 409
+        arg = f"{a.id}:{project}" + (f":r:{conv}" if conv else "") + (f":s:{slot}" if slot > 1 else "")
+        why = slot_held(project, uid, arg)
+        if why:
+            return {"error": why}, 409
+        _SLOT_HOLDS[(uid, tmux_name(project), a.id, slot)] = (time.monotonic(), project)
+    return {"slot": slot}, 200
 
 
 def claude_working(project, uid, agent="", slot=1):
@@ -6306,6 +6396,9 @@ def _snapshot(who):
         # it too: the Projects page draws each as one card, from this.
         "repos": _tpart("status:repos", lambda: _project_cards(who, ps)),
         "sessions": sessions,
+        # The agent slots handed to this account's starts in the last
+        # seconds, not in the rows yet: each of its pages draws them taken.
+        "slot_holds": slot_holds(users.uid_of(who)),
         # Every node with a runner on it: the Runner card is a view of these
         # and nothing else, since CI left this container (phase 7). Read from
         # the census, which already carries it.
@@ -6811,6 +6904,9 @@ ROUTES = (
     Route("POST", "prefix", "/api/users", "_users", ("handler", "own", "admin", "space")),
     Route("POST", "prefix", "/api/toolchains", "_toolchains", ("handler", "node:toolchains-write")),
     Route("POST", "exact", "/api/agents", "_agents", ("handler", "node:toolchains-write")),
+    # Which slot a session about to start takes: any account's own ask,
+    # answered by what its terminal would be allowed.
+    Route("POST", "exact", "/api/agent/slot", "_agent_slot", ("handler", "seen")),
     # A pointer file is up to 256 kB of text, sent as a string of the body:
     # room for it with its quotes and line ends written out.
     Route("POST", "exact", "/api/toolpacks", "_toolpacks", ("handler", "toolchains-write", "curate", "admin"), session=("install",),
@@ -8583,6 +8679,20 @@ class Handler(BaseHTTPRequestHandler):
         if ag is None:
             return "no coding agent is installed: install one from the Library first"
         return nodeagents.start_hold(project, t["id"], ag.id) or ""
+
+    def _agent_slot(self, req):
+        """POST /api/agent/slot {project, agent, conv?}: the slot a session
+        this account is about to start takes (slot_take), asked before its
+        tab opens so two starts a moment apart get two slots; whoever may
+        open that agent's terminal on the project."""
+        a = agents.get(field(req, "agent").strip())
+        project = field(req, "project").strip()
+        if a is None or not registry.is_project(project):
+            return self._json({"error": "no such space or coding agent"}, 404)
+        why = self._term_refused("?arg=" + urllib.parse.quote(f"{a.id}:{project}", safe=""))
+        if why:
+            return self._json({"error": why}, 403)
+        return self._json(*slot_take(project, users.uid_of(self._who()), a.id, field(req, "conv").strip()))
 
     def _scoped_arg(self, rest, node=False, nid=""):
         """Stamp the terminal's argument with the account that asked for it.
