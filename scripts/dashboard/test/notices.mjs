@@ -116,6 +116,9 @@ await section("the bell: Needs you, To do and Recent", async () => {
     const rest = () => new Promise(r => setTimeout(r, 250));
     const out = {};
     refresh = async () => {};
+    // ...and one already on its way is waited out: it would land in the
+    // middle with the server's own rows, and the bell counted one fewer.
+    while (refreshBusy) await rest();
     phFetch = body => { ph.asks = ph.asks.filter(a => a.id !== body.id); drawBell(); return Promise.resolve(); };
     try{
       state.two_factor_due = null; state.ci_red = [];
