@@ -22,6 +22,7 @@ for one call: on_node (which half of AerieOS this is), post_hook (a word to
 the controller's hook endpoint) and write_json (the writer the dashboard's
 modules are handed when a hook runs them on the controller).
 """
+import base64
 import json
 import os
 import re
@@ -48,9 +49,54 @@ def on_node():
     return product.env("ROLE").lower() in ("node", "worker", "agent")
 
 
+def _token_fields(tok):
+    """(the space a session token names, when it stops being good as a unix
+    time), or ("", 0) for what is not one: the two fields the `aerie`
+    command reads off it (bb_token_fields)."""
+    if not tok.startswith("bbs_"):
+        return "", 0
+    raw = tok[len("bbs_"):]
+    try:
+        body = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8", "replace")
+    except (ValueError, TypeError):
+        return "", 0
+    bits = body.split("|")
+    project = re.sub(r"[^A-Za-z0-9._-]", "", bits[0])
+    ends = re.sub(r"[^0-9]", "", bits[1] if len(bits) > 1 else bits[0])
+    return project, int(ends) if ends else 0
+
+
+def session_token():
+    """The session's token as it stands now: the later-ending of the one in
+    the environment and the kept copy, which every answer of the controller
+    renews and the agent refreshes for an idle session (bbapi.keep_token).
+    The environment's is the token the session started with and cannot be
+    changed under a running program: it runs out twelve hours on, and a
+    hook that sent it was refused as not signed in from then, so a session
+    a day old was never told the controller had updated, got no rule's text
+    on an edit, and its prompts and turn ends never reached the controller.
+    As the `aerie` command chooses (bb_token_now) and the gate reads."""
+    tok = os.environ.get("AERIE_TOKEN", "")
+    named, ends = _token_fields(tok)
+    project = named or os.environ.get("AERIE_PROJECT", "")
+    if not project or "/" in project:
+        return tok
+    try:
+        with open(scope_dir(project, "token")) as f:
+            kept = f.readline().strip()
+    except (OSError, ValueError):
+        return tok
+    kept_ends = _token_fields(kept)[1]
+    now = time.time()
+    if kept and kept_ends > now and (not tok or ends <= now or kept_ends > ends):
+        return kept
+    return tok
+
+
 def post_hook(body, timeout=10):
     """One word to the controller's hook endpoint, with the session's own
-    token: how a session on a node reaches the store it cannot read or write
+    token as it stands now (session_token): how a session on a node reaches
+    the store it cannot read or write
     (roadmap #24). The answer, or {} for anything that is not one. Every
     word names which coding agent's session speaks and its slot
     on the space, which the launcher sets, because the controller
@@ -61,7 +107,7 @@ def post_hook(body, timeout=10):
     import bbapi
     body = {**body, "agent": os.environ.get("AERIE_AGENT") or "", "slot": os.environ.get("AERIE_SLOT") or "1",
             "began": os.environ.get("AERIE_BEGAN") or ""}
-    r = bbapi.call("/api/v1/hook", body, auth="Bearer " + os.environ.get("AERIE_TOKEN", ""), timeout=timeout)
+    r = bbapi.call("/api/v1/hook", body, auth="Bearer " + session_token(), timeout=timeout)
     return r if isinstance(r, dict) else {}
 
 
