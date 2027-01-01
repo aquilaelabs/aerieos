@@ -3669,8 +3669,12 @@ if (runs('c')) await section("every press at a phone's width is a finger's targe
 // boxes a frame slowed the frames it measured and read its own stalls as
 // jumps. A box whose height changes between two frames while nothing of its
 // own animates has snapped (two frames far apart are not judged: a stall of
-// the machine's is not the page's); a pop-out first seen whole and at rest
-// arrived with a cut.
+// the machine's is not the page's); a pop-out first seen whole and at rest,
+// with no animation of its own begun since the press, arrived with a cut.
+// WebKit counts an arrival's time from the press, not from the first frame
+// that draws it, so on a machine whose first frame came later than the
+// arrival is long the pop-out is whole when first seen: the page's own
+// animationstart, sent before that frame's callbacks, says it arrived.
 if (runs('c')) await section("what opens, shuts or arrives moves, and never snaps", async () => {
   const bad = [];
   for (const [w, h, tag] of [[1440, 1000, 'desk'], [393, 852, 'phone']]){
@@ -3711,7 +3715,10 @@ if (runs('c')) await section("what opens, shuts or arrives moves, and never snap
           setTimeout(() => { b.click(); pressed = performance.now(); }, 30);
         }), [press, box]);
         if (!fr){ bad.push(`${tag} ${name}: no ${press} on ${hash}`); break; }
-        if (Math.abs(fr[0][1] - fr[fr.length - 1][1]) < 3){ bad.push(`${tag} ${name} press ${turn}: did not open or shut`); continue; }
+        if (Math.abs(fr[0][1] - fr[fr.length - 1][1]) < 3){
+          bad.push(`${tag} ${name} press ${turn}: did not open or shut (${fr.length} frames over ${Math.round(fr[fr.length - 1][0])}ms, ${Math.round(fr[0][1])}px then ${Math.round(fr[fr.length - 1][1])}px, ${fr.filter(f => f[2]).length} with it moving)`);
+          continue;
+        }
         for (let i = 1; i < fr.length; i++){
           const [t, hh, a] = fr[i], [pt, ph, pa] = fr[i - 1];
           if (Math.abs(hh - ph) > 2 && !a && !pa && t - pt < 120){
@@ -3729,16 +3736,20 @@ if (runs('c')) await section("what opens, shuts or arrives moves, and never snap
           .filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
         const b = [...document.querySelectorAll(press)].find(e => e.checkVisibility());
         if (!b) return done(`no ${press}`);
+        const began = [], note = e => began.push(e.target);
+        const end = got => { document.removeEventListener('animationstart', note, true); done(got); };
+        document.addEventListener('animationstart', note, true);
         const t0 = performance.now();
         const tick = () => {
           const el = panel === '+' ? b.nextElementSibling : document.querySelector(panel);
-          if (el?.checkVisibility()) return done({ op: +getComputedStyle(el).opacity, moving: mine(el) });
-          if (performance.now() - t0 < 1500) requestAnimationFrame(tick); else done('never shown');
+          if (el?.checkVisibility()) return end({ op: +getComputedStyle(el).opacity, moving: mine(el),
+            began: began.filter(t => el.contains(t)).length, ms: Math.round(performance.now() - t0) });
+          if (performance.now() - t0 < 1500) requestAnimationFrame(tick); else end('never shown');
         };
         b.click(); requestAnimationFrame(tick);
       }), [press, panel]);
       if (typeof first === 'string') bad.push(`${tag} ${name}: ${first}`);
-      else if (first.op >= 0.99 && !first.moving) bad.push(`${tag} ${name}: shown whole at once, with no arrival`);
+      else if (first.op >= 0.99 && !first.moving && !first.began) bad.push(`${tag} ${name}: shown whole at once, with no arrival (first seen ${first.ms}ms after the press)`);
       await p.keyboard.press('Escape'); await sleep(500);
     };
     if (tag === 'phone') await fold('a section', '#/machines/nodes', 'details.sect > summary', 'details');
