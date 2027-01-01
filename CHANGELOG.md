@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A dialog that will not go on says why in a line above its buttons. On a window too short for the whole dialog the line was drawn under the buttons until you scrolled to it: the first repository's dialog at 900 pixels tall showed half of it. Every dialog with such a line now brings it into view (c3386be)
+
 ## 0.9.0-dev.8193: 2026-12-31
 
 ### Fixed
