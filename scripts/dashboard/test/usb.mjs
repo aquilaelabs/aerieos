@@ -99,13 +99,20 @@ const press = async sel => {
   } finally { await freePoll(page); }
 };
 // Give to a VM queues the node's usb-give job with the device named whole.
+// What the press sent and how it was answered is kept for the check's
+// words: under a whole gate no job was found once, with nothing to say
+// whether the press never posted, was refused, or was answered late.
+const gave = [];
+const onGive = r => { if (r.request().method() === 'POST') gave.push(`${r.status()} ${r.url().replace(/^https?:\/\/[^/]+/, '')}`); };
+page.on('response', onGive);
 await press(`${ROW} .ndusb[data-usb="0x0781:0x5583"] [data-usbgive]`);
 // Looked for among the recent jobs whatever their state: one the node took
 // and ended before the first look was not on the active queue.
 const job = await until(async () => ((await call('/api/v1/jobs')).jobs || [])
   .find(x => x.type === 'vm' && x.spec?.action === 'usb-give'), 15000, 250);
 ok(job && job.spec.domain === `bbvm-alpha-${VMN}` && job.spec.usb.serial === '4C53' && job.spec.usb.port === '1-3' && job.spec.usb.name === 'SanDisk Ultra Fit',
-   `Give to a VM queues the node's usb-give job, the device named by vendor, product, serial and port (${JSON.stringify(job?.spec?.usb)})`);
+   `Give to a VM queues the node's usb-give job, the device named by vendor, product, serial and port (${JSON.stringify(job?.spec?.usb)}; the press posted ${JSON.stringify(gave)})`);
+page.off('response', onGive);
 const took2 = await agent('work', { running: [], wait: 0 });
 await agent('result', { job: took2.id, state: 'succeeded', exit: 0 });
 
