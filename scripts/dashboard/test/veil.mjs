@@ -37,10 +37,6 @@ const veilState = () => page.evaluate(() => {
   const v = document.querySelector('#veiltest .veil');
   return !v ? 'removed' : v.classList.contains('gone') ? 'fading' : 'covering';
 });
-const lifted = () => page.waitForFunction(() => {
-  const v = document.querySelector('#veiltest .veil');
-  return !v || v.classList.contains('gone');
-}, { timeout: 3000 });
 
 // ---- the frame it can reach --------------------------------------------
 await build();
@@ -49,18 +45,25 @@ ok(await page.$eval('#veiltest iframe',
           === 'rgba(0, 0, 0, 0)'),
    'a terminal frame starts with no background of its own: this is the flash');
 
-const t0 = Date.now();
-await page.evaluate(() => unveil(document.querySelector('#veiltest iframe')));
-await lifted();
-const took = Date.now() - t0;
+// Counted in the page's own frames, not on this side's clock: the cover goes
+// in the frame after the color is on, whatever a frame takes on the machine.
+// Timed from here it was two round trips and a poll as well, 300 to 500 ms
+// in WebKit on a machine short of CPU time, which no bound in milliseconds
+// tells from the old timer.
+const lift = await page.evaluate(() => new Promise(res => {
+  const f = document.querySelector('#veiltest iframe'), v = document.querySelector('#veiltest .veil');
+  const t = performance.now(); let frames = 0;
+  const look = () => {
+    if (!v.isConnected || v.classList.contains('gone')) return res({ frames, ms: Math.round(performance.now() - t) });
+    frames++; requestAnimationFrame(look);
+  };
+  unveil(f); requestAnimationFrame(look);
+}));
 ok(await page.$eval('#veiltest iframe',
      f => getComputedStyle(f.contentDocument.documentElement).backgroundColor
           === 'rgb(43, 43, 43)'),
    'unveil gives it the pane color, so there is no white left to paint');
-// Timed from here, the page's round trips in it: under a whole run's load
-// that alone was 133 ms, so the bound is the old floor's side of the line
-// with room, not the machine's speed.
-ok(took < 250, `...and the cover comes off at once (${took}ms, not the old 350ms floor)`);
+ok(lift.frames <= 1, `...and the cover comes off in the next frame (${lift.frames} frame(s) on, ${lift.ms}ms; not the old 350ms floor)`);
 await page.waitForFunction(() => !document.querySelector('#veiltest .veil'), { timeout: 3000 });
 ok(await veilState() === 'removed', '...then takes itself out of the pane');
 
@@ -68,13 +71,20 @@ ok(await veilState() === 'removed', '...then takes itself out of the pane');
 // An opaque origin: contentDocument throws, nothing can be dressed, and the
 // clock is all there is. This is the proxy-error and disagreeing-engine case.
 await build('data:text/html,<p>opaque');
-const t1 = Date.now();
-await page.evaluate(() => unveil(document.querySelector('#veiltest iframe')));
-await quiet(150);
-ok(await veilState() === 'covering', 'a frame that cannot be reached stays covered');
-await lifted();
-const held = Date.now() - t1;
-ok(held > 300 && held < 900, `...until the clock backstop (${held}ms)`);
+// Read in the page for the same reason: its own clock from the call to the
+// cover going, and whether it still covered 150 ms in.
+const held = await page.evaluate(() => new Promise(res => {
+  const f = document.querySelector('#veiltest iframe'), v = document.querySelector('#veiltest .veil');
+  const t = performance.now(); let early = null;
+  new MutationObserver((_, o) => {
+    if (!v.classList.contains('gone')) return;
+    o.disconnect(); res({ early, ms: Math.round(performance.now() - t) });
+  }).observe(v, { attributes: true, attributeFilter: ['class'] });
+  unveil(f);
+  setTimeout(() => { early = v.isConnected && !v.classList.contains('gone'); }, 150);
+}));
+ok(held.early === true, 'a frame that cannot be reached stays covered');
+ok(held.ms > 300 && held.ms < 900, `...until the clock backstop (${held.ms}ms)`);
 
 // ---- a pane torn down mid-cover ----------------------------------------
 await build('data:text/html,<p>opaque');
