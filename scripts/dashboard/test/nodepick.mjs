@@ -39,6 +39,12 @@ ok(pages.length >= 7 && ['machines', 'build', 'containers'].every(g => pages.som
 const at = async ([group, tool]) => {
   await page.evaluate(([g, t]) => railGo(g, t), [group, tool]);
   await page.waitForFunction(k => tabOf(panes[0])?.kind === k && document.querySelector('.pane .bar #ndPick'), tool, { timeout: 20000 });
+  // The two nodes made a moment ago are among its options once the page has
+  // read the list again: the first page looked at was read with the list from
+  // before them (two of the three) in a whole run. One a page leaves out is
+  // still missing when this gives up, and the check below says so.
+  await page.waitForFunction(ids => { const o = [...document.querySelectorAll('.pane .bar #ndPick option')].map(x => x.value); return ids.every(i => o.includes(i)); },
+    [bare.id, waiting.id], { timeout: 20000 }).catch(() => {});
   // The page's own read lands, and anything it would do to the node with it.
   await page.waitForTimeout(1200);
   return page.evaluate(() => ({ picks: [...document.querySelectorAll('.pane .bar #ndPick option')].map(o => o.value), disabled: [...document.querySelectorAll('.pane .bar #ndPick option')].filter(o => o.disabled).length,
