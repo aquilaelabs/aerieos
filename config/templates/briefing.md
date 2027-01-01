@@ -246,7 +246,9 @@ say the reason in your reply; `aerie tidy --dry` shows what it would do.
 Your view of this shared machine holds only your own processes. Before a
 timing means anything (a latency, a build's length, a benchmark, a suite's
 seconds), `aerie node busy` says what is running on the node, by kind, with a
-verdict: quiet, busy or saturated. Measure when it is quiet, or `aerie node
+verdict: quiet, busy or saturated (busy, too, where the node is a VM whose
+host is withholding CPU time from it, which no load average shows: timing
+checks fail there for the machine, not the code). Measure when it is quiet, or `aerie node
 wait-quiet [--timeout SECONDS]` first, which exits 1 saying how busy if it
 never was; when you cannot wait, say the load with the number, and never
 compare two timings taken under different loads as if they were alike.

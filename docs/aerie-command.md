@@ -139,7 +139,12 @@ browsers, media, docker builds, each coding agent) with the jobs active on
 the node and the agents' sessions working there, and answers quiet, busy, saturated or
 unknown, with the reasons. Another space's work is counted and never
 named. The load right now is read in the session as well, since a heartbeat
-is up to 25 s old. `aerie node wait-quiet` waits for two quiet readings ten
+is up to 25 s old, and so is what the node's host withholds from it where the
+node is a VM (steal, from `/proc/stat` over a second): a quarter of the CPU
+time it asks for withheld is busy, though the load says idle, because a
+suite's timing checks fail on such a machine alone as well as in a whole run.
+A test run says the share over the run in its `took:` line, and names it
+before it calls a suite that failed again alone a real failure. `aerie node wait-quiet` waits for two quiet readings ten
 seconds apart and exits 1, saying how busy, when the time runs out. A test
 run's log ends with the load it ran under, and `aerie tests ingest` keeps it on
 the run, so a busy run's seconds are not read as a quiet one's.

@@ -808,6 +808,9 @@ QUEUE
     t_start="$(date +%s)"
     [ -n "${SUITE_TIMES:-}" ] && [ -f "$SUITE_TIMES" ] && times_from="$(wc -l < "$SUITE_TIMES")"
     : > "$S/load.samples"
+    # ...and the machine's CPU counters as it starts: what its host withheld
+    # from it over the run (a VM's steal) is in no load average.
+    head -1 /proc/stat > "$S/stat.start" 2>/dev/null || :
     ( while :; do cut -d' ' -f1 /proc/loadavg >> "$S/load.samples" 2>/dev/null; sleep 10; done ) &
     sampler=$!
     mapfile -t ports < <(free_ports "$n")
@@ -962,7 +965,7 @@ QUEUE
     # the suite that set the floor, the reruns' share and the load, then the
     # one thing that would make it faster.
     AERIE_PLAN="$(cat "$S/queue.ran" 2>/dev/null)" AERIE_HELD="$(cat "$S/queue.held" 2>/dev/null | paste -sd+ | bc 2>/dev/null || echo 0)" AERIE_T0="$t_start" AERIE_T1="$t_phase" AERIE_TIMES="${SUITE_TIMES:-}" AERIE_FROM="$times_from" \
-    AERIE_N="$n" AERIE_LOGS="${logs[*]}" AERIE_RERUNS="${failed[*]}" AERIE_AGAIN="${again_failed[*]}" AERIE_LOAD="$S/load.samples" \
+    AERIE_N="$n" AERIE_LOGS="${logs[*]}" AERIE_RERUNS="${failed[*]}" AERIE_AGAIN="${again_failed[*]}" AERIE_LOAD="$S/load.samples" AERIE_STAT0="$S/stat.start" \
     AERIE_OUT="$(dirname "${SUITE_TIMES:-$S/x}")/last-run-bound.json" python3 - "$S/bound.json" <<'BOUND' && python3 "$DASH/../lib/bottleneck.py" "$S/bound.json" || true
 import json, os, sys, time
 e = os.environ
@@ -994,9 +997,25 @@ try:
     load = [float(x) for x in open(e["AERIE_LOAD"]).read().split()]
 except (OSError, ValueError, KeyError):
     load = []
+
+
+def cpu(path):
+    with open(path) as f:
+        return [int(x) for x in f.readline().split()[1:9]]
+
+
+# Of the CPU time the machine asked for over the run, the share its host
+# withheld: idle time and time waiting on a disk are neither.
+try:
+    c0, c1 = cpu(e["AERIE_STAT0"]), cpu("/proc/stat")
+    d = [c1[i] - c0[i] for i in range(8)]
+    wanted = sum(d) - d[3] - d[4]
+    steal = d[7] / wanted if wanted > 0 else 0.0
+except (OSError, ValueError, KeyError, IndexError):
+    steal = 0.0
 json.dump({"workers": int(e["AERIE_N"]), "cores": os.cpu_count(), "start": float(e["AERIE_T0"]),
            "phase_end": float(e["AERIE_T1"]), "end": time.time(), "suites": suites, "plan": plan,
-           "worker_end": ends, "load": load, "held_s": float(e.get("AERIE_HELD") or 0),
+           "worker_end": ends, "load": load, "held_s": float(e.get("AERIE_HELD") or 0), "steal": steal,
            "reruns": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("AERIE_RERUNS") or "").split()],
            "again": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("AERIE_AGAIN") or "").split()],
            "out": e.get("AERIE_OUT") if e.get("AERIE_TIMES") else ""}, open(sys.argv[1], "w"))

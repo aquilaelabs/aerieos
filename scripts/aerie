@@ -343,6 +343,8 @@ aerie lint [path]     lint a repo's infrastructure files: shell scripts,
                    Dockerfiles, workflows, compose files, XML
 aerie node busy [--json]
                    whether this node is quiet enough to time anything on: its load,
+                   what its host withholds from it where it is a VM (a quarter of
+                   the CPU time it asks for is busy, however idle it reads), its
                    memory and card (what holds the card's memory, by kind), what
                    runs there by kind (emulators, Gradle, compilers, browsers,
                    other agents' sessions working, other spaces' jobs, counted

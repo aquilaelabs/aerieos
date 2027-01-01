@@ -4,7 +4,9 @@ whether the node this session is on is quiet enough to time anything on.
 The controller's answer (busy.report) is the node's last heartbeat joined
 with the jobs and the working Claude sessions there; the load right now is
 read here as well, from /proc/loadavg, which a session's view shares with
-the whole machine, because a heartbeat is up to 25 s old.
+the whole machine, because a heartbeat is up to 25 s old. So is what the machine's host is
+withholding from it, where it is a VM: steal is in no load average, and a
+machine whose host is busy reads as idle while everything timed on it is slow.
 
 Arguments: the verb (busy or wait-quiet), then its options. AERIE_PROJECT and
 AERIE_BUSY_NODE come from bb. The auth header is bbapi's own (AERIE_AUTH_HEADER,
@@ -29,6 +31,36 @@ def now_load():
             return float(f.read().split()[0])
     except (OSError, ValueError, IndexError):
         return None
+
+
+def cpu_times():
+    """The machine's CPU counters since it started, in ticks: user, nice,
+    system, idle, iowait, irq, softirq, steal. None where they cannot be read."""
+    try:
+        with open("/proc/stat") as f:
+            t = [int(x) for x in f.readline().split()[1:9]]
+    except (OSError, ValueError):
+        return None
+    return t if len(t) == 8 else None
+
+
+def steal_share(a, b):
+    """Of the CPU time the machine asked for between two readings, the share
+    its host withheld, 0 to 1; None where it asked for too little to say."""
+    d = [b[i] - a[i] for i in range(8)]
+    wanted = sum(d) - d[3] - d[4]
+    return d[7] / wanted if wanted >= 20 and d[7] >= 0 else None
+
+
+def now_steal(wait=1.0):
+    """steal_share over the next second. None at once on a machine that
+    has never had any withheld (one that is no VM), so it waits for nothing."""
+    a = cpu_times()
+    if not a or not a[7]:
+        return None
+    time.sleep(wait)
+    b = cpu_times()
+    return steal_share(a, b) if b else None
 
 
 def now_mem():
@@ -71,6 +103,17 @@ def ask():
         if mem[1] * 100 >= 92 * mem[0] and d["verdict"] in ("quiet", "busy"):
             d["verdict"] = "saturated"
             d["why"] = [f"memory {mem[1] * 100 // mem[0]}% used right now"] + d["why"]
+    # ...and what its host withholds from it right now: a quarter of what it
+    # asks for is not a machine to time anything on, however idle it reads.
+    steal = now_steal()
+    if steal is not None:
+        d["steal_pct"] = round(steal * 100)
+        if steal >= 0.25:
+            said = f"its host is withholding {d['steal_pct']}% of the CPU time it asks for right now"
+            if d["verdict"] == "quiet":
+                d["verdict"], d["why"] = "busy", [said]
+            elif d["verdict"] in RANK:
+                d["why"] = d["why"] + [said]
     return d
 
 
@@ -80,6 +123,9 @@ def show(d):
     print(f"  cpu      {d.get('cpu_pct')}% over the last heartbeat, load {d.get('load1')}"
           + (f" then and {d['load_now']:g} now" if d.get("load_now") is not None else "")
           + f", {d.get('cores')} cores")
+    if d.get("steal_pct"):
+        print(f"  host     withholding {d['steal_pct']}% of the CPU time this machine asks for right now "
+              "(it is a VM, and its host is busy)")
     if d.get("mem_mb"):
         print(f"  memory   {gb(d.get('mem_used_mb'))} of {gb(d.get('mem_mb'))} in use now")
     if d.get("gpu_mem_mb"):
