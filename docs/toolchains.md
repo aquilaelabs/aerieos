@@ -97,7 +97,13 @@ source the machine has publishes one, since apt has no separate label for
 it. The pulldown is live only while no driver is installed: one branch at a
 time, so another version means removing this one first. The row reads where
 the driver stands from the census (not installed, installed and waiting for
-a restart, installed and in use, removed but still loaded). A guest machine's
+a restart, installed and in use, updated and waiting for a restart, removed
+but still loaded). An update waits for a restart however it came: the
+machine's own unattended upgrade can move the driver's package while the
+running kernel keeps its older module, and NVIDIA's libraries answer only a
+module of their own version, so nothing new computes on the card until the
+machine restarts. The row, `aerie gpu` and `aerie toolchains` say so, with
+both versions. A guest machine's
 driver is its owner's, so there the row says so and offers nothing. Nothing
 else installs the driver: not enrolling a node, and not the emulator's GPU
 display, which needs the driver and says so until it is there. The install

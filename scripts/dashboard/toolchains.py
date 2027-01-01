@@ -1802,6 +1802,14 @@ def _imaged(rep):
     return bool((rep.get("os_image") or {}).get("version"))
 
 
+def _driver_upstream(pkg_version):
+    """NVIDIA's own version out of a package's (595.112.13 of
+    595.112.13-0ubuntu0.26.04.1, an epoch before it dropped), or "" where
+    it does not read as one: nothing is judged by a word that is no version."""
+    v = str(pkg_version or "").split(":", 1)[-1].split("-", 1)[0].split("+", 1)[0].split("~", 1)[0]
+    return v if re.fullmatch(r"\d+(\.\d+){1,3}", v) else ""
+
+
 def driver_row(n):
     """The NVIDIA driver as a row of the Library and the Installed page, or
     None where the node reports no NVIDIA card. A row like the store's, with
@@ -1821,15 +1829,25 @@ def driver_row(n):
         return None
     inst, loaded, bound = gd.get("installed") or "", gd.get("loaded") or "", gd.get("bound") or ""
     has = bound == "nvidia" or bool(loaded)
+    pv, cand = gd.get("pkg_version") or "", gd.get("candidate") or ""
+    # The libraries on the disk, as the package says them. The machine's own
+    # upgrade can move them while the running kernel keeps its old module
+    # (the new driver's is built for the newer kernel alone): installed for
+    # this kernel and loaded then agree, and the card answers nothing new
+    # until a restart, since NVIDIA's libraries refuse a module of another
+    # version. Read as the update it is, never as in use.
+    disk = _driver_upstream(pv)
+    ahead = inst if inst and loaded and inst != loaded else disk if inst and loaded and disk and disk != loaded else ""
     state = ("nocard" if gone
-             else "update" if has and inst and loaded and inst != loaded
+             else "update" if has and ahead
              else "loaded" if has and inst
              else "leaving" if has
              else "waiting" if inst
              else "absent")
-    pv, cand = gd.get("pkg_version") or "", gd.get("candidate") or ""
     return {"name": DRIVER, "label": "NVIDIA driver", "card": str(card or ""),
             "gpu": str(rep.get("gpu") or ""), "installed": inst, "loaded": loaded,
+            # The version a restart brings, where one waits for it.
+            "next": ahead if state == "update" else "",
             "bound": bound, "state": state, "managed": bool(rep.get("sandbox")), "imaged": _imaged(rep),
             # On the machine, whether or not it has the card yet: what a
             # tick means and what Remove is offered on.
@@ -2388,8 +2406,12 @@ def container_row(n):
             # The driver on the machine, which the toolkit hands to a
             # container: without it an install is refused, by name.
             "driver": bool(drv.get("here")),
-            # ...and running the card, which is when a container sees it.
-            "driver_loaded": drv.get("state") in ("loaded", "update")}
+            # ...and running the card, which is when a container sees it. Not
+            # one whose update waits for a restart: its libraries and the
+            # module running the card are of two versions, and the toolkit
+            # is refused by them as every program is.
+            "driver_loaded": drv.get("state") == "loaded",
+            "driver_next": drv.get("next") or ""}
 
 
 def container_why(n):
@@ -2410,6 +2432,9 @@ def container_why(n):
     if row["state"] == "unconfigured":
         return (f"Docker on {name} does not list the nvidia runtime, though the toolkit is installed: "
                 "install the toolkit again from the Library with that node picked, which configures it")
+    if row["driver_next"]:
+        return (f"NVIDIA's driver on {name} waits for a restart: {row['driver_next']} is on its disk and an older one "
+                "is running the card, and nothing new is given the card until the machine restarts")
     if not row["driver_loaded"]:
         return f"NVIDIA's driver is not running the card on {name}: the Installed page says where it stands"
     return ""

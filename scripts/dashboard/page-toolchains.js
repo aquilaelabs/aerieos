@@ -232,8 +232,9 @@ function packMachineState(r, absent = ""){
   const m = r.machine, st = m.state;
   if (!m.managed) return packState("installed by hand on this machine");
   if (r.name === TC_DRIVER) return st === "absent" ? packState(absent) : st === "loaded" ? packState("installed and in use", "ok")
-    : packState(st === "nocard" ? "installed, no card now" : st === "leaving" ? "removed, until a restart" : m.newer ? "software update available" : "installed, takes the card at a restart", "warn");
-  return st === "absent" ? packState(absent) : st === "ready" ? packState(m.driver_loaded ? "ready" : "installed, needs the driver running", m.driver_loaded ? "ok" : "warn")
+    : packState(st === "nocard" ? "installed, no card now" : st === "leaving" ? "removed, until a restart" : st === "update" ? "updated, needs a restart"
+      : m.newer ? "software update available" : "installed, takes the card at a restart", "warn");
+  return st === "absent" ? packState(absent) : st === "ready" ? packState(m.driver_loaded ? "ready" : m.driver_next ? "installed, needs a restart" : "installed, needs the driver running", m.driver_loaded ? "ok" : "warn")
     : packState(st === "nocard" ? "installed, no card now" : "installed, Docker not configured", "warn");
 }
 // A toolchain, a pack or an agent with nothing else to say of it: installed,
@@ -944,7 +945,7 @@ function tcDriverLine(m){
   switch (m.state){
     case "absent": return `<span class="sub where">not installed: nouveau has the card, so nothing here can compute on it</span>`;
     case "waiting": return `<span class="sub warn">installed; it takes the card when the machine restarts, which Reboot on the node's row does and which ends every session there.${nodesBtn}</span>`;
-    case "update": return `<span class="sub warn">${esc(m.installed)} is installed and takes over from ${esc(m.loaded)} when the machine restarts.${nodesBtn}</span>`;
+    case "update": return `<span class="sub warn">${esc(m.next || m.installed)} is installed and takes over from ${esc(m.loaded)} when the machine restarts; until then nothing new can compute on the card.${nodesBtn}</span>`;
     case "leaving": return `<span class="sub warn">removed; it keeps the card until the machine restarts, when nouveau takes it back.${nodesBtn}</span>`;
     case "nocard": return `<span class="sub warn">installed, but this machine has no NVIDIA card now: it tries for one at every boot and fills the console with "No NVIDIA GPU found". Remove it unless the card is coming back.</span>`;
     default: return `<span class="sub where on">installed and in use</span>`;
@@ -974,6 +975,7 @@ function tcToolkitLine(m){
     case "unconfigured": return `<span class="sub warn">installed, but Docker here does not list the nvidia runtime: Install it again from the Library, which configures Docker again</span>`;
     default: return m.driver_loaded
       ? `<span class="sub where on">installed: a compose file reserves the card with deploy.resources.reservations.devices (driver: nvidia)</span>`
+      : m.driver_next ? `<span class="sub warn">installed; a container is given the card again once the machine restarts for the driver above</span>`
       : `<span class="sub warn">installed; a container sees the card once the driver above is running it</span>`;
   }
 }

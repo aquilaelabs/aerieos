@@ -494,9 +494,22 @@ PY
 # Where the NVIDIA driver stands on this machine, in a line, or nothing
 # with no NVIDIA card. The machine's and not the store's, so read
 # here from sysfs and modinfo: which driver has the card, the version
-# loaded, the version installed for this kernel. AERIE_SYS_ROOT is the tests'.
+# loaded, the version installed for this kernel, and the version of the
+# libraries on the disk, which the machine's own upgrade can move past a
+# module the running kernel keeps. AERIE_SYS_ROOT and AERIE_NVIDIA_LIBS
+# (the folders its libraries are looked for in) are the tests'.
+sdk_nvidia_libs() {
+    local d f
+    for d in ${AERIE_NVIDIA_LIBS:-/usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu /usr/lib64 /usr/lib}; do
+        for f in "$d"/libnvidia-ml.so.[0-9]*.[0-9]*; do
+            [ -f "$f" ] || continue
+            printf '%s\n' "${f##*/libnvidia-ml.so.}"
+            return 0
+        done
+    done
+}
 sdk_nvidia_line() {
-    local sys="${AERIE_SYS_ROOT:-/sys}" dev bound="" card="" loaded="" inst="" m
+    local sys="${AERIE_SYS_ROOT:-/sys}" dev bound="" card="" loaded="" inst="" m libs
     for dev in "$sys"/bus/pci/devices/*; do
         [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x10de ] || continue
         case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
@@ -513,7 +526,10 @@ sdk_nvidia_line() {
     done
     if [ "$bound" = nvidia ] || [ -n "$loaded" ]; then
         if [ -z "$inst" ]; then echo "removed; it keeps the card until the machine restarts"
-        elif [ -n "$loaded" ] && [ "$inst" != "$loaded" ]; then echo "$loaded running the card; $inst takes over when the machine restarts"
+        elif [ -n "$loaded" ] && [ "$inst" != "$loaded" ]; then
+            echo "$loaded running the card; $inst takes over when the machine restarts, and until then nothing new can compute on it"
+        elif libs="$(sdk_nvidia_libs)" && [ -n "$loaded" ] && [ -n "$libs" ] && [ "$libs" != "$loaded" ]; then
+            echo "$loaded running the card; $libs takes over when the machine restarts, and until then nothing new can compute on it"
         else echo "$inst, running the card: nvidia-smi says how much of its memory is free"
         fi
     elif [ -n "$inst" ]; then echo "$inst installed; it takes the card when the machine restarts"

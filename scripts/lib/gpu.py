@@ -74,6 +74,33 @@ def smi(*query):
     return [[c.strip() for c in line.split(",")] for line in p.stdout.splitlines() if line.strip()]
 
 
+# Where NVIDIA's libraries are looked for, by the machine's kind.
+LIB_DIRS = [d for d in os.environ.get("AERIE_NVIDIA_LIBS", "").split() if d] or [
+    "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"]
+
+
+def waits():
+    """(the version running the card, the version of the libraries on the
+    disk) where the two differ, else ("", ""). The machine's own upgrade can
+    move the libraries while the running kernel keeps its module, and
+    NVIDIA's libraries refuse a module of another version: nvidia-smi
+    answers nothing, as with no driver, and a restart is what ends it."""
+    try:
+        with open(os.path.join(SYS_ROOT, "module", "nvidia", "version")) as f:
+            loaded = f.read().strip()[:40]
+    except OSError:
+        return "", ""
+    for d in LIB_DIRS:
+        try:
+            names = sorted(n for n in os.listdir(d) if n.startswith("libnvidia-ml.so.") and n.count(".") >= 3)
+        except OSError:
+            continue
+        if names:
+            libs = names[-1][len("libnvidia-ml.so."):][:40]
+            return (loaded, libs) if loaded and libs and libs != loaded else ("", "")
+    return "", ""
+
+
 def may():
     """("" when this session may compute on the card, else why not)."""
     who = os.environ.get("AERIE_GPU", "on")
@@ -160,6 +187,10 @@ def line():
     if not s["card"]:
         return ""
     if not s["name"]:
+        loaded, libs = waits()
+        if loaded:
+            return (f"an NVIDIA card whose driver waits for a restart ({libs} installed, {loaded} running it): "
+                    "nothing new computes on it until the operator restarts this machine")
         return "an NVIDIA card with no driver on it: nothing computes on it until the operator installs one (the Library)"
     if s["why"]:
         return f"{s['name']}, not this session's to compute on: {s['why']}"
@@ -172,6 +203,12 @@ def status():
     s = state()
     if not s["card"]:
         print("no NVIDIA card on this machine")
+        return 0
+    loaded, libs = ("", "") if s["name"] else waits()
+    if loaded:
+        print(f"an NVIDIA card whose driver waits for a restart: {libs} is installed and {loaded} is running the card,")
+        print("and NVIDIA's libraries answer only a module of their own version, so nothing new can compute on it.")
+        print("The operator restarts this machine (the node's page, Reboot), which ends every session on it.")
         return 0
     if not s["name"]:
         print("an NVIDIA card, and NVIDIA's driver does not have it: nothing can compute on it.")
@@ -211,6 +248,10 @@ def run(argv):
         die("no NVIDIA card on this machine: run the command without aerie gpu run, on the CPU")
     if s["why"]:
         die(f"{s['why']}: run the command without aerie gpu run, and it takes its CPU path")
+    loaded, libs = ("", "") if s["name"] else waits()
+    if loaded:
+        die(f"the card's driver waits for a restart ({libs} installed, {loaded} running the card), so nothing new "
+            "can compute on it: say so in your reply; the operator restarts this machine")
     if not s["name"]:
         die("the card has no driver on it, so nothing can compute on it: say so in your reply; "
             "the operator installs it from the Library with this node picked")

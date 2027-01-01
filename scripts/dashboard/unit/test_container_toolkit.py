@@ -120,6 +120,11 @@ class Row(unittest.TestCase):
         self.assertEqual((got["driver"], got["driver_loaded"]), (True, False))
         got = self.row({"installed": "", "runtime": False})
         self.assertEqual((got["driver"], got["driver_loaded"]), (True, True))
+        # One whose update waits for a restart is on the machine and gives
+        # the card to nothing new: its libraries refuse the module running it.
+        got = self.row({"installed": "1.17.8-1", "runtime": True}, driver={
+            "installed": "595.112.07", "loaded": "595.112.07", "bound": "nvidia", "pkg_version": "595.112.13-0ubuntu0.26.04.1"})
+        self.assertEqual((got["driver"], got["driver_loaded"], got["driver_next"]), (True, False, "595.112.13"))
 
 
 class JobName(unittest.TestCase):
@@ -195,6 +200,9 @@ class Why(unittest.TestCase):
         self.assertIn("the Library", toolchains.container_why(node({"installed": "", "runtime": False})))
         self.assertIn("runtime", toolchains.container_why(node({"installed": "1.17.8-1", "runtime": False})))
         self.assertIn("driver", toolchains.container_why(node(self.ON, driver={**ABSENT, "installed": "610.57.04"})))
+        waits = toolchains.container_why(node(self.ON, driver={
+            "installed": "595.112.07", "loaded": "595.112.07", "bound": "nvidia", "pkg_version": "595.112.13-0ubuntu0.26.04.1"}))
+        self.assertIn("waits for a restart: 595.112.13 is on its disk", waits)
 
 
 class ComposeAsks(unittest.TestCase):

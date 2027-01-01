@@ -651,14 +651,19 @@ await section("the two meanings of SDK_ROOT", async () => {
   mkdirSync(devd, { recursive: true });
   const { writeFileSync: wf, symlinkSync: ln, rmSync: rm } = await import('node:fs');
   wf(`${devd}/vendor`, '0x10de\n'); wf(`${devd}/class`, '0x030000\n');
-  const nv = (bound, inst, loaded) => {
+  // The libraries' folder is this check's own: the machine the suite runs on
+  // may carry NVIDIA's, of a version of its own.
+  const libd = mkdtempSync(`${tmpdir()}/bblibs-`);
+  const nv = (bound, inst, loaded, libs = '') => {
+    rm(libd, { recursive: true, force: true }); mkdirSync(libd, { recursive: true });
+    if (libs) for (const n of [`libnvidia-ml.so.${libs}`, 'libnvidia-ml.so.1']) wf(`${libd}/${n}`, '');
     rm(`${devd}/driver`, { force: true });
     if (bound){ mkdirSync(`${sysr}/bus/pci/drivers/${bound}`, { recursive: true }); ln(`${sysr}/bus/pci/drivers/${bound}`, `${devd}/driver`); }
     rm(`${sysr}/module`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     if (loaded){ mkdirSync(`${sysr}/module/nvidia`, { recursive: true }); wf(`${sysr}/module/nvidia/version`, loaded + '\n'); }
     wf(`${fbin}/modinfo`, inst ? `#!/bin/sh\necho ${inst}\n` : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     return execFileSync('bash', ['-c', `. ${JSON.stringify(LIB)}; . ${JSON.stringify(SDK)}; sdk_nvidia_line`],
-      { encoding: 'utf8', env: { ...process.env, AERIE_SYS_ROOT: sysr, PATH: `${fbin}:${process.env.PATH}` } }).trim();
+      { encoding: 'utf8', env: { ...process.env, AERIE_SYS_ROOT: sysr, AERIE_NVIDIA_LIBS: libd, PATH: `${fbin}:${process.env.PATH}` } }).trim();
   };
   const lines = [nv('nouveau', '', ''), nv('nouveau', '580.95.05', ''), nv('nvidia', '580.95.05', '580.95.05'),
                  nv('nvidia', '580.95.05', '575.64'), nv('nvidia', '', '580.95.05')];
@@ -666,6 +671,13 @@ await section("the two meanings of SDK_ROOT", async () => {
      && /^580\.95\.05, running the card/.test(lines[2]) && /^575\.64 running the card; 580\.95\.05 takes over/.test(lines[3])
      && /^removed; it keeps the card until the machine restarts$/.test(lines[4]),
      `aerie toolchains says where the NVIDIA driver stands, read from the machine (${lines.map(x => x.slice(0, 24)).join(' | ')})`);
+  // The machine's own upgrade moved the libraries and left the running
+  // kernel its module: installed for this kernel and loaded agree, and the
+  // line said "running the card" of a card nothing new could compute on.
+  const stale = nv('nvidia', '595.112.07', '595.112.07', '595.112.13'), even = nv('nvidia', '595.112.07', '595.112.07', '595.112.07');
+  ok(/^595\.112\.07 running the card; 595\.112\.13 takes over when the machine restarts, and until then nothing new can compute on it$/.test(stale)
+     && /^595\.112\.07, running the card/.test(even),
+     `...and libraries on the disk ahead of the module running the card are an update waiting for a restart (${stale.slice(0, 60)} | ${even.slice(0, 30)})`);
   // ...and the container toolkit's line beside it, by its own tool. On a
   // PATH of this check's own, so a machine that really has the toolkit
   // reads the same as one that does not.

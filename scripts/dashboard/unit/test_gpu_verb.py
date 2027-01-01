@@ -40,8 +40,10 @@ class GpuVerb(unittest.TestCase):
         os.chmod(f, os.stat(f).st_mode | stat.S_IEXEC)
 
     def go(self, *args, gpu="on", timeout=30):
+        # The libraries' folder is this test's own: the machine the tests run
+        # on may carry NVIDIA's, of a version of its own.
         env = {"PATH": self.bin, "AERIE_SYS_ROOT": os.path.join(self.dir, "sys"), "AERIE_GPU_LOCK_DIR": self.lock,
-               "AERIE_GPU": gpu, "AERIE_PROJECT": "alpha"}
+               "AERIE_GPU": gpu, "AERIE_PROJECT": "alpha", "AERIE_NVIDIA_LIBS": os.path.join(self.dir, "libs")}
         return subprocess.run([sys.executable, GPU, *args], capture_output=True, text=True, env=env,
                               timeout=timeout, check=False)
 
@@ -55,6 +57,40 @@ class GpuVerb(unittest.TestCase):
         r = self.go("run", "--", "true")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("the Library", r.stderr)
+
+    def driver(self, loaded, libs):
+        """A module of one version running the card, libraries of another on the disk."""
+        os.makedirs(os.path.join(self.dir, "sys", "module", "nvidia"), exist_ok=True)
+        with open(os.path.join(self.dir, "sys", "module", "nvidia", "version"), "w") as f:
+            f.write(loaded + "\n")
+        os.makedirs(os.path.join(self.dir, "libs"), exist_ok=True)
+        for name in (f"libnvidia-ml.so.{libs}", "libnvidia-ml.so.1", "libnvidia-ml.so"):
+            with open(os.path.join(self.dir, "libs", name), "w") as f:
+                f.write("")
+
+    def test_a_driver_whose_update_waits_for_a_restart_is_not_called_missing(self):
+        # The machine's own upgrade moved the libraries past the module the
+        # running kernel keeps: nvidia-smi answers nothing, and the answer
+        # was "no driver on it, install one from the Library".
+        self.card()
+        self.driver("595.112.07", "595.112.13")
+        line = self.go("line").stdout
+        self.assertIn("waits for a restart (595.112.13 installed, 595.112.07 running it)", line)
+        self.assertNotIn("the Library", line)
+        said = self.go().stdout
+        self.assertIn("595.112.13 is installed and 595.112.07 is running the card", said)
+        self.assertIn("restarts this machine", said)
+        r = self.go("run", "--", "true")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("waits for a restart (595.112.13 installed, 595.112.07 running the card)", r.stderr)
+        self.assertNotIn("the Library", r.stderr)
+
+    def test_libraries_of_the_modules_own_version_say_nothing_of_a_restart(self):
+        self.card()
+        self.driver("595.112.07", "595.112.07")
+        self.assertIn("no driver", self.go("line").stdout, "nvidia-smi not answering is then something else")
+        self.smi()
+        self.assertIn("RTX 3070 Ti", self.go("line").stdout)
 
     def test_the_line_names_the_card_and_its_free_memory(self):
         self.card()

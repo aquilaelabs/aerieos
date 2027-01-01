@@ -53,6 +53,26 @@ class DriverRow(unittest.TestCase):
         self.assertEqual(self.state("580.95.05", "575.64", "nvidia"), "update")
         self.assertEqual(self.state("", "580.95.05", "nvidia"), "leaving")
 
+    def test_libraries_ahead_of_the_module_running_the_card_are_an_update_waiting_for_a_restart(self):
+        # The machine's own upgrade moved the package while the running
+        # kernel kept its module: installed for this kernel and loaded agree,
+        # and nothing new computes on the card. It read "installed and in use".
+        same = {"installed": "595.112.07", "loaded": "595.112.07", "bound": "nvidia", "package": "nvidia-driver-595-open"}
+        r = row({**same, "pkg_version": "595.112.13-0ubuntu0.26.04.1", "candidate": "595.112.13-0ubuntu0.26.04.1"})
+        self.assertEqual((r["state"], r["next"], r["here"], r["newer"]), ("update", "595.112.13", True, ""))
+        r = row({**same, "pkg_version": "595.112.07-0ubuntu0.26.04.1", "candidate": "595.112.13-0ubuntu0.26.04.1"})
+        self.assertEqual((r["state"], r["next"], r["newer"]), ("loaded", "", "595.112.13"), "an update only offered is in use still")
+        r = row({**same, "pkg_version": "1:595.112.07-0ubuntu0.26.04.1"})
+        self.assertEqual((r["state"], r["next"]), ("loaded", ""), "an epoch is no part of NVIDIA's version")
+        for odd in ("", "unknown", "595", "abc.def-1"):
+            self.assertEqual(row({**same, "pkg_version": odd})["state"], "loaded", odd)
+        # A module of another version installed for this kernel names itself.
+        r = row({"installed": "580.95.05", "loaded": "575.64", "bound": "nvidia", "pkg_version": "580.95.05-0ubuntu1"})
+        self.assertEqual((r["state"], r["next"]), ("update", "580.95.05"))
+        # Not on the card yet, or leaving it: the package says nothing more.
+        self.assertEqual(row({"installed": "595.112.07", "loaded": "", "bound": "nouveau", "pkg_version": "595.112.13-1"})["state"], "waiting")
+        self.assertEqual(row({"installed": "", "loaded": "595.112.07", "bound": "nvidia", "pkg_version": "595.112.13-1"})["state"], "leaving")
+
     def test_whose_machine_it_is(self):
         self.assertTrue(row({"installed": "", "loaded": "", "bound": "nouveau"})["managed"])
         self.assertFalse(row({"installed": "", "loaded": "", "bound": "nouveau"}, sandbox=False)["managed"])

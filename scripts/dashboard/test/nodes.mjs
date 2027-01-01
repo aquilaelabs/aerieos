@@ -4171,6 +4171,9 @@ await section("Uninstall from the row", async () => {
       [{ installed: '595.91.07', loaded: '', bound: 'nouveau' }, 'waiting'],
       [{ installed: '595.91.07', loaded: '595.91.07', bound: 'nvidia' }, 'loaded'],
       [{ installed: '595.95.01', loaded: '595.91.07', bound: 'nvidia' }, 'update'],
+      // The machine's own upgrade moved the package and left the running
+      // kernel its module: an update waiting for a restart, never in use.
+      [{ installed: '595.91.07', loaded: '595.91.07', bound: 'nvidia', package: 'nvidia-driver-595', pkg_version: '595.95.01-0ubuntu1', candidate: '595.95.01-0ubuntu1' }, 'update'],
       [{ installed: '', loaded: '595.91.07', bound: 'nvidia' }, 'leaving']]){
       await hello(shed, { sandbox: true, gpu_card: card, gpu_driver: { ...apt, ...gd } });
       seen.push([(await rowOf(shed.id))?.state, want]);
@@ -4285,6 +4288,28 @@ await section("Uninstall from the row", async () => {
       return !!c && /update available/.test(c.querySelector('.pcacts .state')?.textContent || '') && /595\.95\.01 is out/.test(c.querySelector('.lcmeta').textContent); }, DRV, { timeout: 20000 });
     ok(await page.$eval(`${DRV} [data-libact="update"]`, b => !b.disabled && b.textContent.trim() === 'Software update'),
        'a newer version of the installed branch is said on the card, and it offers Update');
+    // The machine took that update by itself (its own unattended upgrade):
+    // the package is the new version and the running kernel keeps the old
+    // module. The card said "installed and in use" with nothing to press,
+    // and nothing said the card answers nothing new until a restart.
+    await hello(shed, { sandbox: true, gpu_card: card, gpu_driver: { ...apt, installed: '595.91.07', loaded: '595.91.07', bound: 'nvidia',
+      package: 'nvidia-driver-595', pkg_version: '595.95.01-0ubuntu1', candidate: '595.95.01-0ubuntu1' },
+      gpu_container: { installed: '1.17.8-1', candidate: '1.17.8-1', runtime: true } });
+    await page.evaluate(() => loadLibrary());
+    await page.waitForFunction(sel => /updated, needs a restart/.test(document.querySelector(sel + ' .pcacts .state')?.textContent || ''), DRV, { timeout: 20000 }).catch(() => {});
+    const took = await page.$eval(DRV, e => ({ state: e.querySelector('.pcacts .state')?.textContent.trim(), update: !!e.querySelector('[data-libact="update"]') }));
+    took.kit = await page.evaluate(() => document.querySelector('.doc .librarytab .lcard[data-lrow="toolchain:nvidia-container-toolkit"] .pcacts .state')?.textContent.trim());
+    ok(took.state === 'updated, needs a restart' && !took.update && took.kit === 'installed, needs a restart',
+       `a driver the machine updated by itself says it needs a restart on its card, with no update left to press, and the toolkit's card says the same wait (${JSON.stringify(took)})`);
+    await page.evaluate(id => openThing(id, 'toolchain:nvidia-driver'), shed.id);
+    await page.waitForFunction(sel => /takes over from/.test(document.querySelector(sel + ' .idetail')?.textContent || ''), IDRV, { timeout: 20000 }).catch(() => {});
+    const tookLine = await page.$eval(IDRV, e => e.querySelector('.idetail')?.textContent.replace(/\s+/g, ' ').trim() || '');
+    ok(/595\.95\.01 is installed and takes over from 595\.91\.07 when the machine restarts; until then nothing new can compute on the card/.test(tookLine),
+       `...and its row on the Installed page says which version waits and that nothing new computes until the restart (${tookLine.slice(0, 160)})`);
+    await page.evaluate(id => openLibraryOn(id), shed.id);
+    await hello(shed, { sandbox: true, gpu_card: card, gpu_driver: { ...apt, installed: '595.91.07', loaded: '595.91.07', bound: 'nvidia',
+      package: 'nvidia-driver-595', pkg_version: '595.91.07-0ubuntu1', candidate: '595.95.01-0ubuntu1' } });
+    await page.evaluate(() => loadLibrary());
     // Remove, on the Installed page's row: asked first, and the removal queued.
     await page.evaluate(id => openThing(id, 'toolchain:nvidia-driver'), shed.id);
     await page.waitForSelector(`${IDRV} [data-instact="remove"]`, { timeout: 20000 });
