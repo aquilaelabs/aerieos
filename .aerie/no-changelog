@@ -1,2 +1,3 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
 d5c67b9 the catalog floor moved to the index that lists the release: nothing a person using a release meets
+0f59d25 the record of a route no release carries yet, corrected: its line is the slot ask's own (d39d55d)
