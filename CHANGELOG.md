@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A test run and aerie node busy say how much CPU time a VM's host is withholding from the node. A node whose host was busy read as quiet, the timing suites failed on it in WebKit alone as well as in a whole run, and the run called that a real failure (f55c28b)
+
 ## 0.9.0-dev.8212: 2027-01-01
 
 ### Fixed
