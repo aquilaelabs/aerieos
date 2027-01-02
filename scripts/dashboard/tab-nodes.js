@@ -1193,7 +1193,9 @@ function nodeAgentGroup(n){
   const c = nodeDraft(n).draft;
   const inst = state?.settings?.settings?.agent_updates?.value === "press" ? "press" : "auto";
   const id = `ndAgentWay-${n.id}`, v = c.agentWay ?? nodeAgentWayHas(n);
-  const opts = [["", `As this install says: ${ND_AGENT_WAYS.find(([k]) => k === inst)[1].toLowerCase()}`], ...ND_AGENT_WAYS];
+  // (the install's way in the middle of a sentence: its first letter alone is lowered, I and Update agent keep theirs)
+  const says = ND_AGENT_WAYS.find(([k]) => k === inst)[1];
+  const opts = [["", `As this install says: ${says[0].toLowerCase()}${says.slice(1)}`], ...ND_AGENT_WAYS];
   return {head: "Agent updates", fields: [formField(id, "After a controller update", `<select id="${esc(id)}" data-k="agentway">${
     opts.map(([k, label]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>`,
     {help: "a node takes no work until its agent matches the controller; by itself, it is sent the update once nothing runs here, and at a press it waits for Update agent on its row"})]};

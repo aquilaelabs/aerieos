@@ -3249,6 +3249,9 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
     const byItself = await saidNow();
     await napi('/api/settings', { set: { agent_updates: 'press' } });
     const atPress = await saidNow();
+    // The node's own pick names the install's way as a sentence says it: I and Update agent keep their capitals.
+    const atPressPick = await page.evaluate(async sel => { await refresh(); readMoved('nodes'); drawPanes();
+      return document.querySelector(sel)?.textContent || 'no pick'; }, ROW + ' [data-k="agentway"] option');
     const tcPress = await napi('/api/toolchains', { action: 'install', names: ['jdk'], node: minted.id });
     const own = await napi('/api/v1/nodes', { action: 'agent-updates', id: minted.id, way: 'auto' });
     const ownSaid = await saidNow();
@@ -3282,6 +3285,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
        && !waitsRow.update_auto && waitsSaid.includes(waitsRow.update_waits || 'nothing said') && /it updates itself once nothing runs here/.test(freeSaid),
        `with One node first on, a node behind says which node it waits for and that a press still sends it, and off it updates itself again (${waitsRow.update_waits} | ${freeSaid.slice(-60)})`);
     const ITSELF = /it updates itself once nothing runs here, or press Update agent now/, PRESS = /: press Update agent first/;
+    ok(atPressPick === 'As this install says: when I press Update agent', `a node's own pick says the install's way with its capitals kept (${atPressPick})`);
     ok(ITSELF.test(byItself) && PRESS.test(atPress) && !ITSELF.test(atPress) && /press Update agent on its row first/.test(tcPress.error || '')
        && own.in_force === 'auto' && ITSELF.test(ownSaid) && ownPress.in_force === 'press' && PRESS.test(ownPressSaid) && !ITSELF.test(ownPressSaid),
        `a node behind says it updates itself, or to press where an administrator keeps updates for a press, on every node or on this one (${byItself.slice(-70)} | ${atPress.slice(-40)} | ${ownSaid.slice(-40)} | ${ownPressSaid.slice(-40)} | ${(tcPress.error || '').slice(-50)})`);
