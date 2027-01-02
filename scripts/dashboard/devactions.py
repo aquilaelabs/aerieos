@@ -1023,10 +1023,17 @@ def remove_instance(project, instance):
     return _submit(project, instance, "remove")
 
 
+def _down_argv(project, instance):
+    """Down where the controller runs it itself: the instance's own compose
+    command, or its name alone where its file is gone (as _plan's)."""
+    if not _compose_text(project, instance).strip():
+        return [devapp.DOCKER, "compose", "--project-name", devapp._pname(project, instance), "down", "--remove-orphans"]
+    return devapp._compose(project, instance, "down", "--remove-orphans")
+
+
 def _job_remove(project, instance, run):
     run.step("stopping")
-    r = devapp._run(devapp._compose(project, instance, "down", "--remove-orphans"), timeout=180,
-                    sink=run.line, hold=run.hold)
+    r = devapp._run(_down_argv(project, instance), timeout=180, sink=run.line, hold=run.hold)
     if run.canceled:
         return {"state": "canceled", "error": "stopped; it is still in the manager"}
     if r["code"] != 0:
@@ -1456,8 +1463,7 @@ def _job_update(project, instance, run):
 
 def _job_down(project, instance, run):
     run.step("stopping")
-    r = devapp._run(devapp._compose(project, instance, "down", "--remove-orphans"), timeout=180,
-                    sink=run.line, hold=run.hold)
+    r = devapp._run(_down_argv(project, instance), timeout=180, sink=run.line, hold=run.hold)
     if run.canceled:
         return {"state": "canceled", "error": "stopped"}
     if r["code"] != 0:

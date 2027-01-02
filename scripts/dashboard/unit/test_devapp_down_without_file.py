@@ -68,6 +68,11 @@ class DownWithoutItsFile(unittest.TestCase):
         for action in ("down", "remove"):
             self.assertEqual(self.argv(action), self.named)
 
+    def test_the_controllers_own_runner_does_as_the_plan_does(self):
+        self.assertIn(str(self.file), devactions._down_argv("alpha", "web-a"))
+        self.file.unlink()
+        self.assertEqual(devactions._down_argv("alpha", "web-a"), self.named)
+
 
 if __name__ == "__main__":
     unittest.main()
