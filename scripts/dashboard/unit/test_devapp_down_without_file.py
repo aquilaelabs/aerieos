@@ -63,6 +63,13 @@ class DownWithoutItsFile(unittest.TestCase):
         for action in ("down", "remove"):
             self.assertEqual(self.argv(action), self.named)
 
+    def test_taken_down_by_name_the_step_keeps_the_builds_variables(self):
+        self.file.unlink()
+        with mock.patch.object(devapp, "_build_env", lambda *a, **k: {"AERIE_BUILD_REV": "abc"}):
+            for action in ("down", "rebuild"):
+                stop = [s for s in devactions._plan("alpha", "web-a", action) if s["name"] == "stopping"]
+                self.assertEqual([s["env"].get("AERIE_BUILD_REV") for s in stop], ["abc"])
+
     def test_an_empty_file_is_the_same(self):
         self.file.write_text("\n")
         for action in ("down", "remove"):

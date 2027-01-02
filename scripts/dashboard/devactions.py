@@ -289,7 +289,7 @@ def _plan(project, instance, action, extra=None):
     # down ("empty compose file"), so such a container could be neither
     # stopped nor removed from here, and its row stayed for good.
     if not _compose_text(project, instance).strip():
-        down = {"name": "stopping", "timeout": 180, "env": {},
+        down = {"name": "stopping", "timeout": 180, "env": env,
                 "argv": [devapp.DOCKER, "compose", "--project-name", pname, "down", "--remove-orphans"]}
     # ...and a version that could not be read is said in the build's own
     # lines, where a blank stamp on the image is otherwise the only sign.
