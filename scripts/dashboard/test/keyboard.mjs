@@ -60,13 +60,21 @@ else {
     // and one follows the last. Counted against the gaps between steps, a
     // machine that stalled over the wait's end read as a rest the page never
     // saw (one fit, a gap of 195 ms), and two steps with a rest between read
-    // as a fit on each step.
-    await page.evaluate(() => { const rec = [...TERMS.values()].find(r => r.t.arg === 'sh:11:alpha'); window.__fitAt = []; window.__steps = [];
+    // as a fit on each step. A fit that changes nothing resizes nothing: a
+    // step that reached the page late (300 ms after the one before it, under
+    // a whole gate's load) found the terminal already fitted to the room the
+    // fit before it had measured, and the rest after it read as no fit at
+    // all. So the page's own fit at rest is counted too (termFitAll, which
+    // kbSettled calls), resized or not.
+    await page.evaluate(() => { const rec = [...TERMS.values()].find(r => r.t.arg === 'sh:11:alpha'); window.__fitAt = []; window.__steps = []; window.__fitAsked = [];
+      const fitAll = window.termFitAll;
+      window.termFitAll = function(...a){ window.__fitAsked.push(performance.now()); return fitAll.apply(this, a); };
       rec.term.onResize(() => { window.__fitAt.push(performance.now()); });
       (window.visualViewport || window).addEventListener('resize', () => window.__steps.push(performance.now())); });
-    const rests = () => page.evaluate(() => { const s = window.__steps, f = window.__fitAt;
+    const rests = () => page.evaluate(() => { const s = window.__steps, f = window.__fitAt, asked = window.__fitAsked;
       const since = f.map(x => { const last = s.filter(y => y <= x).pop(); return last === undefined ? null : Math.round(x - last); });
-      return { fits: f.length, steps: s.length, moving: since.filter(x => x !== null && x < 120).length, rested: f.some(x => x >= s[s.length - 1]),
+      return { fits: f.length, steps: s.length, moving: since.filter(x => x !== null && x < 120).length,
+               rested: f.concat(asked).some(x => x >= s[s.length - 1]), asked: asked.length,
                since, gaps: s.slice(1).map((x, i) => Math.round(x - s[i])) }; });
     // The keyboard rises: the page shorter by steps, as an engine slides it.
     for (const h of [720, 640, 560, SHORT]){ await page.setViewportSize({ width: W, height: h }); await sleep(30); }
@@ -83,7 +91,7 @@ else {
     ok(rose.fits >= 1 && rose.fits <= rose.steps && rose.moving === 0 && rose.rested,
        `...fitted once each time the keyboard came to rest, not on each step of its slide (${JSON.stringify(rose)})`);
     // The keyboard goes: everything comes back.
-    await page.evaluate(() => { window.__fitAt = []; window.__steps = []; });
+    await page.evaluate(() => { window.__fitAt = []; window.__steps = []; window.__fitAsked = []; });
     for (const h of [560, 640, 720, TALL]){ await page.setViewportSize({ width: W, height: h }); await sleep(30); }
     await until(async () => !(await state()).up, 3000, 50);
     await sleep(500);
