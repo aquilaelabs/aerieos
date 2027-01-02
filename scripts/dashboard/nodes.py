@@ -4214,7 +4214,6 @@ def first_wait(n):
     ours = agent_file()["digest"]
     if not ours:
         return ""
-    now = time.time()
     others = [x for x in node_list() if x.get("kind") == "agent" and x["id"] != n["id"]]
     # A node it did not start on: nothing more is sent unasked until a
     # person has looked (their press on a row sends it there).

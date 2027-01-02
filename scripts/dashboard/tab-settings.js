@@ -1025,7 +1025,9 @@ const SETTING_GROUPS = [
     // on the new agent for ten minutes (nodes.first_wait).
     {key: "agent_first", label: "One node first", type: "bool",
      hint: "An update sent by itself goes to one node, and to the rest once that node has run the new agent for ten minutes. A node that goes back from it stops the rest until somebody presses Update agent."},
-    {key: "agent_first_node", label: "The node that goes first", type: "select",
+    // The whole row, under the tick it belongs to, so the form's buttons
+    // end where its fields do.
+    {key: "agent_first_node", label: "The node that goes first", type: "select", wide: true,
      options: s => { const has = s?.settings?.agent_first_node?.value || "";
        const agents = (nodesList || []).filter(n => n.kind === "agent").map(n => [n.id, n.name]);
        return [["", "Whichever is idle first"], ...agents, ...(has && !agents.some(([id]) => id === has) ? [[has, "a node no longer here"]] : [])]; },
@@ -1393,7 +1395,7 @@ function settingsSections(){
             if (f.type === "select"){
               // (a list the page makes from what it holds is a function of the settings read)
               const opts = (typeof f.options === "function" ? f.options(s) : f.options || []).map(([val, lab]) => `<option value="${esc(val)}"${sdVal(id, v ?? "") === val ? " selected" : ""}>${esc(lab)}</option>`).join("");
-              return formField(id, f.label, `<select id="${id}" data-set="${f.key}">${opts}</select>`, {help: f.hint, tail: src(f.key)});
+              return formField(id, f.label, `<select id="${id}" data-set="${f.key}">${opts}</select>`, {help: f.hint, tail: src(f.key), wide: !!f.wide});
             }
             // A number, held to the range the server keeps (settings.KEYS)
             // by the browser too.
