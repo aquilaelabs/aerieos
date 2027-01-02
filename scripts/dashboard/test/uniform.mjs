@@ -3703,7 +3703,9 @@ if (runs('c')) await section("what opens, shuts or arrives moves, and never snap
       // it is pressed: under a gate's load its sections were not drawn a
       // second and a half in, and the press went to what stood there before
       // it ("did not open or shut").
-      await p.waitForFunction(([x, s]) => location.hash.startsWith(x) && [...document.querySelectorAll('.doc.on ' + s)].some(e => e.checkVisibility()),
+      // ...and the page itself, not its placeholder: a template draws the
+      // page's sections too, inert, and a press on one of those moves nothing.
+      await p.waitForFunction(([x, s]) => location.hash.startsWith(x) && [...document.querySelectorAll('.doc.on ' + s)].some(e => e.checkVisibility() && !e.closest('.skt')),
                               [hash, press], { timeout: 20000 }).catch(() => {});
       await settled(p, { quiet: 300, cap: 8000 });
       await holdPoll(p);
@@ -3712,23 +3714,28 @@ if (runs('c')) await section("what opens, shuts or arrives moves, and never snap
           // Its own tweens alone: a glow that never ends elsewhere would hide a snap.
           const mine = el => el.getAnimations({ subtree: true })
             .filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
-          const b = [...document.querySelectorAll(press)].find(e => e.checkVisibility());
+          const b = [...document.querySelectorAll(press)].find(e => e.checkVisibility() && !e.closest('.skt'))
+            || [...document.querySelectorAll(press)].find(e => e.checkVisibility());
           if (!b) return done(null);
           const el = b.closest(box) || b, out = [], t0 = performance.now();
+          // What was pressed, for a press that moved nothing: a placeholder's
+          // section, a box with nothing in it to show, one no longer in the page.
+          const what = () => `${b.closest('.skt') ? 'in a placeholder' : 'on the page'}, ${el.isConnected ? 'still there' : 'gone from the page'}, open ${'open' in el ? el.open : '?'}, ${
+            el.children.length} parts, "${(b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 30)}"`;
           // Watched for 670ms from the press itself, not from when it was
           // asked for: a timer a loaded machine ran late left the fold no
           // time inside a window counted from the start.
           let pressed = 0;
           const tick = () => {
             out.push([performance.now() - t0, el.getBoundingClientRect().height, mine(el)]);
-            if (!pressed || performance.now() - pressed < 670) requestAnimationFrame(tick); else done(out);
+            if (!pressed || performance.now() - pressed < 670) requestAnimationFrame(tick); else { out[0].push(what()); done(out); }
           };
           requestAnimationFrame(tick);
           setTimeout(() => { b.click(); pressed = performance.now(); }, 30);
         }), [press, box]);
         if (!fr){ bad.push(`${tag} ${name}: no ${press} on ${hash}`); break; }
         if (Math.abs(fr[0][1] - fr[fr.length - 1][1]) < 3){
-          bad.push(`${tag} ${name} press ${turn}: did not open or shut (${fr.length} frames over ${Math.round(fr[fr.length - 1][0])}ms, ${Math.round(fr[0][1])}px then ${Math.round(fr[fr.length - 1][1])}px, ${fr.filter(f => f[2]).length} with it moving)`);
+          bad.push(`${tag} ${name} press ${turn}: did not open or shut (${fr.length} frames over ${Math.round(fr[fr.length - 1][0])}ms, ${Math.round(fr[0][1])}px then ${Math.round(fr[fr.length - 1][1])}px, ${fr.filter(f => f[2]).length} with it moving; pressed ${fr[0][3] || '?'})`);
           continue;
         }
         for (let i = 1; i < fr.length; i++){
