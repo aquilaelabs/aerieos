@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Controller settings has Node agents: how a node's agent takes a controller's update. By themselves when idle, as before, or When I press Update agent, for an install that changes its machines only at a time of its choosing. A node's own settings can say otherwise for that node (Agent updates). A node that is behind says on its row whether it updates itself or waits for the press (3bf304e)
+
 ### Fixed
 
 - A test run and aerie node busy say how much CPU time a VM's host is withholding from the node. A node whose host was busy read as quiet, the timing suites failed on it in WebKit alone as well as in a whole run, and the run called that a real failure (f55c28b)
