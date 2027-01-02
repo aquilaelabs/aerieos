@@ -4,3 +4,9 @@
 aa92e23 a suite's own wait: the page did not change
 aa1d46f the catalog floor moved to the index that lists the release: nothing a person using a release meets
 7cd7ac6 a suite's own measure: the page did not change
+9a103cb parts of, and fixes to, the Node agents setting and One node first, which no release has had: the Added lines for 3bf304e and 6a81b81 say the feature as it is now
+def1277 parts of, and fixes to, the Node agents setting and One node first, which no release has had: the Added lines for 3bf304e and 6a81b81 say the feature as it is now
+c9f9c48 parts of, and fixes to, the Node agents setting and One node first, which no release has had: the Added lines for 3bf304e and 6a81b81 say the feature as it is now
+17e0518 parts of, and fixes to, the Node agents setting and One node first, which no release has had: the Added lines for 3bf304e and 6a81b81 say the feature as it is now
+31039a9 parts of, and fixes to, the Node agents setting and One node first, which no release has had: the Added lines for 3bf304e and 6a81b81 say the feature as it is now
+94db2b4 the same fix as 56ebea1, whose Fixed line says it: the grace for a job just handed out now holds whichever state the job is in
