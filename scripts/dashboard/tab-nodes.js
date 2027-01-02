@@ -2242,12 +2242,14 @@ function ndRowHtml(n, lead = ""){
         </div>` : "";
     const agentBar = n.kind === "agent" && !pending ? `
         <div class="actbar ndagent">
-          <span class="lead dim${updating ? " note"
+          <span class="lead dim${updating || (!stale && n.update_leads) ? " note"
                               : stale ? (windowGap(n) ? " bad" : " warn") : ""}">${
             updating ? (held ? `Update to agent ${esc(nodesAgent?.version || "")} waits for ${held} running job${
                 held === 1 ? "" : "s"} to finish; the node takes no new work until then (10 minutes at most).`
               : `Updating to agent ${esc(nodesAgent?.version || "")}. This row refreshes when the node reports back.`)
             : stale ? `${windowGap(n) ? "out of window" : "behind"}: ${esc(staleWhy(n))}`
+            // One node first, on the node that went first: what waits for it.
+            : n.update_leads ? esc(n.update_leads)
             : ""}</span>
           ${stale && (n.update_held || n.state === "draining") && !updating ? `<button type="button" disabled>Update agent</button>`
             : stale ? `<button type="button" data-nd="update-agent"${runAttr(updating, "Updating the agent")}

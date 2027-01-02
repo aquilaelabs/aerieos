@@ -3727,8 +3727,8 @@ def agent_stale(n):
     # Inside the window the controller sends the update by itself: nothing
     # for a person to press, so the line says to try again.
     todo = ("it updates itself once it is idle, so try again shortly" if auto_due(n)
-            else "press Update agent on its row first" if update_way_of(n) != "auto" or not first_wait(n)
-            else first_said(n))
+            else first_said(n) if first_holds(n)
+            else "press Update agent on its row first")
     if mine == ours["version"]:
         # The same number and a different file: the agent moved without its
         # version constant. Said as such, since "runs 0.6.92 and ships 0.6.92"
@@ -4263,10 +4263,48 @@ def _update_again(nid):
     return "not retried; press Update agent again when they finish"
 
 
+def first_leads(n):
+    """What the node that took this agent first says while the rest wait for
+    it under one node first: how many are sent it after, and in how many
+    minutes; "" where it is not that node or none waits. The other half of
+    first_wait: a person on the first node's page otherwise reads nothing
+    of what hangs on it."""
+    on, _ = agent_first()
+    ag = (n or {}).get("agent") or {}
+    ours = agent_file()["digest"]
+    if not on or not n or n.get("kind") != "agent" or not ours or ag.get("digest") != ours:
+        return ""
+    heard = int(ag.get("last_seen") or 0) - int(ag.get("since") or 0)
+    if heard >= FIRST_SETTLE_S:
+        return ""
+    named = n["name"] + " has run the new agent"
+    waits = sum(1 for x in node_list() if x.get("kind") == "agent" and x["id"] != n["id"]
+                and first_holds(x).startswith(named))
+    if not waits:
+        return ""
+    mins = max(1, -(-(FIRST_SETTLE_S - heard) // 60))
+    return (f"first on this agent: {waits} more {'node is' if waits == 1 else 'nodes are'} "
+            f"sent it once this one has run it {mins} more {'minute' if mins == 1 else 'minutes'}")
+
+
 def auto_due(n):
     """Whether the controller sends this node's agent update by itself once
     the node is idle: what auto_update queues, and what a line that says a
     node is behind reads to say whether a person has anything to press."""
+    # One node first: the rest wait for the one that took it.
+    return auto_own(n) and not first_wait(n)
+
+
+def first_holds(n):
+    """first_wait's answer where one node first is all that keeps this
+    node's update from being sent by itself, else "": a node kept for a
+    press, paused or refusing the build waits for a person, not for a node."""
+    return first_wait(n) if auto_own(n) else ""
+
+
+def auto_own(n):
+    """auto_due but for one node first: whether this node, by its own
+    record, is one the controller sends its agent update to unasked."""
     # The same window, known on both sides: a version that names none (the
     # suite's stub) is never a gap, but it is no proof of one either.
     mine = agent_window(((n or {}).get("agent") or {}).get("version") or "")
@@ -4288,10 +4326,7 @@ def auto_due(n):
     # failed job every two minutes.
     if build_refused(n) or unsigned_refused(n):
         return False
-    if time.time() - fs_refused_at(n) < FS_AGAIN_EVERY:
-        return False
-    # One node first: the rest wait for the one that took it.
-    return not first_wait(n)
+    return time.time() - fs_refused_at(n) >= FS_AGAIN_EVERY
 
 
 def auto_update(nid):
@@ -10114,8 +10149,11 @@ def tab_view(rows, admin):
                 if auto_due(n):
                     n["update_auto"] = True
                 # ...or what it waits for under one node first.
-                elif update_way_of(n) == "auto" and first_wait(n):
+                elif first_holds(n):
                     n["update_waits"] = first_said(n)
+            # ...and on the node that went first, what waits for it.
+            elif admin and first_leads(n):
+                n["update_leads"] = first_leads(n)
             # Its channel in a phrase, where it is plain http.
             if channel_said(n):
                 n["channel_said"] = channel_said(n)

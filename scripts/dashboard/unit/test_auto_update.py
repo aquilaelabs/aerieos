@@ -460,6 +460,23 @@ class OneNodeFirst(World):
     def wait(self, nid):
         return nodes.first_wait(nodes._node(nid))
 
+    def test_the_node_that_went_first_says_what_waits_for_it(self):
+        self.assertEqual(nodes.first_leads(nodes._node(self.nid)), "", "behind itself, it leads nothing")
+        self.on_it(self.nid, since=240)
+        self.assertEqual(nodes.first_leads(nodes._node(self.nid)),
+                         "first on this agent: 1 more node is sent it once this one has run it 6 more minutes")
+        self.assertEqual(nodes.first_leads(nodes._node(self.two)), "", "the waiting node says its own wait, not this")
+        # A node kept for a press waits for nobody, so nothing hangs on the first.
+        nodes.node_agent_updates("user:test", self.two, "press")
+        self.assertEqual(nodes.first_leads(nodes._node(self.nid)), "")
+        nodes.node_agent_updates("user:test", self.two, "")
+        # Its ten minutes over, or the setting off: nothing to say.
+        self.on_it(self.nid, since=nodes.FIRST_SETTLE_S + 5)
+        self.assertEqual(nodes.first_leads(nodes._node(self.nid)), "")
+        self.on_it(self.nid, since=240)
+        with mock.patch.object(nodes, "agent_first", lambda: (False, "")):
+            self.assertEqual(nodes.first_leads(nodes._node(self.nid)), "")
+
     def test_off_every_idle_node_is_sent_it_as_before(self):
         with mock.patch.object(nodes, "agent_first", lambda: (False, "")):
             self.assertTrue(nodes.auto_update(self.nid))

@@ -568,7 +568,8 @@ heard on the new agent for ten minutes, counted from the `hello` that
 first reported it. A node that went back stops every unasked send of that
 build, and a first node that took it and stopped answering keeps the rest
 waiting until it answers again; in both, **Update agent** on a row sends
-at once. Nothing is stored for this: which node is first and how long it
+at once. A waiting node's row names the node it waits for and the minutes
+left, and the first node's says how many wait for it. Nothing is stored for this: which node is first and how long it
 has run are read from the nodes' own records, so a controller restarted in
 the middle carries on where it was. A first node whose update fails
 without going back (a file it refuses, say) does not hold the rest: the

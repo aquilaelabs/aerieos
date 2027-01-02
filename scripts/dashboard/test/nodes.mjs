@@ -3268,6 +3268,13 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
     await napi('/api/settings', { set: { agent_first: true } });
     const waitsSaid = await saidNow();
     const waitsRow = (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id) || {};
+    // ...and the node that went first says on its own page what waits for it.
+    const leadRow = (await napi('/api/v1/nodes')).nodes.find(n => n.id === lead.id) || {};
+    await pickNode(page, lead.id);
+    const leadSaid = await page.$eval(`.nodestab .ndrow[data-node="${lead.id}"] .ndagent .lead`, e => (e.textContent || '').replace(/\s+/g, ' ').trim()).catch(() => 'no line');
+    await pickNode(page, minted.id);
+    ok(/^first on this agent: 1 more node is sent it once this one has run it 10 more minutes$/.test(leadRow.update_leads || '') && leadSaid === leadRow.update_leads && !waitsRow.update_leads,
+       `...and the node that went first says how many wait for it and how long (${leadRow.update_leads} | ${leadSaid.slice(0, 60)})`);
     await napi('/api/settings', { set: { agent_first: false } });
     const freeSaid = await saidNow();
     await napi('/api/v1/nodes', { action: 'retire', id: lead.id });
