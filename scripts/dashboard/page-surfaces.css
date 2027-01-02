@@ -2546,6 +2546,11 @@ body.firstrun #panes{display:none}
   .machinetab .ndrow>.ndsections>.sectjump{margin:var(--card-gap) 0 0;padding-left:0;padding-right:0;border:0}
 }
 .ndrow .actbar.ndagent{margin-top:4px}
+/* What the bar says of the agent is a sentence (behind, and why; what
+   waits for the node that went first), so it has the line to itself as a
+   bar's state does and the buttons follow at the right: beside it, the
+   fourth button wrapped to a line of its own at a desk. */
+.ndrow .actbar.ndagent .lead:not(:empty){flex:1 1 100%}
 /* A node's Advanced actions: a row each, its name and
    what it does at the left and its button at the right, divided by a
    hairline, as a list of things to do reads. A phone stacks the button
