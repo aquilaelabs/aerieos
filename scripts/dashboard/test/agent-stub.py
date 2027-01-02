@@ -473,10 +473,13 @@ def main():
         # The census only rides hello, and the row goes stale without it;
         # a test that has just rewritten the overlay is waiting for one,
         # so a changed file sends it now rather than in two minutes.
+        # It names the jobs it holds, as the agent's does: said with none,
+        # the controller failed a build taken a moment before as lost to a
+        # restart, whenever a hello fell while one ran.
         now = _extra_stamp()
         if now != stamp or time.time() - last_hello > 120:
             stamp = now
-            call("hello", {"census": census_now(), "version": "harness", "running": []})
+            call("hello", {"census": census_now(), "version": "harness", "running": sorted(running.copy())})
             last_hello = time.time()
 
 
