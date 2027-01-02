@@ -13,6 +13,7 @@
 - An NVIDIA driver that the machine's own unattended upgrade moved says it needs a restart. The Library's card and the Installed page said installed and in use, and aerie gpu said there was no driver and to install one, while nothing new could compute on the card: the new libraries on the disk answer only a module of their own version, and the running kernel kept the old one. The driver's card and row now say updated, needs a restart, with both versions, the container toolkit's card says the same wait, and aerie gpu, aerie status and aerie toolchains say it too (6fdb11c)
 - A build or a job handed to a node is no longer called lost (lost: the agent restarted without it) when the node's agent happened to check in while the job was on its way to it; the agent went on to run a job the page said had failed (56ebea1)
 - On a node's page, what its agent bar says when the node is behind has a line of its own, so its buttons stay on one line at a desk where the last used to stand alone under the rest. (bf74200)
+- A container whose compose file has gone from its space's tree can be stopped and removed again: both failed with 'stopping it failed: empty compose file' and the container stayed on Containers for good. (9e022df)
 
 ## 0.9.0-dev.8212: 2027-01-01
 
