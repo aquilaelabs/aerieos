@@ -283,6 +283,14 @@ def _plan(project, instance, action, extra=None):
     # and the commit's among them: a file naming its images by AERIE_BUILD_REV
     # was pulled as :dev, which no registry has (20 Oct).
     down = {"name": "stopping", "argv": stamped + base + ["down", "--remove-orphans"], "timeout": 180, "env": env}
+    # An instance whose compose file is gone from its tree, or empty there,
+    # is still taken down: by its name alone, which is how compose finds what
+    # a project runs. Named, the empty file the node is sent stopped the
+    # down ("empty compose file"), so such a container could be neither
+    # stopped nor removed from here, and its row stayed for good.
+    if not _compose_text(project, instance).strip():
+        down = {"name": "stopping", "timeout": 180, "env": {},
+                "argv": [devapp.DOCKER, "compose", "--project-name", pname, "down", "--remove-orphans"]}
     # ...and a version that could not be read is said in the build's own
     # lines, where a blank stamp on the image is otherwise the only sign.
     build = {"name": "building", "timeout": 3600, "env": env,
@@ -594,10 +602,19 @@ def image_path(nid, q):
     return p, None
 
 
+def _compose_text(project, instance):
+    """The instance's compose file as it is sent to its node, "" where the
+    file is gone from its tree or cannot be read."""
+    cf = devapp.compose_file(project, instance)
+    try:
+        return cf.read_text() if cf and cf.is_file() else ""
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
 def _plan_spec(project, instance, action, extra=None):
     """The whole of what an agent node needs for one action."""
-    cf = devapp.compose_file(project, instance)
-    files = {"docker-compose.yml": cf.read_text() if cf and cf.is_file() else ""}
+    files = {"docker-compose.yml": _compose_text(project, instance)}
     ov = devapp.override_file(project, instance)
     if ov is not None:
         files["override.yml"] = ov.read_text()
