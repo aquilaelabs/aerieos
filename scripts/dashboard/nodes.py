@@ -4277,8 +4277,10 @@ def first_leads(n):
     if heard >= FIRST_SETTLE_S:
         return ""
     named = n["name"] + " has run the new agent"
+    # (a node already on this agent waits for nobody: the node sent it after
+    # the first one read as first too, with the first one waiting for it)
     waits = sum(1 for x in node_list() if x.get("kind") == "agent" and x["id"] != n["id"]
-                and first_holds(x).startswith(named))
+                and (x.get("agent") or {}).get("digest") != ours and first_holds(x).startswith(named))
     if not waits:
         return ""
     mins = max(1, -(-(FIRST_SETTLE_S - heard) // 60))

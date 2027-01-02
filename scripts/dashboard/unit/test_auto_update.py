@@ -476,6 +476,11 @@ class OneNodeFirst(World):
         self.on_it(self.nid, since=240)
         with mock.patch.object(nodes, "agent_first", lambda: (False, "")):
             self.assertEqual(nodes.first_leads(nodes._node(self.nid)), "")
+        # The rest sent it after the first one's ten minutes are first of nothing:
+        # every node is on it, and a node on it waits for nobody.
+        self.on_it(self.nid, since=nodes.FIRST_SETTLE_S + 60)
+        self.on_it(self.two, since=120)
+        self.assertEqual((nodes.first_leads(nodes._node(self.two)), nodes.first_leads(nodes._node(self.nid))), ("", ""))
 
     def test_off_every_idle_node_is_sent_it_as_before(self):
         with mock.patch.object(nodes, "agent_first", lambda: (False, "")):
