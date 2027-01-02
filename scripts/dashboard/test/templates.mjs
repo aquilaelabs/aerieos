@@ -229,6 +229,15 @@ const settled = async (page, sel) => {
 const rawWords = sel => [...document.querySelectorAll(sel)].filter(e => e.checkVisibility())
   .flatMap(e => e.textContent.match(/\[object \w+\]|\bundefined\b|\bNaN\b/g) || []).slice(0, 4).join(', ');
 
+// A space's own notebook with a view on show: every notebook opened stays in
+// the page, so a view on show a moment after a press may be the one being
+// left (its own fading out, the new one's not begun), and a machine slow to
+// draw was read in between, as no view at all.
+const nbOnShow = (page, space) => page.waitForFunction(p => {
+  const r = getNotebook(p)?.root;
+  return !!r && [...r.querySelectorAll('.nbview:not([hidden])')].some(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+}, space, { timeout: 15000 }).catch(() => {});
+
 const browser = await launch();
 for (const [W, H] of [[1280, 1000], [393, 852]]){
   const page = await newPage(browser, W < 900 ? { viewport: { width: W, height: H }, isMobile: true, hasTouch: true }
@@ -251,6 +260,12 @@ for (const [W, H] of [[1280, 1000], [393, 852]]){
         return JSON.stringify({ list: !!dockerList, blind: dockerList?.blind, error: String(dockerList?.error || '').slice(0, 160), poll: dmPollSays() }); } catch (e) { return String(e); } })}`);
     }
     const got = await settled(page, '.pane .doc.on');
+    // What the page said as it landed, for the check's line: a page that
+    // lands as another (its read refused, no node to show) differs from its
+    // template in every part, and its own words say which page it was.
+    const saidThen = await page.evaluate(() => { const l = [...document.querySelectorAll('.pane .doc.on')].find(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+      return l ? [...l.querySelectorAll('.notice, .hint, .empty, .loading')].filter(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+        .map(e => `${e.className.split(' ').slice(0, 3).join('.')}: ${e.textContent.replace(/\s+/g, ' ').trim().slice(0, 120)}`).slice(0, 3).join(' | ') || 'no notice, hint or wait on show' : 'no page on show'; });
     const release = await hold(page);
     // ...and what renderGuarded does after every draw, which the reset's
     // direct call skips: the sections' jump bar (sectJump).
@@ -266,7 +281,7 @@ for (const [W, H] of [[1280, 1000], [393, 852]]){
     // A `phone:KEY` skips KEY at phone width alone.
     const skips = (skip || []).flatMap(k => k.startsWith('phone:') ? (W < 900 ? [k.slice(6)] : []) : [k]);
     const why = err || differ(got, tpl, skips);
-    ok(!why, `${name} waits as itself ${where}${why ? `: ${why}` : ''}`);
+    ok(!why, `${name} waits as itself ${where}${why ? `: ${why}; the page as it landed: ${saidThen}` : ''}`);
   }
   // The Files page lands on what the fixture's node has to browse, nothing,
   // so its places are not compared: only that they wait as bars.
@@ -284,8 +299,14 @@ for (const [W, H] of [[1280, 1000], [393, 852]]){
   const [shown, waiting] = W < 900 ? ['beta', 'delta'] : ['beta', 'gamma'];
   for (const v of VIEWS){
     await page.evaluate(([p, v]) => openNotebook(p, v), [shown, v]);
+    await nbOnShow(page, shown);
+    // ...and drawn for real: a view opened and not yet drawn at all (its
+    // reads out, on a machine slow to answer) has nothing waiting on show
+    // either, and read the same twice, it was measured as landed with its
+    // control row's words still to come. Its glance is marked once drawn.
     await page.waitForFunction(w => { const n = [...document.querySelectorAll('.nb .nbview:not([hidden])')].find(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
-      return n && !n.querySelector(w); }, WAITING, { timeout: 15000 }).catch(() => {});
+      const g = n?.querySelector('.nbglance');
+      return n && !n.querySelector(w) && (!g || !!g.dataset.drawn); }, WAITING, { timeout: 15000 }).catch(() => {});
     const got = await settled(page, '.nb .nbview:not([hidden])');
     // The waiting shape is the markup's (data-tiles on the view's glance):
     // the loaded view never draws more tiles than its markup declares.
@@ -297,11 +318,10 @@ for (const [W, H] of [[1280, 1000], [393, 852]]){
        `the notebook's ${v} view draws no more tiles than its markup declares for its waiting shape ${where} (${JSON.stringify(decl)})`);
     const release = await hold(page);
     await page.evaluate(([p, v]) => openNotebook(p, v), [waiting, v]);
-    // The view on show before its template is read: 600 ms after the press
-    // a slow machine had not drawn it yet, and there was no template to
-    // measure.
-    await page.waitForFunction(() => [...document.querySelectorAll('.nb .nbview:not([hidden])')].some(e => e.checkVisibility({ visibilityProperty: true, opacityProperty: true })),
-      null, { timeout: 10000 }).catch(() => {});
+    // The waiting space's view on show before its template is read: 600 ms
+    // after the press a slow machine had not drawn it yet, and there was no
+    // template to measure.
+    await nbOnShow(page, waiting);
     await sleep(600);
     const tpl = await page.evaluate(outline, '.nb .nbview:not([hidden])');
     const wall = await page.evaluate(onTheWall, '.nb .nbview:not([hidden])');
