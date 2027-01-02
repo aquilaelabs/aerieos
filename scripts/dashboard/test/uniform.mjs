@@ -1146,12 +1146,24 @@ for (const kind of kinds){
       return btn.length === 1 && !row.querySelector('input:not([type=checkbox]):not([hidden]), select, textarea')
         && texts.every(e => e.closest('button, a.btn'));
     };
+    // Words the row holds that were not on show when it was measured, and
+    // why not (how see-through each and what holds it are, its height, what
+    // was moving it): a row whose words are still arriving reads as buttons
+    // alone, and this says that it was that.
+    const unseen = row => {
+      const w = [...row.querySelectorAll('*')].filter(e => !e.closest('button, a.btn') && !vis(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
+      if (!w.length) return '';
+      const why = e => { const chain = []; for (let x = e; x && x !== row.parentElement; x = x.parentElement) chain.push(getComputedStyle(x).opacity);
+        return `${e.className.split(' ').slice(0, 2).join('.') || e.tagName.toLowerCase()} opacity ${chain.join('<')} height ${Math.round(e.getBoundingClientRect().height)} moving ${
+          [...new Set(document.getAnimations().filter(a => a.effect?.target && (a.effect.target === e || a.effect.target.contains(e))).map(a => `${a.id || a.animationName || a.transitionProperty || 'unnamed'}:${a.playState}`))].join(',') || 'nothing'}`; };
+      return ` (its words were not on show: ${w.slice(0, 2).map(why).join('; ')})`;
+    };
     const out = [];
     doc.querySelectorAll(':is(.doctab, .doctab > .doclist, .nbview) > :is(.docbarrow, .nbhead, .field)').forEach(r => {
       // ...unless it shares its line with something (the tiles at its left).
       const b = r.getBoundingClientRect();
       const shares = [...r.parentElement.children].some(o => o !== r && vis(o) && o.getBoundingClientRect().top < b.bottom - 2 && o.getBoundingClientRect().bottom > b.top + 2);
-      if (vis(r) && !shares && !r.closest('.pghead') && onlyButtons(r)) out.push(`${r.className.split(' ').slice(0, 3).join('.')}: ${r.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)}`);
+      if (vis(r) && !shares && !r.closest('.pghead') && onlyButtons(r)) out.push(`${r.className.split(' ').slice(0, 3).join('.')}: ${r.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)}${unseen(r)}`);
     });
     doc.querySelectorAll('.pghead > .actbar').forEach(a => {
       const b = [...a.children].filter(vis);
