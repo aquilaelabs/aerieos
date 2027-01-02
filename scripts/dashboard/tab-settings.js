@@ -1020,7 +1020,16 @@ const SETTING_GROUPS = [
    fields: [
     {key: "agent_updates", label: "Update node agents", type: "select",
      options: [["auto", "By themselves when idle"], ["press", "When I press Update agent"]],
-     hint: "After this controller updates, a node takes no work until its agent matches. By themselves, a node with nothing running is sent the update and no session is interrupted; at a press, it waits for Update agent on its row."}]},
+     hint: "After this controller updates, a node takes no work until its agent matches. By themselves, a node with nothing running is sent the update and no session is interrupted; at a press, it waits for Update agent on its row."},
+    // One node first: the rest are sent it once that node has been heard
+    // on the new agent for ten minutes (nodes.first_wait).
+    {key: "agent_first", label: "One node first", type: "bool",
+     hint: "An update sent by itself goes to one node, and to the rest once that node has run the new agent for ten minutes. A node that goes back from it stops the rest until somebody presses Update agent."},
+    {key: "agent_first_node", label: "The node that goes first", type: "select",
+     options: s => { const has = s?.settings?.agent_first_node?.value || "";
+       const agents = (nodesList || []).filter(n => n.kind === "agent").map(n => [n.id, n.name]);
+       return [["", "Whichever is idle first"], ...agents, ...(has && !agents.some(([id]) => id === has) ? [[has, "a node no longer here"]] : [])]; },
+     hint: "With One node first on. A node picked here that is paused or not answering keeps the rest waiting for it."}]},
   // Each account's conversation archive: every conversation of every
   // coding agent is kept past the agent's own cleanup, and past this size
   // the oldest the agents no longer have go (transcripts.trim), never a kept
@@ -1354,6 +1363,9 @@ function settingsSections(){
   const s = state?.settings;
   if (!s) return [{key: "wait", title: "Settings", status: "", html: `<div class="row stack2"><div class="grow"><div class="sub">the settings arrive with the first poll…</div></div></div>`}];
   const src = k => s.settings[k]?.source === "default" ? `<span class="pill">default</span>` : "";
+  // The nodes, for the pick of which goes first (Node agents): asked for
+  // where the page has not read them yet, and drawn again when they are in.
+  if (nodesList === null) nodesKnown().then(() => { readMoved("settings"); drawPanes(); });
   // What this install switched off from its environment, listed first
   // when there is any: set where the container starts, so nothing here
   // turns it back on.
@@ -1379,7 +1391,8 @@ function settingsSections(){
             }
             // A pick among a few (the connection's mode).
             if (f.type === "select"){
-              const opts = (f.options || []).map(([val, lab]) => `<option value="${esc(val)}"${sdVal(id, v ?? "") === val ? " selected" : ""}>${esc(lab)}</option>`).join("");
+              // (a list the page makes from what it holds is a function of the settings read)
+              const opts = (typeof f.options === "function" ? f.options(s) : f.options || []).map(([val, lab]) => `<option value="${esc(val)}"${sdVal(id, v ?? "") === val ? " selected" : ""}>${esc(lab)}</option>`).join("");
               return formField(id, f.label, `<select id="${id}" data-set="${f.key}">${opts}</select>`, {help: f.hint, tail: src(f.key)});
             }
             // A number, held to the range the server keeps (settings.KEYS)

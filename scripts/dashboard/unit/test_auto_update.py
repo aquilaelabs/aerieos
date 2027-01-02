@@ -424,5 +424,124 @@ class Newer(World):
         self.assertEqual(nodes.AGENT_OLDER, agentpkg.load("auto_update_older").module("release").OLDER)
 
 
+class OneNodeFirst(World):
+    """Controller settings, Node agents, One node first: an update sent
+    unasked goes to one node, and to the rest once that node has been heard
+    on the new agent for ten minutes."""
+
+    def setUp(self):
+        super().setUp()
+        mint = nodes.enroll_mint("user:test", "shed")
+        nodes.enroll(nodes.authenticate(mint["token"]), {"cpu": 2, "mem_mb": 4096, "arch": "x86_64",
+                                                         "system": "linux", "session": {"up": True, "user": "b"}},
+                     "shed.lan", user="bb")
+        self.two = mint["id"]
+        self.pick = ""
+        p = mock.patch.object(nodes, "agent_first", lambda: (True, self.pick))
+        p.start()
+        self.addCleanup(p.stop)
+        for nid in (self.nid, self.two):
+            self.behind(nid)
+
+    def behind(self, nid):
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', ?, '$.version', ?) WHERE id = ?",
+                    ("sha256:" + "0" * 64, self.ours["version"], nid))
+
+    def on_it(self, nid, since, seen=0):
+        """This node on the agent shipped, first heard `since` seconds ago and last heard `seen` ago."""
+        now = int(time.time())
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', ?, '$.since', ?, '$.last_seen', ?) WHERE id = ?",
+                    (self.ours["digest"], now - since, now - seen, nid))
+        nodes._exec("UPDATE jobs SET state = 'succeeded' WHERE node = ? AND type = 'self-update'", (nid,))
+
+    def sent(self, nid):
+        return [j for j in nodes.jobs_for(node_id=nid, n=10, active=True) if j.get("type") == "self-update"]
+
+    def wait(self, nid):
+        return nodes.first_wait(nodes._node(nid))
+
+    def test_off_every_idle_node_is_sent_it_as_before(self):
+        with mock.patch.object(nodes, "agent_first", lambda: (False, "")):
+            self.assertTrue(nodes.auto_update(self.nid))
+            self.assertTrue(nodes.auto_update(self.two))
+            self.assertEqual((self.wait(self.nid), self.wait(self.two)), ("", ""))
+
+    def test_the_first_idle_node_takes_it_and_the_rest_wait_ten_minutes_of_it(self):
+        self.assertTrue(nodes.auto_update(self.nid), "nobody has it: the node that asks first goes first")
+        self.assertIsNone(nodes.auto_update(self.two))
+        self.assertEqual(self.sent(self.two), [])
+        self.assertEqual(self.wait(self.two), "box has taken it first and run it 10 minutes")
+        self.assertRegex(nodes.agent_stale(nodes._node(self.two)),
+                         r": it updates itself once box has taken it first and run it 10 minutes, or press Update agent on its row$")
+        # It is back on the new agent: its ten minutes run from when it was first heard there.
+        self.on_it(self.nid, since=30)
+        nodes._auto_tried.clear()
+        self.assertEqual(self.wait(self.two), "box has run the new agent 10 minutes (10 to go)")
+        self.assertIsNone(nodes.auto_update(self.two))
+        self.on_it(self.nid, since=nodes.FIRST_SETTLE_S - 61)
+        self.assertEqual(self.wait(self.two), "box has run the new agent 10 minutes (2 to go)")
+        self.on_it(self.nid, since=nodes.FIRST_SETTLE_S + 1)
+        self.assertEqual(self.wait(self.two), "")
+        self.assertTrue(nodes.auto_update(self.two), "the first has run it ten minutes: the rest are sent it")
+
+    def test_a_first_node_gone_quiet_after_taking_it_holds_the_rest(self):
+        # What one node first is for: the build that stops a machine answering.
+        self.on_it(self.nid, since=300, seen=200)
+        self.assertFalse(nodes._node(self.nid).get("live"))
+        self.assertEqual(self.wait(self.two), "box answers again and has run the new agent 10 minutes: it went quiet after taking it")
+        self.assertIsNone(nodes.auto_update(self.two))
+        # One that ran it its ten minutes and was switched off later holds nobody.
+        self.on_it(self.nid, since=5000, seen=4000)
+        self.assertEqual(self.wait(self.two), "")
+
+    def test_a_node_that_went_back_stops_the_rest_and_a_press_still_sends_it(self):
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.back', json(?)) WHERE id = ?",
+                    ('{"digest": "%s", "why": "it did not start there"}' % self.ours["digest"], self.nid))
+        self.assertEqual(self.wait(self.two), "stopped: box went back from this build, so no node is sent it unasked")
+        self.assertRegex(nodes.agent_stale(nodes._node(self.two)),
+                         r": press Update agent on its row \(box went back from this build, so no node is sent it unasked\)$")
+        self.assertIsNone(nodes.auto_update(self.two))
+        self.assertTrue(nodes.node_update_agent("user:test", self.two).get("ok"), "a person's press is sent at once")
+        self.assertEqual(len(self.sent(self.two)), 1)
+
+    def test_the_node_picked_goes_first_whoever_is_idle_first(self):
+        self.pick = self.two
+        self.assertEqual(self.wait(self.nid), "shed has taken it first")
+        self.assertIsNone(nodes.auto_update(self.nid))
+        self.assertEqual(self.wait(self.two), "")
+        nodes._exec("UPDATE nodes SET state = 'draining' WHERE id = ?", (self.two,))
+        self.assertEqual(self.wait(self.nid), "shed has taken it first, which is paused")
+        nodes._exec("UPDATE nodes SET state = 'online' WHERE id = ?", (self.two,))
+        self.assertTrue(nodes.auto_update(self.two))
+        self.assertIsNone(nodes.auto_update(self.nid), "and the rest wait for it")
+        # One picked that is no node here any more picks nobody.
+        nodes._exec("DELETE FROM jobs")
+        nodes._auto_tried.clear()
+        self.pick = "n_gone"
+        self.assertEqual(self.wait(self.nid), "")
+        self.assertTrue(nodes.auto_update(self.nid))
+
+    def test_a_node_already_on_it_from_before_has_had_its_time(self):
+        # An install that switches this on with its nodes current, and a
+        # record from before a node's first hearing was written down.
+        now = int(time.time())
+        nodes._exec("UPDATE nodes SET agent = json_remove(json_set(agent, '$.digest', ?, '$.last_seen', ?), '$.since') WHERE id = ?",
+                    (self.ours["digest"], now, self.nid))
+        self.assertEqual(self.wait(self.two), "")
+        self.assertTrue(nodes.auto_update(self.two))
+
+    def test_a_nodes_first_hearing_on_the_agent_shipped_is_written_once_and_goes_with_it(self):
+        ag = {"digest": "sha256:old"}
+        nodes.agent_built(ag, self.ours["digest"], self.ours["digest"], "")
+        first = ag.get("since")
+        self.assertTrue(first and abs(first - time.time()) < 5)
+        ag["digest"] = self.ours["digest"]
+        ag["since"] = first - 500
+        nodes.agent_built(ag, self.ours["digest"], self.ours["digest"], "")
+        self.assertEqual(ag["since"], first - 500, "kept while it runs that agent")
+        nodes.agent_built(ag, "sha256:other", self.ours["digest"], "")
+        self.assertNotIn("since", ag, "gone with an agent it was not written for")
+
+
 if __name__ == "__main__":
     unittest.main()

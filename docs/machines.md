@@ -712,6 +712,13 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   sets one (its settings, *Agent updates*), so one machine can wait for a
   press while the rest update themselves, or the other way about. A node
   behind takes no work either way, and its row says which it waits for.
+  *One node first* sends an update the controller sends by itself to one
+  node, and to the rest once that node has been heard on the new agent for
+  ten minutes: the node picked there, or whichever is idle first where none
+  is. A node that went back from the build stops the rest until a person
+  presses **Update agent**, and one that took it and went quiet keeps them
+  waiting; a press on any row still sends at once, and a waiting row names
+  the node it waits for.
 - **Connected services**: every credential the install holds for an outside
   service (a space's own git token, a model router's provider keys and the
   tunnel's), whose it is, who added it and when, when

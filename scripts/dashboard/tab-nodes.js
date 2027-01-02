@@ -1522,7 +1522,9 @@ function staleWhy(n){
   // press (Controller settings, Node agents, or this node's own choice):
   // the line says which, so nobody presses what is on its way or waits for
   // what only a press sends.
-  const todo = n.update_auto ? "it updates itself once nothing runs here, or press Update agent now" : "press Update agent first";
+  // One node first: what it waits for, in the controller's own words.
+  const todo = n.update_auto ? "it updates itself once nothing runs here, or press Update agent now"
+    : n.update_waits ? n.update_waits : "press Update agent first";
   return windowGap(n)
     ? `${n.name} runs agent ${mine} and this controller needs ${ship}: press Update agent before using this node`
     : mine === ship

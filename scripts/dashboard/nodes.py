@@ -3726,7 +3726,9 @@ def agent_stale(n):
                 "update it from the Nodes page")
     # Inside the window the controller sends the update by itself: nothing
     # for a person to press, so the line says to try again.
-    todo = "it updates itself once it is idle, so try again shortly" if auto_due(n) else "press Update agent on its row first"
+    todo = ("it updates itself once it is idle, so try again shortly" if auto_due(n)
+            else "press Update agent on its row first" if update_way_of(n) != "auto" or not first_wait(n)
+            else first_said(n))
     if mine == ours["version"]:
         # The same number and a different file: the agent moved without its
         # version constant. Said as such, since "runs 0.6.92 and ships 0.6.92"
@@ -4169,6 +4171,87 @@ def node_agent_updates(principal, node_id, way):
     return {"ok": True, "way": way, "in_force": update_way_of(node(node_id))}
 
 
+# One node first (Controller settings, Node agents): with it on, an update
+# sent unasked goes to one node, and to the rest once that node has been
+# heard on the new agent for FIRST_SETTLE_S, so a build that does not come
+# up on a machine meets one machine. Set by server.py: () -> (whether it is
+# on, the node picked to go first or "" for whichever is idle first).
+agent_first = lambda: (False, "")  # noqa: E731
+FIRST_SETTLE_S = 600
+# One at a time decides and queues: two nodes idle on the same beat would
+# each find no node ahead of it and both go first.
+_first_lock = threading.Lock()
+
+
+# What begins first_wait's answer where nothing more is sent unasked at all.
+FIRST_STOPPED = "stopped: "
+
+
+def first_said(n):
+    """first_wait as what a person does about it, the end of a sentence
+    about a node behind, or "" where one node first holds nothing."""
+    why = first_wait(n)
+    if not why:
+        return ""
+    if why.startswith(FIRST_STOPPED):
+        return f"press Update agent on its row ({why[len(FIRST_STOPPED):]})"
+    return f"it updates itself once {why}, or press Update agent on its row"
+
+
+def first_wait(n):
+    """Why this node's agent update, sent unasked, waits for another node
+    under one node first, as the end of a sentence about it ("it updates
+    itself once ..."; after FIRST_STOPPED, why none is sent unasked at
+    all), or "" where nothing of that holds it: the setting is
+    off, it is the node that goes first, or a node has run this agent for
+    FIRST_SETTLE_S. Read from the nodes' own records, so a restart of the
+    controller in the middle changes nothing: a node on the agent this
+    controller ships says since when (agent.since), and one that took it
+    before that was written has had its time."""
+    on, pick = agent_first()
+    if not on or not n or n.get("kind") != "agent":
+        return ""
+    ours = agent_file()["digest"]
+    if not ours:
+        return ""
+    now = time.time()
+    others = [x for x in node_list() if x.get("kind") == "agent" and x["id"] != n["id"]]
+    # A node it did not start on: nothing more is sent unasked until a
+    # person has looked (their press on a row sends it there).
+    back = next((x for x in others if went_back(x)), None)
+    if back:
+        return f"{FIRST_STOPPED}{back['name']} went back from this build, so no node is sent it unasked"
+    on_it = [x for x in others if (x.get("agent") or {}).get("digest") == ours]
+
+    def heard(x):
+        """How long this node has been heard on the agent shipped, in seconds."""
+        ag = x.get("agent") or {}
+        return int(ag.get("last_seen") or 0) - int(ag.get("since") or 0)
+    if any(heard(x) >= FIRST_SETTLE_S for x in on_it):
+        return ""
+    # One is on it and still inside its ten minutes: answering, or gone
+    # quiet since it took it, which is what this waits to see.
+    settling = next((x for x in on_it if x.get("live")), None) or next(iter(on_it), None)
+    if settling:
+        mins = FIRST_SETTLE_S // 60
+        if not settling.get("live"):
+            return f"{settling['name']} answers again and has run the new agent {mins} minutes: it went quiet after taking it"
+        return f"{settling['name']} has run the new agent {mins} minutes ({max(1, -(-(FIRST_SETTLE_S - heard(settling)) // 60))} to go)"
+    taking = _rows("SELECT node FROM jobs WHERE type = 'self-update' AND state IN ('queued', 'assigned', 'running') "
+                   "AND node != ? LIMIT 1", (n["id"],))
+    if taking:
+        who = next((x["name"] for x in others if x["id"] == taking[0]["node"]), "another node")
+        return f"{who} has taken it first and run it {FIRST_SETTLE_S // 60} minutes"
+    # Nobody has it yet: the node picked goes first, or this one where none
+    # is picked or the one picked is no longer a node here.
+    first = next((x for x in others if x["id"] == pick), None) if pick and pick != n["id"] else None
+    if first:
+        away = "" if first.get("live") and first.get("state") == "online" else (
+            ", which is paused" if first.get("live") else ", which is not answering")
+        return f"{first['name']} has taken it first{away}"
+    return ""
+
+
 def _update_again(nid):
     """What follows an update a busy node refused: inside the window the
     controller asks again by itself once the node is idle (auto_update), and
@@ -4205,7 +4288,10 @@ def auto_due(n):
     # failed job every two minutes.
     if build_refused(n) or unsigned_refused(n):
         return False
-    return time.time() - fs_refused_at(n) >= FS_AGAIN_EVERY
+    if time.time() - fs_refused_at(n) < FS_AGAIN_EVERY:
+        return False
+    # One node first: the rest wait for the one that took it.
+    return not first_wait(n)
 
 
 def auto_update(nid):
@@ -4216,6 +4302,16 @@ def auto_update(nid):
     if not n or n["kind"] != "agent" or not agent_stale(n) or not auto_due(n):
         return None
     if time.time() - _auto_tried.get(nid, 0) < AUTO_UPDATE_EVERY:
+        return None
+    with _first_lock:
+        return _auto_send(nid)
+
+
+def _auto_send(nid):
+    """auto_update's second half, one node at a time (one node first reads
+    what the node before it queued)."""
+    n = node(nid)
+    if not n or not auto_due(n):
         return None
     # Idle is nothing handed out or running, as the gate that hands the
     # update over counts it (_update_gate). A job only queued does not keep
@@ -6412,9 +6508,14 @@ def agent_built(ag, digest, shipped, built):
     Gone with a digest it was not written for."""
     if ag.get("digest") != digest:
         ag.pop("built", None)
+        ag.pop("since", None)
     built = str(built or "").strip()[:32]
     if digest and digest == shipped and built and not ag.get("built"):
         ag["built"] = built
+    # ...and when it was first heard on that agent: what one node first
+    # counts a node's ten minutes on a new build from (first_wait).
+    if digest and digest == shipped and not ag.get("since"):
+        ag["since"] = int(time.time())
 
 
 def keep_clean(keep):
@@ -10012,6 +10113,9 @@ def tab_view(rows, admin):
                 # idle: the row then says to wait, not to press.
                 if auto_due(n):
                     n["update_auto"] = True
+                # ...or what it waits for under one node first.
+                elif update_way_of(n) == "auto" and first_wait(n):
+                    n["update_waits"] = first_said(n)
             # Its channel in a phrase, where it is plain http.
             if channel_said(n):
                 n["channel_said"] = channel_said(n)

@@ -122,6 +122,12 @@ KEYS = {
     # or only at a person's press of Update agent. A node's own page may say
     # otherwise for that node.
     "agent_updates": {"default": "auto", "kind": "choice", "applied": "now", "choices": ["auto", "press"]},
+    # One node first: an update sent unasked goes to one node, and to the
+    # rest once that node has been heard on the new agent for ten minutes
+    # (nodes.first_wait). The node picked to go first, by its id, or none
+    # for whichever is idle first.
+    "agent_first": {"default": False, "kind": "bool", "applied": "now"},
+    "agent_first_node": {"default": "", "kind": "text", "shape": "word", "applied": "now"},
     # How often each check runs by itself (checks.py): weekly unless
     # an administrator says otherwise; Check now beside each runs it at once.
     **{f"check_{k}": {"default": "weekly", "kind": "choice", "applied": "now", "choices": ["daily", "weekly", "monthly", "off"]}

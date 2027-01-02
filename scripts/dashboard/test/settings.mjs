@@ -105,6 +105,18 @@ await section("How node agents take a controller's update", async () => {
   await set({agent_updates: 'auto'});
   ok(sel.v === 'auto' && sel.opts === 'auto=By themselves when idle|press=When I press Update agent' && good.ok && read === 'press' && !!bad.error,
      `Node agents is one choice, by themselves when idle unless set, saved as chosen and refused for a word that is no choice (${JSON.stringify(sel)}; ${read}; ${bad.error})`);
+  // One node first: a tick, off unless set, and the pick of which node,
+  // whichever is idle first unless one is named; the nodes are read for it
+  // where the page had not read them.
+  await page.waitForFunction(() => nodesList !== null, null, { timeout: 15000 }).catch(() => {});
+  const first = await page.$eval(G, g => { const t = g.querySelector('input[data-set="agent_first"]'), p = g.querySelector('select[data-set="agent_first_node"]');
+    return { tick: t ? t.checked : null, pick: p?.value, first: p?.options[0]?.textContent.trim(), n: p?.options.length || 0,
+             nodes: (nodesList || []).filter(n => n.kind === 'agent').length }; });
+  const on = await set({agent_first: true, agent_first_node: 'n_abc123'});
+  const odd = await set({agent_first_node: 'not a node'});
+  await set({agent_first: false, agent_first_node: ''});
+  ok(first.tick === false && first.pick === '' && first.first === 'Whichever is idle first' && first.n === 1 + first.nodes && on.ok && !!odd.error,
+     `...with One node first a tick that is off unless set, and the node that goes first a pick of this install's nodes (${JSON.stringify(first)}; ${odd.error})`);
 });
 await section("The vetted catalog", async () => {
   // The vetted catalog: its address, saved as an

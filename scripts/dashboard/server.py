@@ -1984,6 +1984,11 @@ def agent_updates():
     return settings.get("agent_updates")
 
 
+def agent_first():
+    """(whether an update sent unasked goes to one node first, the node picked or "")."""
+    return bool(settings.get("agent_first")), str(settings.get("agent_first_node") or "")
+
+
 def room_mem_pct():
     return settings.get("room_mem_pct")
 
@@ -16874,7 +16879,7 @@ def wire():
          gpu_why=gpu_container_why,
          room_why=lambda nid: nodes.room_short(nid, nodes.room_floor_for(nid)) if nid else "")
     give(nodes, room_floor_gb=room_floor_gb)
-    give(nodes, agent_updates=agent_updates)
+    give(nodes, agent_updates=agent_updates, agent_first=agent_first)
     # ...each node's own where its page sets one.
     give(devapp, container_mem_gb=lambda nid="": nodes.room_of(nid, "container_mem_gb", settings.get("container_mem_gb")))
     # ...and what its request() needs about who is asking, and who hears.

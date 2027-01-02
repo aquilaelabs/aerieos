@@ -560,6 +560,20 @@ relies on the service starting the agent again, which systemd does; the
 first update onto a build with these guards is made by an agent without
 them.
 
+An administrator may have the controller try a build on one node before
+the rest (Controller settings, Node agents, *One node first*). The update
+it sends by itself then goes to one node, the one picked there or
+whichever is idle first, and no other node is sent it until one has been
+heard on the new agent for ten minutes, counted from the `hello` that
+first reported it. A node that went back stops every unasked send of that
+build, and a first node that took it and stopped answering keeps the rest
+waiting until it answers again; in both, **Update agent** on a row sends
+at once. Nothing is stored for this: which node is first and how long it
+has run are read from the nodes' own records, so a controller restarted in
+the middle carries on where it was. A first node whose update fails
+without going back (a file it refuses, say) does not hold the rest: the
+next idle node is tried.
+
 **That version is `WINDOW.BUILD`, and only the first half is a promise.** The
 window is AerieOS's own semver minor before 1.0: while the space is
 `0.5.x`, any `0.5` agent works with any `0.5` controller, in both

@@ -3256,6 +3256,24 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
     const ownPress = await napi('/api/v1/nodes', { action: 'agent-updates', id: minted.id, way: 'press' });
     const ownPressSaid = await saidNow();
     await napi('/api/v1/nodes', { action: 'agent-updates', id: minted.id, way: '' });
+    // One node first: the rest wait for a node that has the new agent and
+    // has not run it ten minutes, and the row says which node and that a
+    // press still sends it. Another node enrolls on the agent shipped here,
+    // so it is inside its ten minutes.
+    const lead = await napi('/api/v1/nodes', { action: 'enroll', name: 'goes-first' });
+    const leadEn = await napi('/api/v1/agent/enroll', { census: CENSUS, version: shipped.version, digest: shipped.digest, user: 'bb' },
+                              { Authorization: 'Bearer ' + lead.token, 'Content-Type': 'application/json' });
+    await fetch(base + '/api/v1/agent/hello', { method: 'POST', headers: { Authorization: 'Bearer ' + leadEn.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ census: CENSUS, version: shipped.version, digest: shipped.digest }) });
+    await napi('/api/settings', { set: { agent_first: true } });
+    const waitsSaid = await saidNow();
+    const waitsRow = (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id) || {};
+    await napi('/api/settings', { set: { agent_first: false } });
+    const freeSaid = await saidNow();
+    await napi('/api/v1/nodes', { action: 'retire', id: lead.id });
+    ok(/^it updates itself once .+ has run the new agent 10 minutes.*, or press Update agent on its row$/.test(waitsRow.update_waits || '')
+       && !waitsRow.update_auto && waitsSaid.includes(waitsRow.update_waits || 'nothing said') && /it updates itself once nothing runs here/.test(freeSaid),
+       `with One node first on, a node behind says which node it waits for and that a press still sends it, and off it updates itself again (${waitsRow.update_waits} | ${freeSaid.slice(-60)})`);
     const ITSELF = /it updates itself once nothing runs here, or press Update agent now/, PRESS = /: press Update agent first/;
     ok(ITSELF.test(byItself) && PRESS.test(atPress) && !ITSELF.test(atPress) && /press Update agent on its row first/.test(tcPress.error || '')
        && own.in_force === 'auto' && ITSELF.test(ownSaid) && ownPress.in_force === 'press' && PRESS.test(ownPressSaid) && !ITSELF.test(ownPressSaid),
