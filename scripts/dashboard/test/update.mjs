@@ -43,12 +43,16 @@ const posts = [];
 // its way in: the page re-reads on its revisions, and a row planted on the
 // page alone is gone at the next one.
 let staged = [], real = false;
+// What an update is stays unanswered while this is held: opened() reads the
+// dialog as it stands before the answer, and a fixed 300 ms was sometimes
+// over before a machine slow to run the press and the read had looked.
+let planHeld = null;
 await page.route(/\/api\/library\?/, async r => {
   const u = new globalThis.URL(r.request().url());
   if (real) return r.continue();
   if (u.searchParams.get('update') === '1'){
     const key = decodeURIComponent(u.searchParams.get('key') || '');
-    await new Promise(res => setTimeout(res, 300));
+    await (planHeld || new Promise(res => setTimeout(res, 300)));
     return r.fulfill({ json: { rows: [], update: PLANS[key] || { error: 'not staged' } } });
   }
   const res = await r.fetch(), j = await res.json();
@@ -98,12 +102,16 @@ let answer = null;
 const hold = () => page.answers.push(() => new Promise(res => { answer = res; }));
 const opened = async key => {
   hold();
-  // (a section folded on this account's last visit is opened, as a person would)
-  await page.evaluate(sel => { for (let d = document.querySelector(sel)?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; }, ROW(key));
-  await page.click(`${ROW(key)} [data-instact="update"]`);
-  await page.waitForSelector(DLG, { timeout: 10000 });
-  // It is there on the press, before the server has answered.
-  const early = await page.$eval(DLG, m => ({ title: m.querySelector('h3')?.textContent || '', waiting: !!m.querySelector('.dots'), dead: !!m.querySelector('[data-updgo]')?.disabled }));
+  let letGo, early;
+  planHeld = new Promise(res => { letGo = res; });
+  try{
+    // (a section folded on this account's last visit is opened, as a person would)
+    await page.evaluate(sel => { for (let d = document.querySelector(sel)?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; }, ROW(key));
+    await page.click(`${ROW(key)} [data-instact="update"]`);
+    await page.waitForSelector(DLG, { timeout: 10000 });
+    // It is there on the press, before the server has answered.
+    early = await page.$eval(DLG, m => ({ title: m.querySelector('h3')?.textContent || '', waiting: !!m.querySelector('.dots'), dead: !!m.querySelector('[data-updgo]')?.disabled }));
+  } finally{ planHeld = null; letGo(); }
   await page.waitForFunction(sel => !document.querySelector(sel + ' .dots'), DLG, { timeout: 10000 });
   return early;
 };
