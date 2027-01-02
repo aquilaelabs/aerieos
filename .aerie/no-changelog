@@ -10,3 +10,5 @@ c9f9c48 parts of, and fixes to, the Node agents setting and One node first, whic
 17e0518 parts of, and fixes to, the Node agents setting and One node first, which no release has had: the Added lines for 3bf304e and 6a81b81 say the feature as it is now
 31039a9 parts of, and fixes to, the Node agents setting and One node first, which no release has had: the Added lines for 3bf304e and 6a81b81 say the feature as it is now
 94db2b4 the same fix as 56ebea1, whose Fixed line says it: the grace for a job just handed out now holds whichever state the job is in
+e4b99d6 the same fix as 9e022df, whose line says it
+f45b181 the same fix as 9e022df, whose line says it
