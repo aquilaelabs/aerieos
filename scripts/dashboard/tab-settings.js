@@ -1012,6 +1012,15 @@ const SETTING_GROUPS = [
      hint: "A node or a VM using more than this share of its memory over ten minutes is on the bell, before the system starts killing processes."},
     {key: "container_mem_gb", label: "Default container memory (GB, 0 for none)", type: "number",
      hint: "A container whose compose file sets no memory limit gets this one when it starts, so one runaway app cannot take the node's memory. A limit the compose file sets is kept."}]},
+  // How a node's agent takes this controller's update (nodes.auto_due):
+  // every node's way unless its own page says another, so a larger install
+  // can keep each machine's update for a person's press.
+  {key: "agentupd", title: "Node agents", status: () => "every node's unless its own page sets one; at once",
+   heading: s => (s?.settings?.agent_updates?.value ?? "auto") === "press" ? "updated at a press" : "update themselves",
+   fields: [
+    {key: "agent_updates", label: "Update node agents", type: "select",
+     options: [["auto", "By themselves when idle"], ["press", "When I press Update agent"]],
+     hint: "After this controller updates, a node takes no work until its agent matches. By themselves, a node with nothing running is sent the update and no session is interrupted; at a press, it waits for Update agent on its row."}]},
   // Each account's conversation archive: every conversation of every
   // coding agent is kept past the agent's own cleanup, and past this size
   // the oldest the agents no longer have go (transcripts.trim), never a kept

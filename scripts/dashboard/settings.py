@@ -117,6 +117,11 @@ KEYS = {
     # picks it; one where nobody has picked follows its own build's kind
     # (server.py, a -dev. build the dev channel).
     "release_channel": {"default": "normal", "kind": "choice", "applied": "now", "choices": ["normal", "dev"]},
+    # How a node's agent takes this controller's update inside one
+    # compatibility window (nodes.auto_due): by itself once the node is idle,
+    # or only at a person's press of Update agent. A node's own page may say
+    # otherwise for that node.
+    "agent_updates": {"default": "auto", "kind": "choice", "applied": "now", "choices": ["auto", "press"]},
     # How often each check runs by itself (checks.py): weekly unless
     # an administrator says otherwise; Check now beside each runs it at once.
     **{f"check_{k}": {"default": "weekly", "kind": "choice", "applied": "now", "choices": ["daily", "weekly", "monthly", "off"]}

@@ -1147,7 +1147,7 @@ function nodeSessSettings(n){
   const dirty = nodeSessDirty(n), saving = !!nodesConf[n.id]?.sessSaving;
   // One form: its switches and numbers on the form's grid, its Save
   // and Revert at the foot, ending where the fields end.
-  return `<div class="ndsettings">${host ? "" : nodeSessFacts(n)}${formBox({groups: [set, nodeRoomGroup(n)],
+  return `<div class="ndsettings">${host ? "" : nodeSessFacts(n)}${formBox({groups: [set, nodeRoomGroup(n), ...(n.kind === "agent" ? [nodeAgentGroup(n)] : [])],
     state: `<span class="state${t.waiting ? " warn" : ""}">${esc(now)}</span>`,
     foot: [`<button type="button" data-nd="sess-save"${dirty && !saving ? "" : " disabled"}${saving ? ' aria-busy="true"' : ""}>Save</button>`,
       `<button type="button" class="caution" data-nd="sess-revert"${dirty ? "" : " disabled"}>Revert</button>`]})}
@@ -1162,7 +1162,8 @@ function nodeSessDirty(n){
     || (c.portsLocal !== undefined && c.portsLocal !== portsOn)
     || (c.turnsText !== undefined && String(Number(c.turnsText) || 0) !== String((n.turns || {}).limit || 0))
     || (c.workersText !== undefined && String(Number(c.workersText) || 0) !== String(conf.test_workers || 0))
-    || ND_ROOM.some(([k]) => c[`room.${k}`] !== undefined && c[`room.${k}`].trim() !== nodeRoomHas(n, k));
+    || ND_ROOM.some(([k]) => c[`room.${k}`] !== undefined && c[`room.${k}`].trim() !== nodeRoomHas(n, k))
+    || (c.agentWay !== undefined && c.agentWay !== nodeAgentWayHas(n));
 }
 
 // Room on this node: the disk it keeps free, when its memory
@@ -1180,6 +1181,22 @@ function nodeRoomGroup(n){
     const id = `ndRoom-${n.id}-${k}`, v = c[`room.${k}`] ?? nodeRoomHas(n, k);
     return formField(id, `${label}: blank for ${inst(k)}`, `<input id="${esc(id)}" data-room="${esc(k)}" type="number" min="${lo}" max="${hi}" step="1" inputmode="numeric" placeholder="${esc(String(inst(k)))}" value="${esc(v)}">`, {help});
   })};
+}
+
+// How this node's agent takes a controller's update: the install's way
+// (Controller settings, Node agents) unless this node says its own, so one
+// machine can wait for a press while the rest update themselves, or the
+// other way about. Saved with the section.
+const ND_AGENT_WAYS = [["auto", "By itself when idle"], ["press", "When I press Update agent"]];
+const nodeAgentWayHas = n => ND_AGENT_WAYS.some(([k]) => k === n.config?.agent_updates) ? n.config.agent_updates : "";
+function nodeAgentGroup(n){
+  const c = nodeDraft(n).draft;
+  const inst = state?.settings?.settings?.agent_updates?.value === "press" ? "press" : "auto";
+  const id = `ndAgentWay-${n.id}`, v = c.agentWay ?? nodeAgentWayHas(n);
+  const opts = [["", `As this install says: ${ND_AGENT_WAYS.find(([k]) => k === inst)[1].toLowerCase()}`], ...ND_AGENT_WAYS];
+  return {head: "Agent updates", fields: [formField(id, "After a controller update", `<select id="${esc(id)}" data-k="agentway">${
+    opts.map(([k, label]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>`,
+    {help: "a node takes no work until its agent matches the controller; by itself, it is sent the update once nothing runs here, and at a press it waits for Update agent on its row"})]};
 }
 
 // Its system's own packages, as its agent counts them once an
@@ -1501,13 +1518,18 @@ function staleWhy(n){
   if (n.state === "draining")
     return `${n.name} runs ${mine === ship ? `an older build of agent ${mine}` : `agent ${mine} and this controller ${windowGap(n) ? "needs" : "ships"} ${ship}`
       }: no update is sent while it is paused`;
+  // Sent by the controller itself once nothing runs here, or kept for a
+  // press (Controller settings, Node agents, or this node's own choice):
+  // the line says which, so nobody presses what is on its way or waits for
+  // what only a press sends.
+  const todo = n.update_auto ? "it updates itself once nothing runs here, or press Update agent now" : "press Update agent first";
   return windowGap(n)
     ? `${n.name} runs agent ${mine} and this controller needs ${ship}: press Update agent before using this node`
     : mine === ship
     // The same number and a different file: the agent moved without its
     // version constant, and "runs 0.6.92 and ships 0.6.92" read as nonsense.
-    ? `${n.name} has an older build of agent ${mine}: press Update agent first`
-    : `${n.name} runs agent ${mine} and this controller ships ${ship}: press Update agent first`;
+    ? `${n.name} has an older build of agent ${mine}: ${todo}`
+    : `${n.name} runs agent ${mine} and this controller ships ${ship}: ${todo}`;
 }
 
 // Which stores a storage apply would move: saved somewhere other than where
@@ -3024,7 +3046,7 @@ function wireNodesTab(root){
       if (act === "sess-revert"){
         const c = nodesConf[id];
         if (c && c.draft){
-          for (const k of ["rootAsks", "portsLocal", "turnsText", "workersText"]) c.draft[k] = undefined;
+          for (const k of ["rootAsks", "portsLocal", "turnsText", "workersText", "agentWay"]) c.draft[k] = undefined;
           for (const [k] of ND_ROOM) c.draft[`room.${k}`] = undefined;
         }
         readMoved("nodes"); drawPanes();
@@ -3070,9 +3092,18 @@ function wireNodesTab(root){
           roomOk = !k.error;
           if (roomOk) said.push("its room is set here: " + ND_ROOM.filter(([r]) => r in room).map(([r, label]) => `${label.toLowerCase()} ${room[r] === "" ? "this install's" : room[r]}`).join(", "));
         }
+        // ...and how its agent takes a controller's update: its own, or the install's again.
+        const wayEl = val("agentway");
+        let wayOk = true;
+        if (ok && roomOk && wayEl && wayEl.value !== nodeAgentWayHas(n0)){
+          const k = await nodeAct({action: "agent-updates", id, way: wayEl.value});
+          wayOk = !k.error;
+          if (wayOk) said.push(wayEl.value === "press" ? "its agent waits for Update agent after a controller update"
+            : wayEl.value === "auto" ? "its agent updates itself once the node is idle" : "its agent is updated as this install says");
+        }
         const c = nodesConf[id];
-        if (ok && roomOk && c && c.draft){
-          for (const k of ["rootAsks", "portsLocal", "turnsText", "workersText", ...ND_ROOM.map(([r]) => `room.${r}`)]){
+        if (ok && roomOk && wayOk && c && c.draft){
+          for (const k of ["rootAsks", "portsLocal", "turnsText", "workersText", "agentWay", ...ND_ROOM.map(([r]) => `room.${r}`)]){
             if (c.draft[k] === pressed[k]) c.draft[k] = undefined;
           }
         }
@@ -3186,6 +3217,8 @@ function wireNodesTab(root){
     box.querySelectorAll("[data-room]").forEach(el => el.oninput = () => {
       const c = nodeDraft(nodeOf(id)); c.draft[`room.${el.dataset.room}`] = el.value; sessWake();
     });
+    const aw = box.querySelector('[data-k="agentway"]');
+    if (aw) aw.onchange = () => { const c = nodeDraft(nodeOf(id)); c.draft.agentWay = aw.value; sessWake(); };
   });
 }
 // The path mapping's records: one open at a time, its form kept across a

@@ -703,6 +703,15 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   level past which the bell warns, and a memory limit for every container
   whose compose file sets none, every node's unless its own page sets its
   own ([nodes.md](nodes.md#room-a-node-keeps-for-itself)).
+- **Node agents**: how a node's agent takes this controller's update
+  inside one compatibility window. *By themselves when idle*, the default,
+  sends a node its update once nothing runs there, and no session is
+  interrupted; *When I press Update agent* sends nothing until a person
+  presses it on the node's row, for an install that changes its machines
+  only at a time of its choosing. Every node's way unless its own page
+  sets one (its settings, *Agent updates*), so one machine can wait for a
+  press while the rest update themselves, or the other way about. A node
+  behind takes no work either way, and its row says which it waits for.
 - **Connected services**: every credential the install holds for an outside
   service (a space's own git token, a model router's provider keys and the
   tunnel's), whose it is, who added it and when, when

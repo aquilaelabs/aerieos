@@ -74,7 +74,7 @@ print(json.dumps({"left": sorted(p.name for p in d.iterdir()), "moved": sorted(p
 });
 const groups = await page.$$eval('.settingstab [data-group]', gs => gs.map(g => g.dataset.group));
 // No Update window here: the fixture is the container edition, which cannot apply a release to itself.
-ok(groups.join('|') === 'Logs|Idle sessions|Storage|Update checks|Vetted catalog|Apps|Room on the nodes|Conversations|Backup|Backup copies|Maintenance|Move|Reset',
+ok(groups.join('|') === 'Logs|Idle sessions|Storage|Update checks|Vetted catalog|Apps|Room on the nodes|Node agents|Conversations|Backup|Backup copies|Maintenance|Move|Reset',
    `the tab's groups are the ones that survived the question "does this need to exist": the logs, the idle rule, where what grows is kept (the operator, 10 Oct), how often each update check runs (R176), the vetted catalog's address and its mirror (R169), the apps offered (R272), the room a node keeps (R110), how big each account's conversation archive grows, the terminal tabs open in (R133), maintenance mode (the owner's), and the reset (${groups.join(', ')})`);
 await section("The room a node keeps", async () => {
   // The room a node keeps: whole numbers held to their
@@ -89,6 +89,22 @@ await section("The room a node keeps", async () => {
   ok(room === 'room_floor_gb=10:1-1000 room_mem_pct=92:50-99 container_mem_gb=0:0-1024' && good.ok
      && /whole number from 50 to 99/.test(bad.error || ''),
      `Room on the nodes is three numbers with their ranges, saved in range and refused out of it (${room}; ${JSON.stringify(bad)})`);
+});
+await section("How node agents take a controller's update", async () => {
+  // One choice for every node, by themselves when idle unless an
+  // administrator keeps it for a press: a pulldown of the section's own,
+  // saved by the section's Save, and held to its two answers by the server.
+  const G = '[data-group="Node agents"]';
+  const sel = await page.$eval(G, g => { const s = g.querySelector('select[data-set="agent_updates"]');
+    return { v: s?.value, opts: [...(s?.options || [])].map(o => `${o.value}=${o.textContent.trim()}`).join('|') }; });
+  const set = async v => (await page.evaluate(async b => (await fetch('/api/settings', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({set: b})})).json(), v));
+  const good = await set({agent_updates: 'press'});
+  const read = await page.evaluate(async () => { await refresh(); return state?.settings?.settings?.agent_updates?.value; });
+  const bad = await set({agent_updates: 'never'});
+  await set({agent_updates: 'auto'});
+  ok(sel.v === 'auto' && sel.opts === 'auto=By themselves when idle|press=When I press Update agent' && good.ok && read === 'press' && !!bad.error,
+     `Node agents is one choice, by themselves when idle unless set, saved as chosen and refused for a word that is no choice (${JSON.stringify(sel)}; ${read}; ${bad.error})`);
 });
 await section("The vetted catalog", async () => {
   // The vetted catalog: its address, saved as an

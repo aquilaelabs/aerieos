@@ -4130,13 +4130,52 @@ AUTO_UPDATE_EVERY = 120
 _auto_tried = {}
 
 
+# Set by server.py: how a node's agent takes this controller's update
+# where its own page says nothing (Controller settings, Node agents).
+agent_updates = lambda: "auto"  # noqa: E731
+# by itself once the node is idle, or at a person's press of Update agent
+UPDATE_WAYS = ("auto", "press")
+
+
+def update_way_of(n):
+    """How this node's agent takes a controller's update inside one window:
+    the node's own choice where its page sets one, else the install's."""
+    own = ((n or {}).get("config") or {}).get("agent_updates")
+    if own in UPDATE_WAYS:
+        return own
+    said = agent_updates()
+    return said if said in UPDATE_WAYS else "auto"
+
+
+def node_agent_updates(principal, node_id, way):
+    """A node's own answer to how its agent takes a controller's update:
+    one of UPDATE_WAYS, or "" for the install's again."""
+    n = node(node_id)
+    if not n:
+        return {"error": "no such node"}
+    if n["kind"] != "agent":
+        return {"error": "only an agent node has an agent to update"}
+    way = str(way or "").strip()
+    if way and way not in UPDATE_WAYS:
+        return {"error": "how a node's agent is updated is auto (by itself when idle), press (when a person presses), "
+                         "or nothing for this install's"}
+    conf = dict(n.get("config") or {})
+    if way:
+        conf["agent_updates"] = way
+    else:
+        conf.pop("agent_updates", None)
+    _exec("UPDATE nodes SET config = ? WHERE id = ?", (json.dumps(conf), node_id))
+    _touch(node_id, principal, "node-agent-updates", {"way": way or None})
+    return {"ok": True, "way": way, "in_force": update_way_of(node(node_id))}
+
+
 def _update_again(nid):
     """What follows an update a busy node refused: inside the window the
     controller asks again by itself once the node is idle (auto_update), and
     across one it is a person's press."""
     n = node(nid)
     mine = agent_window(((n or {}).get("agent") or {}).get("version") or "")
-    if mine and mine == agent_window(agent_file()["version"]) and not went_back(n):
+    if mine and mine == agent_window(agent_file()["version"]) and not went_back(n) and update_way_of(n) == "auto":
         return "asked again once the node is idle"
     return "not retried; press Update agent again when they finish"
 
@@ -4149,6 +4188,10 @@ def auto_due(n):
     # suite's stub) is never a gap, but it is no proof of one either.
     mine = agent_window(((n or {}).get("agent") or {}).get("version") or "")
     if not mine or mine != agent_window(agent_file()["version"]):
+        return False
+    # An administrator keeps it for a person's press, on this node's page or
+    # for every node (Controller settings): nothing is sent unasked.
+    if update_way_of(n) != "auto":
         return False
     # Draining or disabled, it is handed nothing, its update included.
     if n.get("state") != "online":
@@ -9597,6 +9640,7 @@ def verb(principal, req):
              "config": config, "turns": turns,
              "test-workers": test_workers, "ports-local": ports_local,
              "room": lambda: node_room(principal, nid, req),
+             "agent-updates": lambda: node_agent_updates(principal, nid, req.get("way")),
              "root-asks": root_asks, "apply": apply, "to-sync": to_sync, "sync-stop": sync_stop,
              "host-only": host_on, "host-off": host_off,
              "door": lambda: node_door(principal, nid, req.get("on")),
@@ -9952,6 +9996,10 @@ def tab_view(rows, admin):
                     n["update_held"] = held
                 if way:
                     n["update_way"] = way
+                # Whether the controller sends it by itself once the node is
+                # idle: the row then says to wait, not to press.
+                if auto_due(n):
+                    n["update_auto"] = True
             # Its channel in a phrase, where it is plain http.
             if channel_said(n):
                 n["channel_said"] = channel_said(n)

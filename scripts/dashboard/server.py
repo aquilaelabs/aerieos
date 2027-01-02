@@ -1979,6 +1979,11 @@ def room_floor_gb():
     return settings.get("room_floor_gb")
 
 
+def agent_updates():
+    """How node agents take this controller's update: auto or press."""
+    return settings.get("agent_updates")
+
+
 def room_mem_pct():
     return settings.get("room_mem_pct")
 
@@ -16869,6 +16874,7 @@ def wire():
          gpu_why=gpu_container_why,
          room_why=lambda nid: nodes.room_short(nid, nodes.room_floor_for(nid)) if nid else "")
     give(nodes, room_floor_gb=room_floor_gb)
+    give(nodes, agent_updates=agent_updates)
     # ...each node's own where its page sets one.
     give(devapp, container_mem_gb=lambda nid="": nodes.room_of(nid, "container_mem_gb", settings.get("container_mem_gb")))
     # ...and what its request() needs about who is asking, and who hears.

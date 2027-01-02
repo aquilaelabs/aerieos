@@ -30,7 +30,9 @@ Three rules follow from that and are held on their own:
   opens in any later 1.x. Downgrades are not supported; the copy kept
   before an update is the way back.
 - **Nodes.** A node whose agent is behind updates itself while it is idle
-  and its sessions run on, inside the agent's compatibility window. Today
+  and its sessions run on, inside the agent's compatibility window, unless
+  an administrator keeps agent updates for a press (Controller settings,
+  Node agents, or the node's own page). Today
   the window is the minor (0.9); from 1.0 it is the major, so no 1.x
   release ends a node's sessions.
 - **The catalog.** The vetted catalog serves the stable releases of the

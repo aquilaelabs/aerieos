@@ -1919,6 +1919,29 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       const back = await until(async () => !('room_floor_gb' in ((await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id)?.config || {})), 10000, 200);
       ok(back, '...and blank saved gives the install\'s back');
     }
+    // How its agent takes a controller's update: the install's way said
+    // on the pulldown's first answer, a way of its own saved with the
+    // section's one Save (never on the change), and the install's given back.
+    {
+      const W = `${ROW} [data-k="agentway"]`, SAVE = `${ROW} [data-nd="sess-save"]`;
+      await page.waitForSelector(W, { timeout: 10000 });
+      const was = await page.$eval(W, el => ({ v: el.value, opts: [...el.options].map(o => o.textContent.trim()) }));
+      await page.selectOption(W, 'press');
+      const staged = await page.evaluate(([save, id]) => ({ awake: document.querySelector(save)?.disabled === false,
+        saved: nodeOf(id)?.config?.agent_updates ?? null }), [SAVE, minted.id]);
+      await page.click(SAVE);
+      const own = await until(async () => (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id)?.config?.agent_updates === 'press', 10000, 200);
+      await page.waitForFunction(([w, save]) => document.querySelector(w)?.value === 'press' && document.querySelector(save)?.disabled === true
+        && document.querySelector(save)?.getAttribute('aria-busy') !== 'true', [W, SAVE], { timeout: 15000 }).catch(() => {});
+      const odd = await napi('/api/v1/nodes', { action: 'agent-updates', id: minted.id, way: 'never' });
+      ok(was.v === '' && /^As this install says: by itself when idle$/.test(was.opts[0] || '') && was.opts.length === 3
+         && staged.awake && staged.saved === null && own && /auto \(by itself when idle\), press/.test(odd.error || ''),
+         `a node's agent updates as the install says until its page says its own, which is saved by the section's Save and not on the change, and a word that is no way is refused (${JSON.stringify(was)}; ${JSON.stringify(staged)}; ${odd.error})`);
+      await page.selectOption(W, '');
+      await page.click(SAVE);
+      const back = await until(async () => !('agent_updates' in ((await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id)?.config || {})), 10000, 200);
+      ok(back, '...and the first answer saved gives the install\'s way back');
+    }
     // Its system's packages on its own page, as its agent
     // counts them, where they were the controller's own machine's alone.
     {
@@ -3215,7 +3238,29 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
     headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ census: CENSUS, version: shipped.version, digest: 'sha256:' + '0'.repeat(64) }) });
   await page.evaluate(async id => { await loadNodes(); delete nodesConf[id]; readMoved('nodes'); drawPanes(); }, minted.id);
-  await page.waitForFunction(sel => /has an older build of agent \S+: press Update agent first/.test(document.querySelector(sel + ' .ndconfstate')?.textContent || ''), ROW, { timeout: 10000 });
+  await page.waitForFunction(sel => /has an older build of agent \S+: (it updates itself once nothing runs here, or press Update agent now|press Update agent first)/.test(document.querySelector(sel + ' .ndconfstate')?.textContent || ''), ROW, { timeout: 10000 });
+  // Whether that update is sent by itself is an administrator's to say:
+  // for every node in Controller settings, for one on its own page. The
+  // row says which, so nobody presses what is on its way or waits for
+  // what only a press sends.
+  {
+    const saidNow = async () => { await page.evaluate(async id => { await loadNodes(); delete nodesConf[id]; readMoved('nodes'); drawPanes(); }, minted.id);
+      return page.$eval(ROW + ' .ndconfstate', e => (e.textContent || '').replace(/\s+/g, ' ').trim()); };
+    const byItself = await saidNow();
+    await napi('/api/settings', { set: { agent_updates: 'press' } });
+    const atPress = await saidNow();
+    const tcPress = await napi('/api/toolchains', { action: 'install', names: ['jdk'], node: minted.id });
+    const own = await napi('/api/v1/nodes', { action: 'agent-updates', id: minted.id, way: 'auto' });
+    const ownSaid = await saidNow();
+    await napi('/api/settings', { set: { agent_updates: 'auto' } });
+    const ownPress = await napi('/api/v1/nodes', { action: 'agent-updates', id: minted.id, way: 'press' });
+    const ownPressSaid = await saidNow();
+    await napi('/api/v1/nodes', { action: 'agent-updates', id: minted.id, way: '' });
+    const ITSELF = /it updates itself once nothing runs here, or press Update agent now/, PRESS = /: press Update agent first/;
+    ok(ITSELF.test(byItself) && PRESS.test(atPress) && !ITSELF.test(atPress) && /press Update agent on its row first/.test(tcPress.error || '')
+       && own.in_force === 'auto' && ITSELF.test(ownSaid) && ownPress.in_force === 'press' && PRESS.test(ownPressSaid) && !ITSELF.test(ownPressSaid),
+       `a node behind says it updates itself, or to press where an administrator keeps updates for a press, on every node or on this one (${byItself.slice(-70)} | ${atPress.slice(-40)} | ${ownSaid.slice(-40)} | ${ownPressSaid.slice(-40)} | ${(tcPress.error || '').slice(-50)})`);
+  }
   const sameTc = await napi('/api/toolchains', { action: 'install', names: ['jdk'], node: minted.id });
   // Inside the window the controller sends that update by itself, so the
   // refusal says to try again; a press is named only where one sends it.

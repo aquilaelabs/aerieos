@@ -139,6 +139,48 @@ class AutoUpdate(World):
         self.runs("harness")
         self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r": press Update agent on its row first$")
 
+    def test_kept_for_a_press_nothing_is_sent_unasked_and_the_press_still_sends_it(self):
+        # Controller settings, Node agents: When I press. The line a refused
+        # job carries says to press, a busy refusal is not promised another
+        # try, and a person's press sends the update as it always did.
+        self.runs(self.ours["version"])
+        with mock.patch.object(nodes, "agent_updates", lambda: "press"):
+            n = nodes.node(self.nid)
+            self.assertEqual(nodes.update_way_of(n), "press")
+            self.assertFalse(nodes.auto_due(n))
+            self.assertIsNone(nodes.auto_update(self.nid))
+            self.assertEqual(self.queued(), [])
+            self.assertRegex(nodes.agent_stale(n), r": press Update agent on its row first$")
+            self.assertEqual(nodes._update_again(self.nid), "not retried; press Update agent again when they finish")
+            self.assertTrue(nodes.node_update_agent("user:test", self.nid).get("ok"))
+            self.assertEqual(len(self.queued()), 1)
+
+    def test_a_nodes_own_choice_holds_over_the_installs_either_way(self):
+        self.runs(self.ours["version"])
+        # Every node by itself, this one at a press.
+        self.assertEqual(nodes.node_agent_updates("user:test", self.nid, "press").get("in_force"), "press")
+        self.assertFalse(nodes.auto_due(nodes.node(self.nid)))
+        self.assertIsNone(nodes.auto_update(self.nid))
+        # Every node at a press, this one by itself.
+        with mock.patch.object(nodes, "agent_updates", lambda: "press"):
+            self.assertEqual(nodes.node_agent_updates("user:test", self.nid, "auto").get("in_force"), "auto")
+            self.assertTrue(nodes.auto_due(nodes.node(self.nid)))
+            self.assertTrue(nodes.auto_update(self.nid))
+            self.assertEqual(len(self.queued()), 1)
+            # Nothing of its own again: the install's.
+            r = nodes.node_agent_updates("user:test", self.nid, "")
+            self.assertEqual((r.get("way"), r.get("in_force")), ("", "press"))
+            self.assertNotIn("agent_updates", nodes.node(self.nid).get("config") or {})
+
+    def test_a_choice_that_is_no_choice_is_refused_and_changes_nothing(self):
+        for odd in ("never", "AUTO", "1", "auto press"):
+            self.assertIn("auto (by itself when idle), press", nodes.node_agent_updates("user:test", self.nid, odd).get("error", ""), odd)
+        self.assertNotIn("agent_updates", nodes.node(self.nid).get("config") or {})
+        self.assertEqual(nodes.node_agent_updates("user:test", "n_none", "press"), {"error": "no such node"})
+        # A setting that reads as neither (a file written by hand) is the default.
+        with mock.patch.object(nodes, "agent_updates", lambda: "sometimes"):
+            self.assertEqual(nodes.update_way_of(nodes.node(self.nid)), "auto")
+
     def test_a_paused_node_is_promised_no_update(self):
         # It is handed nothing, its own update included: none is queued,
         # and its bell row does not say it updates itself.
