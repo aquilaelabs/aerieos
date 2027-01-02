@@ -9127,15 +9127,19 @@ def job_result(node_id, job_id, state, exit_code=None, error="", outputs=None):
             # ...with when it was built, as the hello would write it: the
             # hello that follows finds the digest already here, so the date
             # an older agent left would stand under every agent after it.
+            # ...and since when it runs it, which the hello would write too
+            # and for the same reason does not: the time an older agent left
+            # stood under the new one, so under one node first the node that
+            # went first read as having run it its ten minutes already and the
+            # rest were sent it seconds later.
             digest = str(spec["digest"])[:80]
             ag = dict((_node(node_id) or {}).get("agent") or {})
             agent_built(ag, digest, agent_file()["digest"], os.environ.get("AERIE_IMAGE_BUILT", ""))
-            if ag.get("built"):
-                _exec("UPDATE nodes SET agent = json_set(agent, '$.digest', ?, '$.version', ?, '$.built', ?) WHERE id = ?",
-                      (digest, str(spec.get("version") or "")[:40], ag["built"], node_id))
-            else:
-                _exec("UPDATE nodes SET agent = json_set(json_remove(agent, '$.built'), '$.digest', ?, '$.version', ?) WHERE id = ?",
-                      (digest, str(spec.get("version") or "")[:40], node_id))
+            _exec("UPDATE nodes SET agent = json_set(json_remove(agent, '$.built', '$.since'), '$.digest', ?, '$.version', ?) "
+                  "WHERE id = ?", (digest, str(spec.get("version") or "")[:40], node_id))
+            for k in ("built", "since"):
+                if ag.get(k):
+                    _exec(f"UPDATE nodes SET agent = json_set(agent, '$.{k}', ?) WHERE id = ?", (ag[k], node_id))
             _bump()
     # The module that queued this kind of job gets to finish it. A compose
     # action run by the agent still has records to write here (what was

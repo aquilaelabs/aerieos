@@ -538,6 +538,30 @@ class OneNodeFirst(World):
         self.assertEqual(self.wait(self.nid), "")
         self.assertTrue(nodes.auto_update(self.nid))
 
+    def test_a_node_updated_through_its_job_starts_its_ten_minutes_then(self):
+        # A node that ran the agent before this one for hours, as every node
+        # has by its second update: the time it was first heard on that one
+        # is not the time it has run the new one.
+        now = int(time.time())
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.since', ?, '$.built', 'an older build') WHERE id = ?",
+                    (now - 7200, self.nid))
+        self.assertTrue(nodes.auto_update(self.nid))
+        got = nodes.job_next(self.nid, 0)
+        self.assertEqual(got["type"], "self-update")
+        nodes.job_result(self.nid, got["id"], "succeeded", 0, "")
+        ag = nodes._node(self.nid)["agent"]
+        self.assertEqual(ag["digest"], self.ours["digest"])
+        self.assertLess(abs(ag["since"] - now), 5, "counted from the update, not from the agent before it")
+        self.assertNotEqual(ag.get("built"), "an older build")
+        # The hello that follows finds the digest already there and keeps that time.
+        nodes.agent_built(ag, self.ours["digest"], self.ours["digest"], "")
+        self.assertLess(abs(ag["since"] - now), 5)
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.last_seen', ?) WHERE id = ?", (now, self.nid))
+        nodes._auto_tried.clear()
+        self.assertEqual(self.wait(self.two), "box has run the new agent 10 minutes (10 to go)")
+        self.assertIsNone(nodes.auto_update(self.two))
+        self.assertEqual(self.sent(self.two), [])
+
     def test_a_node_already_on_it_from_before_has_had_its_time(self):
         # An install that switches this on with its nodes current, and a
         # record from before a node's first hearing was written down.
