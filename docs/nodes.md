@@ -420,7 +420,9 @@ log post may carry `step`, so the row still shows the word.
 
 *What phase 4 added to the wire (protocol 2):* `hello` carries `running`,
 the job ids the agent still has in flight, so the controller can reconcile
-its rows against the node's truth after either side restarts. `work` may
+its rows against the node's truth after either side restarts (a job handed
+out in the last ten seconds is left out: its answer may still be on its
+way to an agent whose `hello` was said before it). `work` may
 answer `{"cancel": [ids]}` instead of a job, and the reply to a `log` post
 carries `cancel: true`: the two ways a cancel reaches a busy agent, neither
 of which names a signal (door 9). `result` carries `error`, one line on how

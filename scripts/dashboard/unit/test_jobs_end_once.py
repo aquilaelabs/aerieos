@@ -65,6 +65,22 @@ class EndOnce(Gate):
         self.assertEqual((self.state("r3")["state"], self.state("r3")["error"], self.lost),
                          ("failed", "lost: the agent restarted without it", ["r3"]))
 
+    def test_a_job_just_handed_out_is_not_lost_to_a_hello_said_before_it_arrived(self):
+        self.job("r1", "build")
+        got = nodes.job_next(self.n, 0)
+        self.assertEqual((got["id"], got["state"]), ("r1", "assigned"))
+        # The hello lists what the agent held before the poll's answer reached it.
+        nodes.jobs_reconcile(self.n, [])
+        self.assertEqual((self.state("r1")["state"], self.state("r1")["error"] or "", self.lost), ("assigned", "", []))
+        # The agent has it now, and a hello that names it leaves it alone.
+        nodes.jobs_reconcile(self.n, ["r1"])
+        self.assertEqual((self.state("r1")["state"], self.lost), ("assigned", []))
+        # One handed out longer ago that the agent still does not name is lost, as before.
+        nodes._exec("UPDATE jobs SET started = ? WHERE id = 'r1'", (int(time.time()) - nodes.HANDED_S - 1,))
+        nodes.jobs_reconcile(self.n, [])
+        self.assertEqual((self.state("r1")["state"], self.state("r1")["error"], self.lost),
+                         ("failed", "lost: the agent restarted without it", ["r1"]))
+
     def test_an_update_canceled_first_is_not_failed_for_waiting(self):
         self.job("r1", "build", state="running")
         self.job("u1", "self-update", ago=nodes.UPDATE_QUIET_S + 5)

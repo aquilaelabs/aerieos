@@ -9190,12 +9190,24 @@ def _lost_done(jid):
         print(f"[dashboard] {jid}: the done hook failed after the job was lost: {type(e).__name__}: {e}", flush=True)
 
 
+# How long a job just handed out is left out of a hello's reconcile. It is
+# `assigned` from the moment the poll's answer is written, and the agent
+# holds it only once that answer has arrived; a hello said in between (an
+# agent says one from a job's thread too, as a setting's job ends) lists
+# what the agent held before, and the job was failed as lost though the
+# agent then ran it. One the agent never took is _requeue_unclaimed's.
+HANDED_S = 10
+
+
 def jobs_reconcile(node_id, running):
     """At hello: the jobs this side has as running on the node that the
-    node does not: an agent that restarted, whose children died with it."""
+    node does not: an agent that restarted, whose children died with it.
+    Not one handed out in the last HANDED_S: its answer may be on its way."""
+    young = int(time.time()) - HANDED_S
     have = {r["id"] for r in _rows(
-        "SELECT id FROM jobs WHERE node = ? AND state IN ('assigned', "
-        "'running')", (node_id,))}
+        "SELECT id, state, started FROM jobs WHERE node = ? AND state IN ('assigned', "
+        "'running')", (node_id,))
+        if not (r["state"] == "assigned" and (r["started"] or 0) > young)}
     gone = have - set(running)
     lost = 0
     for jid in gone:
