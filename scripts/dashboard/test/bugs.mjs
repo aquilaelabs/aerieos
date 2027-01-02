@@ -346,11 +346,20 @@ await openFold(page, '#bugList .bug[data-id="3"]');
 // goes this way, since any change can be undone): no question first.
 await page.click('#bugList .bug[data-id="3"] .macts .more > button');   // an open report's Remove is under More
 await page.click('#bugList .bug[data-id="3"] .bRm');
+// The pointer on the toast from when it comes, as a person's who means to
+// undo is: a toast counts four seconds from the press and stops counting
+// while it is pointed at, and under a whole run's load the checks between
+// the press and the Undo took longer than that, so the toast had gone.
+const UNDO = '#toast .tst:has-text("removed B") .tundo';
+await page.waitForSelector(UNDO, { timeout: 10000 });
+await page.hover(UNDO).catch(() => {});
 ok(page.dialogs.length === 0 && !(await page.$('.bug .dropbox')), 'Remove asks nothing first');
 ok(await until(() => !read().some(b => b.id === 3), 10000), '...and takes the report on the press');
-await page.waitForSelector('#toast .tst .tundo', { timeout: 10000 });
-await page.click('#toast .tst:has-text("removed B") .tundo');
-ok(await until(() => read().some(b => b.id === 3), 10000), 'the toast\'s Undo puts it back');
+const toastThen = await page.$$eval('#toast .tst', ts => ts.map(t => t.textContent.replace(/\s+/g, ' ').trim().slice(0, 60)).join(' | ') || 'no toast');
+await page.click(UNDO);
+const undone = await until(() => read().some(b => b.id === 3), 10000);
+ok(undone, `the toast's Undo puts it back${undone ? '' : ` (the toasts at the press: ${toastThen}; after: ${
+  await page.$$eval('#toast .tst', ts => ts.map(t => t.textContent.replace(/\s+/g, ' ').trim().slice(0, 60)).join(' | ') || 'no toast')})`}`);
 await page.waitForSelector('#bugList .bug[data-id="3"]', { timeout: 10000 });
 await openFold(page, '#bugList .bug[data-id="3"]');
 await page.click('#bugList .bug[data-id="3"] .macts .more > button');
