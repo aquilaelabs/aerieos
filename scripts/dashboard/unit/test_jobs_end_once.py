@@ -81,6 +81,19 @@ class EndOnce(Gate):
         self.assertEqual((self.state("r1")["state"], self.state("r1")["error"], self.lost),
                          ("failed", "lost: the agent restarted without it", ["r1"]))
 
+    def test_nor_is_one_the_agent_has_started_by_the_time_that_hello_is_read(self):
+        self.job("r1", "self-update")
+        self.assertEqual(nodes.job_next(self.n, 0)["id"], "r1")
+        # The job's first line came in before the slow hello was read.
+        nodes._exec("UPDATE jobs SET state = 'running' WHERE id = 'r1'")
+        nodes.jobs_reconcile(self.n, [])
+        self.assertEqual((self.state("r1")["state"], self.state("r1")["error"] or "", self.lost), ("running", "", []))
+        # An agent that did restart without it says so again at its next hello.
+        nodes._exec("UPDATE jobs SET started = ? WHERE id = 'r1'", (int(time.time()) - nodes.HANDED_S - 1,))
+        nodes.jobs_reconcile(self.n, [])
+        self.assertEqual((self.state("r1")["state"], self.state("r1")["error"], self.lost),
+                         ("failed", "lost: the agent restarted without it", ["r1"]))
+
     def test_an_update_canceled_first_is_not_failed_for_waiting(self):
         self.job("r1", "build", state="running")
         self.job("u1", "self-update", ago=nodes.UPDATE_QUIET_S + 5)

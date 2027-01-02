@@ -9330,7 +9330,10 @@ def _lost_done(jid):
 # holds it only once that answer has arrived; a hello said in between (an
 # agent says one from a job's thread too, as a setting's job ends) lists
 # what the agent held before, and the job was failed as lost though the
-# agent then ran it. One the agent never took is _requeue_unclaimed's.
+# agent then ran it. Whether it is `running` by the time that hello is
+# read makes no difference: a slow hello is read after the job's first
+# line came in. One the agent never took is _requeue_unclaimed's, and one
+# whose agent did restart in those seconds is lost at its next hello.
 HANDED_S = 10
 
 
@@ -9342,7 +9345,7 @@ def jobs_reconcile(node_id, running):
     have = {r["id"] for r in _rows(
         "SELECT id, state, started FROM jobs WHERE node = ? AND state IN ('assigned', "
         "'running')", (node_id,))
-        if not (r["state"] == "assigned" and (r["started"] or 0) > young)}
+        if (r["started"] or 0) <= young}
     gone = have - set(running)
     lost = 0
     for jid in gone:
