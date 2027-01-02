@@ -1925,8 +1925,12 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     {
       const W = `${ROW} [data-k="agentway"]`, SAVE = `${ROW} [data-nd="sess-save"]`;
       await page.waitForSelector(W, { timeout: 10000 });
+      // The save before this one has ended on the page, not only on the
+      // server: a Save at work stays dead whatever is staged meanwhile.
+      await page.waitForFunction(id => nodesConf[id]?.sessSaving !== true, minted.id, { timeout: 15000 }).catch(() => {});
       const was = await page.$eval(W, el => ({ v: el.value, opts: [...el.options].map(o => o.textContent.trim()) }));
       await page.selectOption(W, 'press');
+      await page.waitForFunction(save => document.querySelector(save)?.disabled === false, SAVE, { timeout: 5000 }).catch(() => {});
       const staged = await page.evaluate(([save, id]) => ({ awake: document.querySelector(save)?.disabled === false,
         saved: nodeOf(id)?.config?.agent_updates ?? null }), [SAVE, minted.id]);
       await page.click(SAVE);
